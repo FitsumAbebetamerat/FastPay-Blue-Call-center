@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+# Local databases and stored files
+*.db
+*.db-journal
+platform/storage/
+# Secrets: never commit these
+.env
+infra/.env
+infra/nginx/certs/*.pem
+infra/firewall/firewall.conf
+infra/asterisk/pbx.env
+infra/asterisk/agents.csv
+*.key
+# Logs
+*.log

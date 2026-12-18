@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reports & analytics · FastPay Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/*CSS*/
+.viz{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--grid:light-dark(#eceef2,#262a33)}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}}
+:root[data-theme="dark"] .viz{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}
+.range{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.range .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.range .seg button{border:0;border-radius:0;background:var(--panel);color:var(--ink);min-height:40px;padding:6px 12px;font-weight:500}.range .seg button.on{background:var(--tint);color:var(--brand);font-weight:700}
+.navgrp{font-size:12px;font-weight:700;color:var(--mute);margin:14px 12px 4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.kpi span{font-size:13px;color:var(--mute)}
+.kpi b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:2px 0}
+.kpi i{font-style:normal;font-size:12.5px;color:var(--mute)}.kpi i.up{color:light-dark(#067647,#47cd89)}.kpi i.down{color:var(--danger)}
+a.kpi{text-decoration:none;color:inherit}a.kpi:hover{border-color:var(--brand)}a.kpi .go{font-size:12.5px;color:var(--brand);font-weight:600}
+.att b.warn{color:var(--danger)}
+.charts{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.fig{position:relative;height:300px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:4px 0 8px}.legend span{display:flex;align-items:center;gap:6px}.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.12);min-width:150px;display:none;z-index:2}
+.tip b{display:block;margin-bottom:4px}.tip div{display:flex;justify-content:space-between;gap:12px}.tip i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+.bars{display:flex;flex-direction:column;gap:8px}.brow{display:grid;grid-template-columns:minmax(90px,170px) minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13.5px}
+.btrack{height:18px;position:relative}.bfill{position:absolute;left:0;top:0;bottom:0;background:var(--s1);border-radius:0 4px 4px 0}.brow .v{text-align:right;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 16px}.chip{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 14px}.chip span{display:block;font-size:12.5px;color:var(--mute)}.chip b{font-size:20px;font-variant-numeric:tabular-nums}
+.rtools{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between;margin:12px 0}
+.rtable td.n{font-variant-numeric:tabular-nums}.rtable th{cursor:pointer;white-space:nowrap}.rtable th[aria-sort] ::after{content:""}
+.rtable th.asc::after{content:" ▲";font-size:10px}.rtable th.desc::after{content:" ▼";font-size:10px}
+.tablewrap{max-height:620px;overflow:auto;border:1px solid var(--line);border-radius:10px}.tablewrap thead th{position:sticky;top:0;z-index:1}
+.empty{color:var(--mute);padding:20px 0}
+.heat td,.heat th{padding:6px 4px;font-size:12px;text-align:center;border:1px solid var(--panel)}.heat th{background:none}.loading{color:var(--mute)}
+.desc{color:var(--mute);margin:2px 0 0}
+.catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.catalog a{display:block;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:inherit;text-decoration:none}.catalog a:hover{border-color:var(--brand)}.catalog b{display:block}.catalog span{font-size:13.5px;color:var(--mute)}
+@media(max-width:1000px){.charts{grid-template-columns:minmax(0,1fr)}}
+@media print{aside,.topbar .range,.rtools button,.rtools input{display:none!important}.app{display:block}.card{border:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox"><div class="wm">FastPAY</div><small>Reports & analytics</small></div>
+  <nav id="tabs" aria-label="Reports"></nav>
+</aside>
+<div>
+  <div class="topbar">
+    <div><div class="crumb" id="crumb">Reports</div><h1 id="title">Overview</h1></div>
+    <div class="range" id="range"></div>
+  </div>
+  <div class="content"><main id="main" class="viz"></main></div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>d.toISOString().slice(0,10);
+let reports=[],view='overview',range={days:30},lastResult=null,sort={key:null,dir:1},filter='';
+const rng=()=>{const to=range.to?new Date(range.to):new Date();const fr=range.from?new Date(range.from):new Date(to-((range.days||30)-1)*864e5);return {from:iso(fr),to:iso(to)}};
+const fmtV=(v,t)=>{if(v==null||v==='')return '–';if(t==='int')return Number(v).toLocaleString('en-US');if(t==='pct')return v+'%';if(t==='money')return '$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ if(t==='num')return Number(v).toFixed(2);if(t==='datetime'){const d=new Date(v+'Z');return isNaN(d)?v:d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}if(t==='date'){const d=new Date(v);return isNaN(d)?v:d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}return v};
+const secs=s=>s>=60?Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s':s+'s';
+
+/* ---------- navigation ---------- */
+const drawNav=()=>{const groups={};reports.forEach(r=>(groups[r.group]=groups[r.group]||[]).push(r));
+ $('#tabs').innerHTML=`<a href="#overview" class="${view==='overview'?'on':''}">Overview</a><a href="#all" class="${view==='all'?'on':''}">All reports</a>`+
+  `<div class="navgrp">Analytics</div>`+EXTRA.filter(x=>x[2].includes(CC.user.role)).map(([k,l])=>`<a href="#${k}" class="${view===k?'on':''}">${l}</a>`).join('')+
+  Object.entries(groups).map(([g,rs])=>`<div class="navgrp">${esc(g)}</div>`+rs.map(r=>`<a href="#r-${r.id}" class="${view===r.id?'on':''}">${esc(r.title)}</a>`).join('')).join('')};
+const EXTRA=[['forecast','Call forecast',['manager','supervisor']],['workforce','Staffing (Erlang C)',['manager','supervisor']],['segments','Customer segments',['manager','compliance']],['schedules','Scheduled reports',['manager','supervisor','compliance','admin']],['platform','Platform settings',['manager','admin']],['ailog','AI activity',['admin']]];
+const drawRange=()=>{const R=rng();$('#range').innerHTML=`<div class="seg" role="group" aria-label="Period">${[7,30,90].map(d=>`<button data-days="${d}" class="${!range.from&&range.days===d?'on':''}">${d} days</button>`).join('')}</div>
+ <label class="f">From<input type="date" id="rf" value="${R.from}"></label><label class="f">To<input type="date" id="rt" value="${R.to}"></label>`};
+const route=()=>{const h=location.hash.slice(1)||'overview';view=h.startsWith('r-')?h.slice(2):h;if(view!=='overview'&&view!=='all'&&!EXTRA.some(x=>x[0]===view&&x[2].includes(CC.user.role))&&!reports.some(r=>r.id===view))view='overview';sort={key:null,dir:1};filter='';drawNav();drawRange();show()};
+const show=()=>{if(view==='overview')return overview();if(view==='all')return catalog();const x={forecast,workforce,segments,schedules,platform,ailog}[view];if(x)return x();runReport(view)};
+
+/* ---------- overview ---------- */
+const delta=(c,p,goodUp=true,unit='')=>{if(c==null||p==null||p===0)return '<i>No earlier data</i>';const d=Math.round((c-p)*10)/10;if(!d)return '<i>Same as previous period</i>';
+ const good=(d>0)===goodUp;return `<i class="${good?'up':'down'}">${d>0?'▲':'▼'} ${Math.abs(d)}${unit} vs previous period</i>`};
+const can=id=>reports.some(r=>r.id===id);
+const overview=async()=>{$('#title').textContent='Overview';$('#crumb').textContent='Reports';const R=rng();$('#main').innerHTML='<p class="loading">Loading…</p>';
+ let d;try{d=await ccFetch(`/api/dashboard?from=${R.from}&to=${R.to}`)}catch(e){$('#main').innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}
+ const k=d.kpi,p=k.prev;
+ const att=[['cases_backlog','Open cases',k.open_cases,`${k.overdue_cases} overdue`,k.overdue_cases>0],['cases_sla','Cases resolved within SLA',k.sla_met==null?'–':k.sla_met+'%','In this period',k.sla_met!=null&&k.sla_met<90],
+  ['kyc_disabled','KYC disabled or restricted',k.kyc_blocked,'Customers who can\'t send',k.kyc_blocked>0],['kyc_expiring','IDs expiring in 30 days',k.kyc_expiring_30,'Remind before they\'re blocked',false],
+  ['tx_stuck','Transfers not final after 24 h',k.transfers_stuck,'Check with operations',k.transfers_stuck>0],[null,'Approvals waiting',k.pending_approvals,'On the supervisor page',k.pending_approvals>0]];
+ $('#main').innerHTML=`<div class="kpis">
+  <div class="kpi"><span>Calls</span><b>${k.calls.toLocaleString('en-US')}</b>${delta(k.calls,p.calls,true)}</div>
+  <div class="kpi"><span>Handled by AI alone</span><b>${k.containment??'–'}%</b>${delta(k.containment,p.containment,true,' pts')}</div>
+  <div class="kpi"><span>Abandoned</span><b>${k.abandon??'–'}%</b>${delta(k.abandon,p.abandon,false,' pts')}</div>
+  <div class="kpi"><span>Average wait for a person</span><b>${secs(k.wait)}</b>${delta(k.wait,p.wait,false,'s')}</div>
+  <div class="kpi"><span>Resolved first time</span><b>${k.fcr}%</b>${delta(k.fcr,p.fcr,true,' pts')}</div>
+  <div class="kpi"><span>Customer satisfaction</span><b>${k.csat??'–'} <small style="font-size:14px;color:var(--mute)">/ 5</small></b>${delta(k.csat,p.csat,true)}</div></div>
+ <h2 style="margin:4px 0 10px">Needs attention</h2><div class="kpis att">${att.map(([id,l,v,s,w])=>{const inner=`<span>${l}</span><b class="${w?'warn':''}">${typeof v==='number'?v.toLocaleString('en-US'):v}</b><i>${s}</i>`;
+   return id&&can(id)?`<a class="kpi" href="#r-${id}">${inner}<div class="go">Open report →</div></a>`:id===null&&CC.links.some(x=>x.href==='/supervisor')?`<a class="kpi" href="/supervisor">${inner}<div class="go">Open supervisor page →</div></a>`:`<div class="kpi">${inner}</div>`}).join('')}</div>
+ <div class="charts"><section class="card"><h2>Calls per day, by who handled them</h2><div id="lg"></div><div class="fig" id="f1"></div>${can('cc_daily')?'<p class="note"><a href="#r-cc_daily">See the table →</a></p>':''}</section>
+ <section class="card"><h2>Why customers call</h2><p class="mute">Answered calls in this period</p><div id="f2"></div>${can('cc_intents')?'<p class="note"><a href="#r-cc_intents">See the table →</a></p>':''}</section></div>`;
+ lineChart($('#f1'),$('#lg'),d.daily,'day',[['human','People'],['ai','AI'],['ai_then_human','AI then person'],['abandoned','Abandoned']]);
+ barChart($('#f2'),d.intents,'intent','calls')};
+
+/* ---------- charts ---------- */
+const SER=['var(--s1)','var(--s2)','var(--s3)','var(--s4)'];
+const nice=m=>{if(m<=0)return 1;const e=10**Math.floor(Math.log10(m)),f=m/e;return (f<=1?1:f<=2?2:f<=5?5:10)*e};
+function lineChart(box,legend,rows,xk,series,dashed=[]){const s3=si=>dashed.includes(si)?' stroke-dasharray="6 4"':'';if(!rows.length){box.innerHTML='<p class="empty">No data in this period.</p>';return}
+ legend.innerHTML='<div class="legend">'+series.map((s,i)=>`<span><i style="background:${SER[i]}"></i>${esc(s[1])}</span>`).join('')+'</div>';
+ const svgNS='http://www.w3.org/2000/svg';const svg=document.createElementNS(svgNS,'svg');const tip=document.createElement('div');tip.className='tip';box.innerHTML='';box.append(svg,tip);
+ const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(W<120||H<120||!box.isConnected)return;const narrow=W<520,m={l:40,r:narrow?12:96,t:10,b:26};const iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const max=nice(Math.max(...rows.flatMap(r=>series.map(s=>+r[s[0]]||0)))*1.05);const x=i=>m.l+(rows.length<2?iw/2:i*iw/(rows.length-1)),y=v=>m.t+ih-(v/max)*ih;
+  const ticks=[0,.25,.5,.75,1].map(f=>f*max);const every=Math.max(1,Math.ceil(rows.length/(narrow?4:8)));
+  let h=ticks.map(t=>`<line x1="${m.l}" x2="${W-m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${Math.round(t)}</text>`).join('');
+  h+=rows.map((r,i)=>i%every===0?`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(new Date(r[xk]).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</text>`:'').join('');
+  const ends=[];
+  series.forEach(([k,l],si)=>{let pen=false,d='',last=null;rows.forEach((r,i)=>{const v=r[k];if(v==null||v===''){pen=false;return}d+=(pen?'L':'M')+x(i).toFixed(1)+','+y(+v).toFixed(1);pen=true;last=+v});  /* missing value = gap, not zero */
+   h+=`<path d="${d}" fill="none" stroke="${SER[si]}" stroke-width="2" stroke-linejoin="round"${s3(si)}/>`;if(last!=null)ends.push({l,y:y(last),si})});
+  if(!narrow){ends.sort((a,b)=>a.y-b.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<14)ends[i].y=ends[i-1].y+14;
+   h+=ends.map(e=>`<text x="${W-m.r+8}" y="${e.y+4}" font-size="12" fill="var(--ink)">${esc(e.l)}</text>`).join('')}
+  h+=`<line id="xh" y1="${m.t}" y2="${m.t+ih}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>`;
+  svg.innerHTML=h;const hit=svg.querySelector('#hit'),xh=svg.querySelector('#xh');
+  const move=ev=>{const b=svg.getBoundingClientRect();const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-b.left;const i=Math.max(0,Math.min(rows.length-1,Math.round((px-m.l)/iw*(rows.length-1))));const r=rows[i];
+   xh.setAttribute('x1',x(i));xh.setAttribute('x2',x(i));xh.setAttribute('visibility','visible');
+   tip.innerHTML=`<b>${esc(new Date(r[xk]).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</b>`+series.filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,l],si)=>`<div><span><i style="background:${SER[series.findIndex(z=>z[0]===k)]}"></i>${esc(l)}</span><b>${(+r[k]||0).toLocaleString('en-US')}</b></div>`).join('');
+   tip.style.display='block';const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw,Math.max(0,x(i)+12))+'px';tip.style.top=m.t+'px'};
+  const out=()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')};
+  hit.addEventListener('mousemove',move);hit.addEventListener('touchstart',move,{passive:true});hit.addEventListener('mouseleave',out)};
+ const ro=new ResizeObserver(draw);ro.observe(box)}
+function barChart(box,rows,lk,vk){if(!rows.length){box.innerHTML='<p class="empty">No data.</p>';return}const max=Math.max(...rows.map(r=>+r[vk]||0))||1;
+ box.innerHTML='<div class="bars">'+rows.map(r=>`<div class="brow" title="${esc(r[lk])}: ${(+r[vk]).toLocaleString('en-US')}"><span>${esc(r[lk])}</span><span class="btrack"><span class="bfill" style="width:${(+r[vk]/max*100).toFixed(1)}%"></span></span><span class="v">${(+r[vk]).toLocaleString('en-US')}</span></div>`).join('')+'</div>'}
+
+/* ---------- report catalogue and runner ---------- */
+const catalog=()=>{$('#title').textContent='All reports';$('#crumb').textContent='Reports';const groups={};reports.forEach(r=>(groups[r.group]=groups[r.group]||[]).push(r));
+ $('#main').innerHTML=Object.entries(groups).map(([g,rs])=>`<h2 style="margin:8px 0 10px">${esc(g)}</h2><div class="catalog" style="margin-bottom:20px">${rs.map(r=>`<a href="#r-${r.id}"><b>${esc(r.title)}</b><span>${esc(r.description)}</span></a>`).join('')}</div>`).join('')};
+const PARAM={status:['Account status','select',[['','All'],['disabled','Disabled'],['restricted','Restricted']]],
+ reason:['Reason','select',[['','All'],['kyc_expired','ID document expired'],['kyc_rejected','KYC rejected'],['doc_mismatch','Document details don\'t match'],['pending_edd','Enhanced due diligence pending'],['sanctions_review','Screening match (Compliance)'],['fraud_hold','Fraud investigation (Compliance)']]],
+ min_days:['At least … days','number',''],days:['Expiring within (days)','number','30'],hours:['Not final after (hours)','number','24']};
+let pv={};
+const qs=r=>{const R=rng(),q=new URLSearchParams();if(r.params.includes('from')){q.set('from',R.from);q.set('to',R.to)}r.params.filter(p=>p!=='from'&&p!=='to').forEach(p=>{const v=pv[p]??(PARAM[p][1]==='select'?'':PARAM[p][2]);if(v)q.set(p,v)});return q.toString()};
+const runReport=async id=>{const r=reports.find(x=>x.id===id);$('#title').textContent=r.title;$('#crumb').textContent='Reports › '+r.group;
+ const extra=r.params.filter(p=>p!=='from'&&p!=='to');
+ $('#main').innerHTML=`<section class="card"><p class="desc">${esc(r.description)}${r.params.includes('from')?'':' <b>Shows the current position; the date range doesn\'t apply.</b>'}</p>
+  ${extra.length?`<div class="row" style="margin-top:12px">${extra.map(p=>{const [l,t,o]=PARAM[p];return `<label class="f">${l}${t==='select'?`<select data-param="${p}">${o.map(([v,tx])=>`<option value="${v}" ${(pv[p]??'')===v?'selected':''}>${esc(tx)}</option>`).join('')}</select>`:`<input type="number" min="0" data-param="${p}" value="${esc(pv[p]??o)}">`}</label>`}).join('')}</div>`:''}
+  <div id="rout"><p class="loading">Loading…</p></div></section>`;
+ let res;try{res=await ccFetch(`/api/reports/${id}?${qs(r)}`)}catch(e){$('#rout').innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}
+ lastResult=res;drawResult(r)};
+const drawResult=r=>{const res=lastResult;const cols=res.columns;let rows=res.rows;
+ if(filter){const f=filter.toLowerCase();rows=rows.filter(x=>cols.some(c=>String(x[c.key]??'').toLowerCase().includes(f)))}
+ if(sort.key){const t=(cols.find(c=>c.key===sort.key)||{}).type;rows=[...rows].sort((a,b)=>{const A=a[sort.key],B=b[sort.key];if(A==null)return 1;if(B==null)return -1;return (['int','pct','money','num'].includes(t)?A-B:String(A).localeCompare(String(B)))*sort.dir})}
+ const ch=res.chart;let chartHtml='';
+ if(ch&&res.rows.length){chartHtml=ch.type==='line'?`<div id="rlg"></div><div class="fig" id="rf1"></div>`:`<div id="rf2" style="margin:8px 0 16px"></div>`}
+ $('#rout').innerHTML=(res.summary?`<div class="chips">${Object.entries(res.summary).map(([k,v])=>`<div class="chip"><span>${esc(k)}</span><b>${typeof v==='number'?v.toLocaleString('en-US'):esc(v??'–')}</b></div>`).join('')}</div>`:'')+chartHtml+
+  `<div class="rtools"><label class="f">Search this report<input type="text" id="rsearch" value="${esc(filter)}" placeholder="Type to filter rows"></label>
+   <div class="row" style="margin:0"><span class="mute">${rows.length.toLocaleString('en-US')} of ${res.rows.length.toLocaleString('en-US')} rows</span><a class="btn ghost" href="/api/reports/${r.id}.csv?${qs(r)}">Download CSV</a><button class="ghost" id="print">Print</button></div></div>
+  ${res.rows.length?`<div class="tablewrap"><table class="rtable stack"><thead><tr>${cols.map(c=>`<th data-sort="${c.key}" class="${['int','pct','money','num'].includes(c.type)?'n':''} ${sort.key===c.key?(sort.dir>0?'asc':'desc'):''}">${esc(c.label)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.slice(0,2000).map(x=>`<tr>${cols.map(c=>`<td class="${['int','pct','money','num'].includes(c.type)?'n':''}">${esc(fmtV(x[c.key],c.type))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length>2000?'<p class="note">Showing the first 2,000 rows. Download the CSV for all of them.</p>':''}`:'<p class="empty">Nothing to show for these settings.</p>'}
+  <p class="note">Generated ${esc(fmtV(res.generated_at.replace('Z',''),'datetime'))}. Your view of this report is recorded in the audit log.</p>`;
+ if(ch&&res.rows.length){if(ch.type==='line')lineChart($('#rf1'),$('#rlg'),res.rows,ch.x,ch.series);else barChart($('#rf2'),ch.data||res.rows.slice(0,12),ch.x,ch.series[0][0])}};
+
+
+/* ---------- analytics additions ---------- */
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];let wf={weeks:4,service_level:80,answer_s:20,shrinkage:30,basis:'forecast'};
+async function workforce(){$('#title').textContent='Staffing (Erlang C)';$('#crumb').textContent='Reports › Analytics';$('#main').innerHTML='<p class="loading">Calculating…</p>';
+ const fc=wf.basis==='forecast';const q={service_level:wf.service_level,answer_s:wf.answer_s,shrinkage:wf.shrinkage};
+ const d=fc?await ccFetch('/api/analytics/forecast?'+new URLSearchParams({...q,days:7})):await ccFetch('/api/analytics/staffing?'+new URLSearchParams({...q,weeks:wf.weeks}));
+ if(fc){d.note=`Based on the call forecast for the next 7 days (see Call forecast for how it's made and how accurate it was last week).`;d.grid=d.grid.map(g=>({...g,label:new Date(g.date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}))}
+ const max=Math.max(1,...d.grid.map(g=>g.rostered));
+ const cell=g=>`<td class="n" style="background:color-mix(in srgb,var(--brand) ${Math.round(70*g.rostered/max)}%,transparent);color:${g.rostered/max>.55?'#fff':'inherit'}" title="${g.label||DAYS[g.weekday]} ${g.hour}:00 · ${g.calls_per_hour} calls/h · ${g.agents} agents needed (${g.service_level??'–'}% service level, ${g.occupancy??'–'}% busy) · ${g.rostered} to roster">${g.rostered||''}</td>`;
+ $('#main').innerHTML=`<section class="card"><p class="mute">${esc(d.note)} Average handle time ${d.aht_s}s. Target: ${esc(d.target)}.</p>
+ <div class="row"><label class="f">Based on<select data-wf="basis"><option value="forecast" ${fc?'selected':''}>Forecast: next 7 days</option><option value="history" ${fc?'':'selected'}>Average of past weeks</option></select></label>${[...(fc?[]:[['weeks','Weeks of history',1,12]]),['service_level','Service level %',50,99],['answer_s','Answered within (s)',5,300],['shrinkage','Shrinkage % (breaks, training, leave)',0,60]].map(([k,l,a,b])=>`<label class="f">${l}<input type="number" min="${a}" max="${b}" data-wf="${k}" value="${wf[k]}"></label>`).join('')}</div>
+ <h3>Agents to roster per hour (Nairobi time)</h3><div class="scroll"><table class="heat"><thead><tr><th></th>${Array.from({length:24},(_,h)=>`<th class="n">${h}</th>`).join('')}</tr></thead><tbody>
+ ${fc?[...new Set(d.grid.map(g=>g.date))].map(dt=>{const gs=d.grid.filter(g=>g.date===dt);return `<tr><th style="white-space:nowrap">${esc(gs[0].label)}</th>${gs.map(cell).join('')}</tr>`}).join(''):DAYS.map((dn,wd)=>`<tr><th>${dn}</th>${d.grid.filter(g=>g.weekday===wd).map(cell).join('')}</tr>`).join('')}</tbody></table></div><p class="note">Hover a cell for calls per hour, agents needed and occupancy. Empty = no calls needing a person in that hour.</p></section>`}
+async function forecast(){$('#title').textContent='Call forecast';$('#crumb').textContent='Reports › Analytics';$('#main').innerHTML='<p class="loading">Calculating…</p>';
+ const d=await ccFetch('/api/analytics/forecast?days=14');const A=d.accuracy;const wk=d.days.slice(0,7);const sum=(a,k)=>a.reduce((t,x)=>t+x[k],0);
+ const peak=wk.reduce((a,b)=>b.calls>a.calls?b:a,wk[0]);const fmtD=x=>new Date(x+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+ const rows=[...d.recent.map(r=>({day:r.date,actual:r.calls,forecast:null})),...d.days.map(r=>({day:r.date,actual:null,forecast:r.calls,high:r.high,low:r.low}))];
+ $('#main').innerHTML=`${d.enough_history?'':'<div class="alert">Less than 4 weeks of call history: treat this forecast as a rough guide.</div>'}
+ <div class="kpis"><div class="kpi"><span>Calls next 7 days</span><b>${sum(wk,'calls').toLocaleString('en-US')}</b><i>${sum(wk,'low').toLocaleString('en-US')}–${sum(wk,'high').toLocaleString('en-US')} likely</i></div>
+ <div class="kpi"><span>Needing a person</span><b>${sum(wk,'person_calls').toLocaleString('en-US')}</b><i>the rest the IVR or AI handles</i></div>
+ <div class="kpi"><span>Busiest day</span><b>${esc(fmtD(peak.date))}</b><i>${peak.calls} calls · up to ${peak.peak_rostered} agents at ${peak.peak_hour}:00</i></div>
+ <div class="kpi"><span>Error last week (daily)</span><b class="${A.beats_naive?'':'warn'}">${A.daily_error_pct??'–'}%</b><i>“Same as last week”: ${A.naive_daily_error_pct??'–'}%</i></div></div>
+ <section class="card"><h2>Calls per day: last 4 weeks and the next 2</h2><div id="fclg"></div><div class="fig" id="fcf"></div>
+ <p class="note">Solid: what happened. Dashed: forecast. Hover for the likely range.</p></section>
+ <section class="card"><h2>Next 14 days</h2><div class="tablewrap"><table class="stack"><thead><tr><th>Day</th><th class="n">Calls</th><th class="n">Likely range</th><th class="n">Needing a person</th><th class="n">Busiest hour</th><th class="n">Agents at peak</th><th class="n">Agent-hours</th></tr></thead>
+ <tbody>${d.days.map(r=>`<tr><td data-l="Day">${esc(fmtD(r.date))}</td><td class="n" data-l="Calls">${r.calls}</td><td class="n" data-l="Range">${r.low}–${r.high}</td><td class="n" data-l="Needing a person">${r.person_calls}</td><td class="n" data-l="Busiest hour">${r.peak_hour}:00</td><td class="n" data-l="Agents at peak">${r.peak_rostered}</td><td class="n" data-l="Agent-hours">${r.agent_hours}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">Agents are rostered numbers after ${d.shrinkage_pct}% shrinkage, for ${esc(d.target)} with a ${d.aht_s}s average handle time. <a href="#workforce">Hour-by-hour staffing →</a></p></section>
+ <section class="card"><h2>How it's made and how good it is</h2><p>${esc(d.method)}</p>
+ <p>Checked on ${esc(A.backtest_week)}, a week the model didn't see: daily totals were off by <b>${A.daily_error_pct??'–'}%</b> on average, against ${A.naive_daily_error_pct??'–'}% for simply repeating the week before${A.beats_naive?'':' (the simple rule did better: rely on it until more history builds up)'}. Single hours are less certain (${A.hourly_error_pct??'–'}% off), because each hour holds only a few calls.</p>
+ <p class="mute">This is a statistical forecast, not a trained machine-learning model. It needs no setup and improves as history builds up.</p></section>`;
+ lineChart($('#fcf'),$('#fclg'),rows,'day',[['actual','Actual'],['forecast','Forecast'],['high','Likely high'],['low','Likely low']],[1,2,3])}
+async function segments(){$('#title').textContent='Customer segments';$('#crumb').textContent='Reports › Analytics';const d=await ccFetch('/api/analytics/segments');
+ $('#main').innerHTML=`<section class="card"><p class="mute">${esc(d.note)}</p><div id="segbars"></div></section><section class="card"><h2>Customers at risk of leaving <span class="tag">${d.at_risk.length}</span></h2><p class="mute">Regular senders who have gone much longer than usual without a transfer. Good candidates for a courtesy call.</p>
+ <div class="tablewrap"><table class="stack"><thead><tr><th>Customer</th><th class="n">Days since last</th><th class="n">Usual gap</th><th class="n">Transfers</th><th class="n">Value (USD)</th></tr></thead><tbody>${d.at_risk.map(r=>`<tr><td>${esc(r.customer)}</td><td class="n">${r.last_transfer_days}</td><td class="n">${r.usual_gap_days}</td><td class="n">${r.transfers}</td><td class="n">${fmtV(r.value_usd,'money')}</td></tr>`).join('')}</tbody></table></div></section>`;
+ barChart($('#segbars'),d.segments,'segment','customers')}
+async function schedules(){$('#title').textContent='Scheduled reports';$('#crumb').textContent='Reports › Analytics';const ss=await ccFetch('/api/report-schedules');
+ $('#main').innerHTML=`<section class="card"><p class="mute">Reports run automatically and are stored here for download. Email delivery isn't connected yet.</p>${ss.length?`<table class="stack"><thead><tr><th>Report</th><th>When</th><th>Recipients</th><th>Next run</th><th>Recent runs</th><th></th></tr></thead><tbody>${ss.map(s=>`<tr><td><b>${esc(s.title)}</b>${s.active?'':' <span class="tag">stopped</span>'}</td><td>${esc(s.frequency)}${s.frequency==='weekly'?' ('+DAYS[s.weekday||0]+')':''} at ${s.hour}:00</td><td>${esc(s.recipients)}</td><td>${esc(fmtV(s.next_run,'datetime'))}</td>
+ <td>${s.runs.map(r=>`<a href="/api/report-runs/${r.id}.csv">${esc(fmtV(r.at,'datetime'))} (${r.rows})</a>`).join('<br>')||'–'}</td><td>${s.active?`<button class="ghost" data-stop="${s.id}">Stop</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No scheduled reports yet.</p>'}</section>
+ <section class="card"><h2>Schedule a report</h2><form id="schForm" class="row"><label class="f">Report<select name="report_id">${reports.map(r=>`<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select></label><label class="f">How often<select name="frequency"><option>daily</option><option>weekly</option><option>monthly</option></select></label>
+ <label class="f">Day (weekly)<select name="weekday">${DAYS.map((d,i)=>`<option value="${i}">${d}</option>`).join('')}</select></label><label class="f">Hour (Nairobi)<input type="number" name="hour_local" min="0" max="23" value="7"></label><label class="f" style="flex:1">Recipients<input name="recipients" placeholder="team@fastpay.example" required></label><button>Schedule</button></form></section>`}
+async function platform(){$('#title').textContent='Platform settings';$('#crumb').textContent='Reports › Administration';const cs=CC.user.role==='admin'?await ccFetch('/api/connectors/status').catch(()=>null):null;const keys=CC.user.role==='admin'?['ai','sla','routing','telephony','speech','id_verification','adverse_media']:['sla','routing'];const all=await Promise.all(keys.map(k=>ccFetch('/api/settings/'+k)));
+ const yes=(ok,why)=>ok?'<span class="tag draft">ready</span>':`<span class="tag" title="${esc(why||'')}">not ready</span>`;
+ $('#main').innerHTML=`<p class="mute">Stored on the server and used by the platform (the configuration console keeps its own browser copy). Every change is audited.</p>`+(cs?`<section class="card"><h2>Connectors</h2>
+ <table class="stack"><thead><tr><th>Language</th><th>Speech-to-text</th><th>Text-to-speech</th><th>AI voice agent can talk</th></tr></thead><tbody>${cs.speech.map(r=>`<tr><td data-l="Language"><b>${esc(r.language)}</b></td><td data-l="Speech-to-text">${esc(r.stt.route)} ${yes(r.stt.ready,r.stt.problem)}</td><td data-l="Text-to-speech">${esc(r.tts.route)} ${yes(r.tts.ready,r.tts.problem)}</td><td data-l="AI voice agent">${r.ai_voice_agent?'Yes':'No: hands callers to a person'}</td></tr>`).join('')}</tbody></table>
+ <p class="note">Identity verification: ${esc(cs.id_verification.provider)} ${yes(cs.id_verification.connected)} · Adverse media provider: ${esc(cs.adverse_media.provider)} ${yes(cs.adverse_media.connected)}. Secrets (API keys) go in the server's .env file, never here.</p></section>`:'')+all.map(s=>`<section class="card"><h2>${({speech:'Speech (per language)',id_verification:'Identity verification',adverse_media:'Adverse media provider',ai:'AI provider',sla:'SLA and working calendar',routing:'Call routing',telephony:'Telephony'})[s.key]}</h2>${s.value.note?`<p class="mute">${esc(s.value.note)}</p>`:''}
+ ${Object.entries(s.value).filter(([f])=>f!=='note').map(([f,v])=>`<label class="f" style="margin-top:8px">${esc(f.replace(/_/g,' '))}${typeof v==='object'?`<textarea rows="${JSON.stringify(v).length>120?5:2}" data-pk="${s.key}" data-pf="${f}" data-kind="json" style="font-family:monospace;width:100%">${esc(JSON.stringify(v))}</textarea>`:typeof v==='boolean'?`<select data-pk="${s.key}" data-pf="${f}" data-kind="bool"><option ${v?'selected':''}>true</option><option ${!v?'selected':''}>false</option></select>`:`<input data-pk="${s.key}" data-pf="${f}" data-kind="${typeof v}" value="${esc(v)}">`}</label>`).join('')}
+ ${s.can_edit?`<div class="row" style="margin-top:10px"><button data-psave="${s.key}">Save</button></div>`:''}</section>`).join('')}
+async function ailog(){$('#title').textContent='AI activity';$('#crumb').textContent='Reports › Administration';const d=await ccFetch('/api/ai/log');
+ $('#main').innerHTML=`<section class="card"><div class="chips"><div class="chip"><span>Requests</span><b>${d.totals.calls}</b></div><div class="chip"><span>Tokens</span><b>${(d.totals.input_tokens+d.totals.output_tokens).toLocaleString('en-US')}</b></div><div class="chip"><span>Average time</span><b>${d.totals.avg_latency_ms} ms</b></div></div>
+ <div class="tablewrap"><table class="stack"><thead><tr><th>Time</th><th>User</th><th>Purpose</th><th>Provider</th><th>Prompt</th><th class="n">Tokens</th><th class="n">ms</th><th>Status</th><th>Feedback</th></tr></thead><tbody>${d.calls.map(c=>`<tr><td>${esc(fmtV(c.at,'datetime'))}</td><td>${esc(c.user)}</td><td>${esc(c.purpose)}</td><td>${esc(c.provider)}</td><td>${esc(c.prompt)}</td><td class="n">${c.tokens}</td><td class="n">${c.latency_ms}</td><td>${esc(c.status)}${c.detail?'<div class="mute">'+esc(c.detail)+'</div>':''}</td><td>${esc(c.feedback||'')}</td></tr>`).join('')}</tbody></table></div></section>`}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.wf){wf[t.dataset.wf]=t.value;workforce()}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.stop){await ccFetch(`/api/report-schedules/${b.dataset.stop}/delete`,{method:'POST'});schedules()}
+ if(b.dataset.psave){const k=b.dataset.psave,val={};try{document.querySelectorAll(`[data-pk="${k}"]`).forEach(el=>{const f=el.dataset.pf;val[f]=el.dataset.kind==='json'?JSON.parse(el.value):el.dataset.kind==='bool'?el.value==='true':el.dataset.kind==='number'?Number(el.value):el.value})}catch{$('#toast').textContent='A JSON field is not valid';$('#toast').classList.add('on');setTimeout(()=>$('#toast').classList.remove('on'),2200);return}
+  try{await ccFetch('/api/settings/'+k,{method:'POST',body:JSON.stringify({value:val})});$('#toast').textContent='Saved';}catch(err){$('#toast').textContent=err.message}$('#toast').classList.add('on');setTimeout(()=>$('#toast').classList.remove('on'),2200)}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='schForm')return;e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+ try{await ccFetch('/api/report-schedules',{method:'POST',body:JSON.stringify({report_id:f.report_id,frequency:f.frequency,weekday:+f.weekday,hour_local:+f.hour_local,recipients:f.recipients,params:{}})});schedules()}catch(err){$('#toast').textContent=err.message;$('#toast').classList.add('on');setTimeout(()=>$('#toast').classList.remove('on'),2200)}});
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const t=e.target;
+ const d=t.closest('[data-days]');if(d){range={days:+d.dataset.days};drawRange();show();return}
+ const s=t.closest('[data-sort]');if(s&&lastResult){const k=s.dataset.sort;sort=sort.key===k?{key:k,dir:-sort.dir}:{key:k,dir:1};drawResult(reports.find(r=>r.id===view));return}
+ if(t.id==='print')window.print()});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id==='rf'||t.id==='rt'){const R=rng();range={from:t.id==='rf'?t.value:R.from,to:t.id==='rt'?t.value:R.to};if(range.from>range.to){$('#toast').textContent='“From” must be before “To”';$('#toast').classList.add('on');setTimeout(()=>$('#toast').classList.remove('on'),1800);return}drawRange();show()}
+ if(t.dataset.param){pv[t.dataset.param]=t.value;runReport(view)}});
+document.addEventListener('input',e=>{if(e.target.id==='rsearch'){filter=e.target.value;const pos=e.target.selectionStart;drawResult(reports.find(r=>r.id===view));const el=$('#rsearch');el.focus();el.setSelectionRange(pos,pos)}});
+addEventListener('hashchange',route);
+const start=()=>ccFetch('/api/reports').then(r=>{reports=r;route()}).catch(e=>{$('#main').innerHTML=`<p class="empty">${esc(e.message)}</p>`});
+window.ccFetch?start():addEventListener('load',start);
+}
+</script>
+</body>
+</html>

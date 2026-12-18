@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastPay Platform Configuration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
+   IDEA: a bank's back-office control panel: left rail, breadcrumb, KPI tiles, ruled tables
+   PICTURE: the working console itself — module board, SLA clock, phase timeline
+   COLOUR and TYPE: cool grey ground, white panels, one brand accent set from the client's own logo colour; Inter
+   LAYOUT: fixed sidebar with logo, sticky top bar, KPI row, one card per section; rail becomes top strip on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+td input[type=text]{width:100%;min-width:110px}td select{max-width:160px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+
+.setup-head{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+.conn{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--soft);min-width:220px}.conn b{display:block}.conn span{font-size:13px;color:var(--mute)}
+.conn.on{border-color:transparent;background:color-mix(in srgb,#12b76a 14%,var(--panel))}.conn.on b{color:light-dark(#067647,#47cd89)}.conn.part{background:var(--tint)}
+.wiz{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.wiz button{width:100%;display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:56px;font-weight:600}
+.wiz button b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-size:13px}
+.wiz button small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.wiz button.on{border-color:var(--brand);background:var(--tint)}.wiz button.on b{background:var(--brand);color:#fff}
+.wiz button.done:not(.on) b{background:color-mix(in srgb,#12b76a 20%,transparent);color:light-dark(#067647,#47cd89)}
+.wiz-body{border-top:1px solid var(--line);padding-top:18px}
+.wiz-body h3{font-size:16px;margin:0 0 4px}
+.wiz-nav{display:flex;justify-content:space-between;gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;background:var(--panel)}
+.opt.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand);background:var(--tint)}
+.opt input{margin-top:3px;width:18px;height:18px;accent-color:var(--brand)}
+.opt code,.feat code,.chk code{display:block;margin-top:6px;font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
+.adv{margin-top:14px}.adv summary{cursor:pointer;font-weight:600;color:var(--brand);min-height:32px}
+.help{background:var(--soft);border-radius:10px;padding:14px 16px;font-size:14px}.help h4{margin:0 0 4px;font-size:14px}.help p{margin:0 0 12px}
+.checks{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.chk{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel)}
+.chk .dot,.review .dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-weight:800}
+.chk.pass .dot,.review .ok .dot{background:color-mix(in srgb,#12b76a 18%,transparent);color:light-dark(#067647,#47cd89)}
+.chk.fail .dot,.review .no .dot{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.chk.warn .dot{background:color-mix(in srgb,#f79009 18%,transparent);color:light-dark(#b54708,#fdb022)}
+.chk .res{margin-top:6px;font-size:14px}.chk .fix{margin-top:6px;font-size:14px;color:var(--danger)}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.feat{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer}
+.feat.on{border-color:var(--brand);background:var(--tint)}.feat .ft{display:flex;gap:8px;align-items:center}.feat .who{font-size:12.5px;margin-top:4px}
+.review{list-style:none;padding:0;margin:8px 0}.review li{display:grid;grid-template-columns:32px 200px minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.ok-note{color:light-dark(#067647,#47cd89);font-weight:600;margin-top:10px}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12.5px;overflow-x:auto;max-height:420px}
+@media(max-width:900px){.wiz{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.wiz{grid-template-columns:repeat(2,minmax(0,1fr))}.chk{grid-template-columns:28px minmax(0,1fr)}.chk button{grid-column:2}.review li{grid-template-columns:32px minmax(0,1fr)}.review li .mute{grid-column:2}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox" id="logo"></div>
+  <nav id="tabs" aria-label="Configuration sections"></nav>
+  <div class="side-foot">
+    <label class="btn ghost" for="logoFile">Upload company logo</label>
+    <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+    <label class="f">Brand colour<input type="color" id="brand" value="#1d4ed8"></label>
+  </div>
+</aside>
+<div>
+  <div class="topbar">
+    <div><div class="crumb">Administration › Platform configuration</div><h1>AI Remittance Intelligence Platform</h1></div>
+    <div class="who"><span class="tag draft">Draft configuration</span><label class="f">Changes made by<input type="text" id="who" placeholder="Your name and role"></label></div>
+  </div>
+  <div class="content">
+    <div class="stats" id="stats"></div>
+    <main class="card" id="main"></main>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const TABS=[['modules','Modules'],['priorities','Priorities & SLA'],['calendar','Working calendar'],['phases','Phases & days'],['reviews','KYC review periods'],['approvals','Human approvals'],['routing','Call routing'],['apisetup','API setup'],['log','Change log & export']];
+const PR=['P1','P2','P3','P4'];
+const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DEF=()=>({
+ modules:[
+  ['gw','API Gateway',1,1,['iam'],1],['iam','Identity & Access Management',1,1,[],1],['cust','Customer Management',1,1,['iam'],0],
+  ['kyc','KYC & Document Intelligence',2,3,['cust'],0],['risk','Customer Risk Assessment',2,3,['kyc','aml'],0],['aml','AML/CFT & Sanctions Screening',1,4,['cust'],0],
+  ['txm','Transaction Monitoring',2,4,['integ','cust'],0],['fraud','Fraud Intelligence',2,5,['txm','cust'],0],['voice','AI Voice & Conversation Engine',2,2,['cc','rag'],0],
+  ['rag','RAG Knowledge Management',2,2,['iam'],0],['cc','Contact Center Management',1,1,['cust','cases'],0],['cases','Case Management',1,1,['cust','notify'],0],
+  ['notify','Notification Service',3,1,['iam'],0],['report','Reporting & Analytics',3,6,['audit'],0],['audit','Audit & Compliance Log',1,1,['iam'],1],['integ','Integration & Webhooks',1,1,['gw'],0]
+ ].map(([id,name,p,ph,deps,locked])=>({id,name,on:true,priority:'P'+p,phase:ph,deps,locked:!!locked,owner:''})),
+ priorities:[
+  {id:'P1',name:'Critical',resp:1,days:1,esc:50,to:'Head of Compliance',clock:'24x7'},
+  {id:'P2',name:'High',resp:4,days:3,esc:60,to:'Team Supervisor',clock:'business'},
+  {id:'P3',name:'Medium',resp:8,days:5,esc:75,to:'Team Supervisor',clock:'business'},
+  {id:'P4',name:'Low',resp:24,days:10,esc:80,to:'Team Lead',clock:'business'}],
+ cats:[['Sanctions alerts','P1','Compliance'],['Fraud investigations','P1','Fraud'],['Regulatory inquiries','P1','Compliance'],['AML alerts','P2','Compliance'],['PEP reviews','P2','Compliance'],['Failed transactions','P2','Operations'],['Delayed remittances','P2','Operations'],['Enhanced Due Diligence','P2','Compliance'],['Identity mismatches','P2','KYC'],['Refund requests','P3','Operations'],['Beneficiary disputes','P3','Customer Service'],['KYC failures','P3','KYC'],['Customer complaints','P3','Customer Service']].map(([name,priority,dept])=>({name,priority,dept,days:''})),
+ cal:{tz:'Africa/Nairobi',days:[1,1,1,1,1,0,0],start:'08:00',end:'17:00',aiAllHours:true,holidays:[['2026-12-12','Jamhuri Day'],['2026-12-25','Christmas Day'],['2026-12-26','Boxing Day'],['2027-01-01',"New Year's Day"]]},
+ project:{start:'2027-01-04'},
+ phases:[['Core Platform & Contact Center',60,'P1','after'],['AI Contact Center',45,'P1','after'],['AI KYC & Customer Intelligence',50,'P2','after'],['AML & Compliance Intelligence',50,'P1','with'],['AI Fraud Intelligence',45,'P2','after'],['Advanced Analytics & Enterprise',40,'P3','after']].map(([name,days,priority,mode])=>({name,days,priority,mode,owner:''})),
+ reviews:{base:{Low:1095,Medium:730,High:365,Critical:180},expiryNotice:30,overrides:[{country:'Example jurisdiction',risk:'High',days:180}]},
+ approvals:[
+  ['Confirm a potential sanctions match','Sanctions Officer',1,1],['Submit a regulatory report (STR/SAR)','MLRO',1,1],['Reject or restrict a customer','Compliance Officer',1,1],['Close a compliance or fraud case','Compliance Officer',1,1],
+  ['Approve EDD for high-risk customer','Senior Compliance Officer',1,0],['Approve KYC after AI verification','KYC Analyst',1,0],['Release a held transaction','Operations Supervisor',1,0],['Approve refund or reversal','Operations Supervisor',1,0],
+  ['Publish or update a knowledge document','Knowledge Manager',1,0],['Activate a new AI model or prompt version','AI Governance Lead',1,0],['Start an outbound AI call campaign','Contact Center Manager',1,0]
+ ].map(([name,role,human,locked])=>({name,role,human:!!human,four:!!locked,locked:!!locked})),
+ routing:{ringSec:15,queueWaitSec:30,afterHoursAI:true,maxQueue:25,
+  langs:[['English','AI and people','CS-English'],['Amharic','AI and people','CS-Amharic'],['Afaan Oromo','AI pilot (people review)','CS-Oromo'],['Tigrinya','AI pilot (people review)','CS-Tigrinya'],['Arabic','AI and people','CS-Arabic'],['French','AI and people','CS-French']].map(([lang,mode,group])=>({lang,mode,group})),
+  human:[['Caller reports fraud or a shared code',1,1],['Caller asks for a person',1,1],['Complaint the AI could not resolve',1,0],['Sanctions, compliance or legal question',1,1],['Vulnerable or distressed caller',1,0],['Third failed identity check',1,0],['Refund or reversal request',0,0]].map(([name,on,locked])=>({name,on:!!on,locked:!!locked}))},
+ apis:[
+  {name:'Fastpay Connect',ops:'Transfer status (v2) · exchange rates · payout channels · bank and wallet account inquiry · error codes',base:'https://gateway.fastpayet.com/b2b-test',auth:'OAuth2 client credentials',secret:'vault://fastpay/connect-uat',timeout:8000,env:'Sandbox',on:true,state:'Spec received (v1.0.0, OAS 3.1)'},
+  {name:'Customer & wallet (sender app)',ops:'Caller lookup by phone · identity check · customer transfer history · KYC status',base:'',auth:'OAuth2 client credentials',secret:'',timeout:2000,env:'Sandbox',on:false,state:'Waiting for FastPay API'},
+  {name:'Back-office requests',ops:'Refund · reversal · cancel · hold',base:'',auth:'OAuth2 client credentials',secret:'',timeout:2000,env:'Sandbox',on:false,state:'Waiting for FastPay API (urgent tickets until then)'},
+  {name:'Fraud reporting',ops:'Fraud reports from calls',base:'',auth:'OAuth2 client credentials',secret:'',timeout:2000,env:'Sandbox',on:false,state:'Waiting for FastPay API'},
+  {name:'Notifications (SMS, WhatsApp)',ops:'Messages promised during calls',base:'',auth:'API key',secret:'',timeout:2000,env:'Sandbox',on:false,state:'Choose FastPay or platform service'}],
+ setup:{step:0,env:'uat',uatUrl:'https://gateway.fastpayet.com/b2b-test',prodUrl:'',timeout:8000,clientId:'',vaultPath:'vault://fastpay/connect-uat',mode:'adapter',adapterUrl:'http://localhost:8080',testRef:'',testMsisdn:'251900000014',testProvider:'TELEBIRR',features:{status:true,rates:true,channels:true,benef:true,errors:true},checks:{},done:{},complete:false},
+ fpc:{tokenPath:'/api/v1/auth/token',scope:'unified_fastpay_payout_scope',refreshMargin:30,pollMinutes:60,stuckHours:24},
+ log:[]
+});
+let S;try{S=JSON.parse(localStorage.getItem('rap-config'))}catch(e){}
+if(!S||!S.modules)S=DEF();else{const d=DEF();for(const k of Object.keys(d))if(S[k]===undefined)S[k]=d[k]}
+let tab=(location.hash||'').slice(1);if(!TABS.some(t=>t[0]===tab))tab='modules';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const save=()=>{try{localStorage.setItem('rap-config',JSON.stringify(S));localStorage.setItem('rap-who',$('#who').value)}catch(e){}};
+try{$('#who').value=localStorage.getItem('rap-who')||''}catch(e){}
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800)};
+const log=(area,what)=>{S.log.unshift({t:new Date().toISOString(),who:$('#who').value.trim()||'Unnamed user',area,what});S.log=S.log.slice(0,500)};
+const getP=p=>p.split('.').reduce((o,k)=>o?.[k],S);
+const setP=(p,v)=>{const ks=p.split('.'),l=ks.pop();ks.reduce((o,k)=>o[k],S)[l]=v};
+
+/* ---- calendar maths ---- */
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const isWork=d=>!!S.cal.days[(d.getDay()+6)%7]&&!S.cal.holidays.some(h=>h[0]===ymd(d));
+const at=(d,hm)=>{const [h,m]=hm.split(':').map(Number);const x=new Date(d);x.setHours(h,m,0,0);return x};
+const hpd=()=>Math.max(0,(at(new Date(),S.cal.end)-at(new Date(),S.cal.start))/36e5);
+const firstWork=d=>{d=new Date(d);for(let i=0;i<800&&!isWork(d);i++)d.setDate(d.getDate()+1);return d};
+const addWork=(d,n)=>{d=new Date(d);let c=0,g=0;while(c<n&&g++<4000){d.setDate(d.getDate()+1);if(isWork(d))c++}return d};
+const addBiz=(start,hours,clock)=>{
+ if(clock==='24x7')return new Date(start.getTime()+hours*36e5);
+ let d=new Date(start),mins=hours*60;
+ for(let g=0;g<4000&&mins>0;g++){
+  if(!isWork(d)){d.setDate(d.getDate()+1);d.setHours(0,0,0,0);continue}
+  const s=at(d,S.cal.start),e=at(d,S.cal.end);if(d<s)d=s;
+  if(d>=e){d.setDate(d.getDate()+1);d.setHours(0,0,0,0);continue}
+  const av=(e-d)/6e4;if(mins<=av)return new Date(d.getTime()+mins*6e4);
+  mins-=av;d.setDate(d.getDate()+1);d.setHours(0,0,0,0)}
+ return d};
+const fmt=d=>d.toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const fmtD=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const schedule=()=>{let prev=null;return S.phases.map(p=>{let st;
+ if(!prev)st=firstWork(new Date(S.project.start+'T00:00'));
+ else if(p.mode==='with')st=new Date(prev.st);
+ else st=addWork(prev.en,1);
+ const en=addWork(st,Math.max(1,+p.days||1)-1);prev={st,en};return{...p,st,en}})};
+
+/* ---- checks ---- */
+const issues=()=>{const out=[],by=Object.fromEntries(S.modules.map(m=>[m.id,m]));
+ S.modules.forEach(m=>{if(!m.on)return;m.deps.forEach(d=>{const x=by[d];if(!x.on)out.push(`${m.name} needs ${x.name}, which is switched off.`);else if(x.phase>m.phase)out.push(`${m.name} (phase ${m.phase}) depends on ${x.name}, scheduled later in phase ${x.phase}.`)})});
+ if(hpd()<=0)out.push('Working hours end before they start.');
+ if(!S.cal.days.some(Boolean))out.push('No working days selected.');
+ return out};
+
+/* ---- API setup wizard: data, checks and helpers (Fastpay Connect v1.0.0) ---- */
+let apiStep=(S.setup&&S.setup.step)||0;if(window.ADAPTER_BASE&&S.setup&&S.setup.adapterUrl==='http://localhost:8080')S.setup.adapterUrl=location.origin+window.ADAPTER_BASE;if(/^https?:/.test(location.protocol)&&S.setup&&S.setup.adapterUrl==='http://localhost:8080'&&location.pathname.startsWith('/admin'))S.setup.adapterUrl=location.origin;let secretMem='',tokenMem=null;
+const CHECKS=[
+ {k:'reach',t:'FastPay gateway answers',why:'Shows the address is right and your network allows the connection.',ep:'GET /api/v1/system/error-codes'},
+ {k:'signin',t:'Sign-in works',why:'FastPay accepts your client ID and secret and gives an access token.',ep:'POST /api/v1/auth/token'},
+ {k:'channels',t:'Payout channels load',why:'Lists the banks and wallets that can receive money.',ep:'GET /api/v1/payout-channels/banks · /mobile-money'},
+ {k:'rates',t:'Exchange rates load',why:'Agents can answer "how much will they receive?".',ep:'GET /api/v1/exchange-rates'},
+ {k:'wallet',t:'Recipient name check works',why:'Agents can check who owns a wallet in a wrong-recipient complaint.',ep:'POST /api/v1/mobile-money/accounts/inquiry'},
+ {k:'status',t:'Transfer status lookup works',why:'Agents can see where a transfer is. Needs a transfer reference under Test data.',ep:'GET /api/v2/transfers/{reference}/status'}];
+const FEATS=[
+ {k:'status',check:'status',t:'Transfer status',d:'Where a transfer is, with the approved message to read out.',ep:'GET /api/v2/transfers/{reference}/status',who:'Agents, AI voice agent. Raw status: Compliance and Operations only.'},
+ {k:'rates',check:'rates',t:'Exchange rates',d:'Indicative USD → ETB rate for bank or wallet. No fee: the app shows it.',ep:'GET /api/v1/exchange-rates',who:'Agents, AI voice agent'},
+ {k:'channels',check:'channels',t:'Payout channels',d:'Banks and wallets that can receive money. No cash pickup.',ep:'GET /api/v1/payout-channels/…',who:'Agents, AI voice agent'},
+ {k:'benef',check:'wallet',t:'Recipient name check',d:'Checks a bank account or wallet exists and the name matches. Agents see a match result and initials.',ep:'POST /api/v1/…/accounts/inquiry',who:'Agents only (not the AI)'},
+ {k:'errors',check:'reach',t:'Error explanations',d:'Turns FastPay error codes into plain words for agents.',ep:'GET /api/v1/system/error-codes',who:'Agents, Copilot'}];
+const STATUS_ROWS=[['AUTHORIZED','In progress','Your transfer is on its way and is being credited to the recipient.','No'],['COMPLETED','Paid','Your transfer has been paid to the recipient.','Yes'],['REVERSED','Reversed',"Your transfer was returned. We'll explain the next steps.",'Yes'],['FAILED','Unsuccessful',"Your transfer could not be completed. We'll help you with the next steps.",'Yes'],['CANCELLED','Cancelled','Your transfer was cancelled.','Yes'],['SUSPENDED','Under review','Your transfer is going through a standard check.','No'],['TIMEOUT / UNKNOWN','In progress',"We're confirming the final status with the receiving bank or wallet.",'No']];
+const gw=()=>(S.setup.env==='prod'?S.setup.prodUrl:S.setup.uatUrl||'').replace(/\/$/,'');
+const envFile=()=>{const U=S.setup,F=S.fpc;return [`# Fastpay Connect adapter settings, generated ${new Date().toISOString().slice(0,10)}`,`FASTPAY_BASE_URL=${gw()}`,`FASTPAY_ENVIRONMENT=${U.env==='prod'?'production':'sandbox'}`,`FASTPAY_CLIENT_ID=${U.clientId}`,`# Secret: load from ${U.vaultPath||'your secret store'}. Never commit it.`,'FASTPAY_CLIENT_SECRET=',`FASTPAY_SCOPE=${F.scope}`,`FASTPAY_TIMEOUT_SECONDS=${Math.round((+U.timeout||8000)/1000)}`,`FASTPAY_TOKEN_REFRESH_MARGIN_SECONDS=${F.refreshMargin}`,`FASTPAY_STUCK_TRANSFER_HOURS=${F.stuckHours}`,`# Features switched on: ${FEATS.filter(f=>U.features[f.k]).map(f=>f.t).join(', ')}`].join('\n')};
+const cmds=()=>{const U=S.setup,F=S.fpc;const sh=`# Fastpay Connect connection test. Needs curl and jq. Read-only: nothing sends money.
+export FASTPAY_BASE_URL="${gw()}"
+export FASTPAY_CLIENT_ID="${U.clientId||'YOUR_CLIENT_ID'}"
+read -s -p "Client secret: " FASTPAY_CLIENT_SECRET; echo   # typed, not saved in history
+
+echo "1. Gateway answers"
+curl -s "$FASTPAY_BASE_URL/api/v1/system/error-codes" | jq '.data | length'
+
+echo "2. Sign in"
+TOKEN=$(curl -s -X POST "$FASTPAY_BASE_URL${F.tokenPath}" -H "Content-Type: application/json" \\
+  -d "{\\"grant_type\\":\\"client_credentials\\",\\"client_id\\":\\"$FASTPAY_CLIENT_ID\\",\\"client_secret\\":\\"$FASTPAY_CLIENT_SECRET\\",\\"scope\\":\\"${F.scope}\\"}" \\
+  | jq -r '.data.accessToken')
+[ "$TOKEN" != "null" ] && echo "Signed in" || echo "Sign-in failed"
+
+echo "3. Payout channels"
+curl -s "$FASTPAY_BASE_URL/api/v1/payout-channels/banks" -H "Authorization: Bearer $TOKEN" | jq '.data'
+curl -s "$FASTPAY_BASE_URL/api/v1/payout-channels/mobile-money" -H "Authorization: Bearer $TOKEN" | jq '.data'
+
+echo "4. Exchange rates"
+curl -s "$FASTPAY_BASE_URL/api/v1/exchange-rates?from=USD&to=ETB" -H "Authorization: Bearer $TOKEN" | jq '.data'
+
+echo "5. Recipient name check (test wallet)"
+curl -s -X POST "$FASTPAY_BASE_URL/api/v1/mobile-money/accounts/inquiry" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \\
+  -d '{"mobileMoneyCode":"${U.testProvider}","msisdn":"${U.testMsisdn}"}' | jq '.data // .errors'
+${U.testRef?`
+echo "6. Transfer status"
+curl -s "$FASTPAY_BASE_URL/api/v2/transfers/${U.testRef}/status" -H "Authorization: Bearer $TOKEN" | jq '.data.status // .errors'`:'\n# 6. Transfer status: add a test reference under Test data to include this check.'}
+unset FASTPAY_CLIENT_SECRET TOKEN`;
+ return `<p class="mute">Paste into a terminal on a computer that can reach FastPay. It asks for the secret without showing it.</p><pre id="cmdOut">${esc(sh)}</pre><div class="row"><button class="ghost" id="copyCmd">Copy commands</button></div>`};
+
+const FRIENDLY=(reason,ctx)=>{const r=String(reason||'').toUpperCase(),U=S.setup;
+ if(/AUTHENTICATION_FAILED|INVALID_CREDENTIALS|CREDENTIALS_REQUIRED|FASTPAY_AUTH_FAILED/.test(r))return `FastPay didn't accept the sign-in. Check the client ID and secret, and that they are for the ${U.env==='uat'?'test':'live'} environment.`;
+ if(/TOKEN/.test(r))return 'FastPay rejected the access token. Run the check again. If it keeps failing, ask FastPay to check your client.';
+ if(/ACCESS_DENIED|MISSING_ROLE|FORBIDDEN/.test(r))return `Your FastPay client doesn't have permission for this. Ask FastPay to give it the scope ${S.fpc.scope}.`;
+ if(/ACCOUNT_LOCKED|ACCOUNT_DISABLED/.test(r))return 'Your FastPay client is locked or disabled. Contact FastPay.';
+ if(/RATE_LIMIT/.test(r))return 'Too many requests. Wait a minute and try again.';
+ if(/UNAVAILABLE|CIRCUIT|DOWNSTREAM|UPSTREAM|TIMEOUT|PAYMENT_SERVICE/.test(r))return "FastPay or its partner isn't answering right now. Try again later. This isn't caused by your settings.";
+ if(/VALIDATION|INVALID_REQUEST/.test(r))return 'FastPay rejected the test data. Check the values under Test data.';
+ if(r==='NETWORK')return ctx==='adapter'?`Couldn't reach the adapter at ${U.adapterUrl}. Check it's running (uvicorn app.main:app --port 8080) and the address is right.`:"Your browser couldn't reach FastPay. Browsers are often blocked from calling payment APIs directly. Use “Through the adapter” or “Copy test commands” instead.";
+ return 'Something unexpected happened. Copy the test commands and run them, or send the result to FastPay support.'};
+
+const req=async(url,opt={})=>{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),+S.setup.timeout||8000);
+ try{const r=await fetch(url,{...opt,signal:ac.signal});let j=null;try{j=await r.json()}catch(e){}return{status:r.status,j}}
+ catch(e){return{status:0,net:true}}finally{clearTimeout(tm)}};
+const reasonOf=x=>x.net?'NETWORK':(x.j&&(x.j.errors?.[0]?.reasonCode||x.j.upstream?.reasonCode||x.j.code))||('HTTP_'+x.status);
+
+const runCheck=async k=>{const U=S.setup,m=U.mode;U.checks[k]={ok:'run'};render();let res;
+ try{res=m==='adapter'?await viaAdapter(k):await viaBrowser(k)}catch(e){res={ok:'fail',msg:'Check could not run.',fix:FRIENDLY('',m)}}
+ U.checks[k]={...res,at:new Date().toISOString()};U.lastRun=U.checks[k].at;
+ log('API setup',`Check “${CHECKS.find(c=>c.k===k).t}” (${m==='adapter'?'via adapter':'from browser'}): ${res.ok==='pass'?'passed':res.ok==='warn'?'passed with a note':'failed'}`);save();render()};
+const fail=(x,ctx)=>({ok:'fail',msg:x.net?'No answer.':`FastPay answered ${x.status} ${reasonOf(x)}.`,fix:FRIENDLY(reasonOf(x),ctx)});
+
+const viaAdapter=async k=>{const U=S.setup,b=U.adapterUrl.replace(/\/$/,''),H=s=>({headers:{'X-User-Scopes':s,'X-Call-Id':'SETUP-'+Date.now()}});
+ if(k==='reach'){const x=await req(b+'/v1/health');if(x.status===200)return{ok:'pass',msg:`Adapter reached FastPay ${x.j.environment||''}. ${x.j.errorCodesLoaded} error codes loaded.`};return x.net?fail(x,'adapter'):{ok:'fail',msg:`Adapter is running but can't reach FastPay (${x.j?.reason||x.status}).`,fix:'Check the FastPay address in the adapter settings and that the server can reach gateway.fastpayet.com.'}}
+ if(k==='signin'||k==='channels'){const x=await req(b+'/v1/payout-channels',H('payout:read'));if(x.status===200)return k==='signin'?{ok:'pass',msg:'The adapter signed in to FastPay with the stored secret.'}:{ok:'pass',msg:`${x.j.banks.length} bank(s): ${x.j.banks.map(v=>v.name).join(', ')||'none'} · ${x.j.mobileMoney.length} wallet(s): ${x.j.mobileMoney.map(v=>v.name).join(', ')||'none'}`};return fail(x,'adapter')}
+ if(k==='rates'){const x=await req(b+'/v1/quotes?sendCurrency=USD&receiveCurrency=ETB',H('rates:read'));if(x.status===200)return{ok:'pass',msg:x.j.rates.map(r=>`${r.providerCode||r.payoutChannel}: ${r.exchangeRate}`).join(' · ')+' ETB per USD (indicative)'};return fail(x,'adapter')}
+ if(k==='wallet'){const x=await req(b+'/v1/beneficiaries/verify',{method:'POST',...H('beneficiary:verify'),headers:{...H('beneficiary:verify').headers,'Content-Type':'application/json'},body:JSON.stringify({type:'mobile_wallet',providerCode:U.testProvider,msisdn:U.testMsisdn,expectedName:'Test'})});
+  if(x.status===200)return{ok:'pass',msg:`Wallet found. Holder: ${x.j.holderInitials||'(name hidden)'}`};if(x.status===404)return{ok:'warn',msg:'Connection works, but this wallet isn\'t registered with the provider.'};if(x.status===422)return{ok:'fail',msg:'The test wallet number is not valid.',fix:'Use 251 followed by 9 digits, e.g. 251900000014.'};return fail(x,'adapter')}
+ if(k==='status'){const x=await req(b+'/v1/transactions/'+encodeURIComponent(U.testRef),H('transactions:read'));if(x.status===200)return{ok:'pass',msg:`Found. Agents see “${x.j.customerFacingStatus}”: ${x.j.approvedMessage}`};if(x.status===404)return{ok:'warn',msg:'Connection works, but FastPay has no transfer with this reference.'};if(x.status===422)return{ok:'fail',msg:'That reference format isn\'t valid.',fix:'Use letters and digits only, up to 20 characters.'};return fail(x,'adapter')}};
+
+const getToken=async()=>{if(tokenMem&&tokenMem.exp>Date.now())return tokenMem.t;const U=S.setup;
+ if(!U.clientId||!secretMem)return null;
+ const x=await req(gw()+S.fpc.tokenPath,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'client_credentials',client_id:U.clientId,client_secret:secretMem,scope:S.fpc.scope})});
+ if(x.status===200&&x.j?.data?.accessToken){tokenMem={t:x.j.data.accessToken,exp:Date.now()+((x.j.data.expiresIn||300)-30)*1000};return tokenMem.t}
+ throw x};
+const viaBrowser=async k=>{const U=S.setup,g=gw();if(!g)return{ok:'fail',msg:'No FastPay address.',fix:'Choose the environment in step 1.'};
+ if(k==='reach'){const x=await req(g+'/api/v1/system/error-codes');if(x.status===200)return{ok:'pass',msg:`FastPay answered. ${(x.j.data||[]).length} error codes available.`};return fail(x,'browser')}
+ let tok;try{tok=await getToken()}catch(x){return fail(x,'browser')}
+ if(!tok)return{ok:'fail',msg:'Sign-in details missing.',fix:U.clientId?'Paste the client secret in the box above (it isn\'t saved).':'Enter the client ID in step 2 and paste the secret above.'};
+ const A={headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'}};
+ if(k==='signin')return{ok:'pass',msg:'FastPay accepted your client ID and secret. Access token received (kept in memory only).'};
+ if(k==='channels'){const [b,m]=await Promise.all([req(g+'/api/v1/payout-channels/banks',A),req(g+'/api/v1/payout-channels/mobile-money',A)]);if(b.status===200&&m.status===200)return{ok:'pass',msg:`Banks: ${(b.j.data||[]).map(v=>v.name).join(', ')||'none'} · Wallets: ${(m.j.data||[]).map(v=>v.name).join(', ')||'none'}`};return fail(b.status!==200?b:m,'browser')}
+ if(k==='rates'){const x=await req(g+'/api/v1/exchange-rates?from=USD&to=ETB',A);if(x.status===200)return{ok:'pass',msg:(x.j.data||[]).map(r=>`${r.providerCode||r.payoutChannel}: ${r.exchangeRate}`).join(' · ')+' ETB per USD (indicative)'};return fail(x,'browser')}
+ if(k==='wallet'){const x=await req(g+'/api/v1/mobile-money/accounts/inquiry',{...A,method:'POST',body:JSON.stringify({mobileMoneyCode:U.testProvider,msisdn:U.testMsisdn})});if(x.status===200){const d=x.j.data||{};return{ok:'pass',msg:`Wallet found. Holder: ${[d.firstName,d.middleName&&d.middleName[0]+'.',d.lastName&&d.lastName[0]+'.'].filter(Boolean).join(' ')}`}}if(x.status===404)return{ok:'warn',msg:'Connection works, but this wallet isn\'t registered with the provider.'};return fail(x,'browser')}
+ if(k==='status'){const x=await req(g+'/api/v2/transfers/'+encodeURIComponent(U.testRef)+'/status',A);if(x.status===200){const s=x.j.data?.status;const row=STATUS_ROWS.find(r=>r[0].split(' / ').includes(s));return{ok:'pass',msg:`Found: ${s}. Agents see “${row?row[1]:'In progress'}”.`}}if(x.status===404)return{ok:'warn',msg:'Connection works, but FastPay has no transfer with this reference.'};return fail(x,'browser')}};
+
+/* ---- render ---- */
+const sel=(path,val,opts,label)=>`<select data-p="${path}" data-l="${esc(label)}">${opts.map(o=>`<option ${o==val?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+const num=(path,val,label,min=0)=>`<input type="number" min="${min}" value="${esc(val)}" data-p="${path}" data-l="${esc(label)}">`;
+const txt=(path,val,label,ph='')=>`<input type="text" value="${esc(val)}" placeholder="${esc(ph)}" data-p="${path}" data-l="${esc(label)}">`;
+const chk=(path,val,label,dis)=>`<input type="checkbox" ${val?'checked':''} ${dis?'disabled':''} data-p="${path}" data-l="${esc(label)}" aria-label="${esc(label)}">`;
+
+const V={
+modules(){const iss=issues();return `<h2>Modules</h2><p class="mute">Switch modules on or off for this deployment, then set each one's priority and delivery phase. Modules marked “core” stay on because security, audit and access control depend on them.</p>
+ ${iss.length?`<div class="alert">${iss.map(i=>`<div class="warn">${esc(i)}</div>`).join('')}</div>`:''}
+ <table class="stack"><thead><tr><th>On</th><th>Module</th><th>Priority</th><th>Phase</th><th>Depends on</th><th>Owner</th></tr></thead><tbody>
+ ${S.modules.map((m,i)=>`<tr><td>${m.locked?'<span class="tag lock">core</span>':chk(`modules.${i}.on`,m.on,m.name+' enabled')}</td><td><b>${esc(m.name)}</b></td>
+ <td>${sel(`modules.${i}.priority`,m.priority,PR,m.name+' priority')}</td><td>${sel(`modules.${i}.phase`,m.phase,[1,2,3,4,5,6],m.name+' phase')}</td>
+ <td class="mute">${m.deps.map(d=>esc(S.modules.find(x=>x.id===d).name)).join(', ')||'—'}</td><td>${txt(`modules.${i}.owner`,m.owner,m.name+' owner','Name')}</td></tr>`).join('')}</tbody></table>`},
+
+priorities(){const now=new Date();now.setSeconds(0,0);const loc=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ return `<div class="grid2"><div><h2>Priority levels</h2><p class="mute">Set the response time, the resolution time in days, when to escalate, and whether the clock runs only in working hours or all the time. These are starting values: set them to match your own policy and regulator.</p>
+ <table class="stack"><thead><tr><th>Level</th><th class="n">Response (h)</th><th class="n">Resolve (days)</th><th class="n">Escalate at %</th><th>Escalate to</th><th>Clock</th></tr></thead><tbody>
+ ${S.priorities.map((p,i)=>`<tr><td><span class="tag ${p.id==='P1'?'red':''}">${p.id}</span> ${txt(`priorities.${i}.name`,p.name,p.id+' name')}</td><td class="n">${num(`priorities.${i}.resp`,p.resp,p.id+' response hours')}</td><td class="n">${num(`priorities.${i}.days`,p.days,p.id+' resolution days',1)}</td><td class="n">${num(`priorities.${i}.esc`,p.esc,p.id+' escalation %')}</td><td>${txt(`priorities.${i}.to`,p.to,p.id+' escalate to')}</td><td>${sel(`priorities.${i}.clock`,p.clock,['business','24x7'],p.id+' clock')}</td></tr>`).join('')}
+ </tbody></table>
+ <h2 style="margin-top:28px">Case categories</h2><p class="mute">Each case type gets a priority and a team. Leave “Own days” blank to use the priority's resolution days.</p>
+ <table class="stack"><thead><tr><th>Category</th><th>Priority</th><th>Department</th><th class="n">Own days</th></tr></thead><tbody>
+ ${S.cats.map((c,i)=>`<tr><td><b>${esc(c.name)}</b></td><td>${sel(`cats.${i}.priority`,c.priority,PR,c.name+' priority')}</td><td>${txt(`cats.${i}.dept`,c.dept,c.name+' department')}</td><td class="n">${num(`cats.${i}.days`,c.days,c.name+' own days')}</td></tr>`).join('')}
+ </tbody></table></div>
+ <div class="panel calc"><h2>SLA clock</h2><p class="mute">Check what the settings mean for a real case.</p>
+ <div class="row"><label class="f">Case type<select id="cCat">${S.cats.map((c,i)=>`<option value="${i}">${esc(c.name)}</option>`).join('')}</select></label>
+ <label class="f">Opened at<input type="datetime-local" id="cAt" value="${loc}"></label></div><div id="cOut"></div></div></div>`},
+
+calendar(){return `<h2>Working calendar</h2><p class="mute">Business-hours SLA clocks, phase plans and human-agent rosters all count days from this calendar. Holidays don't count as working days.</p>
+ <div class="grid2"><div class="panel"><div class="row"><div class="days">${DAYN.map((d,i)=>`<label>${chk(`cal.days.${i}`,S.cal.days[i],d+' working day')}${d}</label>`).join('')}</div></div>
+ <div class="row"><label class="f">Day starts<input type="time" value="${S.cal.start}" data-p="cal.start" data-l="Working day start"></label><label class="f">Day ends<input type="time" value="${S.cal.end}" data-p="cal.end" data-l="Working day end"></label>
+ <label class="f">Time zone${txt('cal.tz',S.cal.tz,'Time zone')}</label></div>
+ <p>${hpd()} working hours a day · ${S.cal.days.filter(Boolean).length} working days a week</p>
+ <label style="display:flex;gap:10px;align-items:center">${chk('cal.aiAllHours',S.cal.aiAllHours,'AI voice agent answers 24/7')} AI voice agent answers 24/7. Calls outside working hours that need a person become cases and wait for the next working day.</label></div>
+ <div class="panel"><h2>Holidays</h2><p class="mute">Sample dates, Kenya: replace them with your own for each country you operate in.</p>
+ <table><tbody>${S.cal.holidays.map((h,i)=>`<tr><td style="white-space:nowrap">${esc(h[0])}</td><td>${esc(h[1])}</td><td class="n"><button class="x" data-del-h="${i}" aria-label="Remove ${esc(h[1])}">Remove</button></td></tr>`).join('')}</tbody></table>
+ <div class="row" style="margin-top:12px"><input type="date" id="hD"><input type="text" id="hN" placeholder="Holiday name"><button id="hAdd">Add</button></div></div></div>`},
+
+phases(){const sc=schedule(),min=Math.min(...sc.map(p=>p.st)),max=Math.max(...sc.map(p=>p.en)),span=Math.max(1,max-min);
+ return `<h2>Phases & days</h2><p class="mute">Give each phase a length in working days, a priority, and whether it follows the previous phase or runs alongside it. Dates come from the working calendar.</p>
+ <div class="row"><label class="f">Project start${`<input type="date" value="${S.project.start}" data-p="project.start" data-l="Project start">`}</label></div>
+ <table class="stack"><thead><tr><th>#</th><th>Phase</th><th class="n">Working days</th><th>Priority</th><th>Starts</th><th>Owner</th><th>Dates</th></tr></thead><tbody>
+ ${sc.map((p,i)=>`<tr><td><b>${i+1}</b></td><td>${txt(`phases.${i}.name`,p.name,'Phase '+(i+1)+' name')}</td><td class="n">${num(`phases.${i}.days`,p.days,'Phase '+(i+1)+' days',1)}</td><td>${sel(`phases.${i}.priority`,p.priority,PR,'Phase '+(i+1)+' priority')}</td>
+ <td>${i?`<select data-p="phases.${i}.mode" data-l="Phase ${i+1} start rule"><option value="after" ${p.mode==='after'?'selected':''}>After previous</option><option value="with" ${p.mode==='with'?'selected':''}>With previous</option></select>`:'Project start'}</td>
+ <td>${txt(`phases.${i}.owner`,p.owner,'Phase '+(i+1)+' owner','Name')}</td><td style="white-space:nowrap">${fmtD(p.st)} – ${fmtD(p.en)}</td></tr>`).join('')}</tbody></table>
+ <div class="gantt">${sc.map((p,i)=>{const l=(p.st-min)/span*100,w=Math.max(2,(p.en-p.st+864e5)/(span+864e5)*100);return `<div class="gr"><div><b>${i+1}.</b> ${esc(p.name)}</div><div class="track"><div class="bar ${p.priority==='P1'?'p1':''}" style="left:${l}%;width:${Math.min(w,100-l)}%">${p.days}d · ${p.priority}</div></div></div>`}).join('')}</div>
+ <p style="margin-top:12px"><b>${fmtD(new Date(min))} → ${fmtD(new Date(max))}</b>. P1 phases are shown in red. Modules are assigned to phases on the Modules tab.</p>`},
+
+reviews(){const R=S.reviews;return `<h2>KYC review periods</h2><p class="mute">How many days between periodic KYC reviews for each risk level. Add country rules where a regulator asks for something different. The risk score only sets the review date: it never rejects a customer or files a report by itself.</p>
+ <div class="grid2"><div class="panel"><table><thead><tr><th>Risk level</th><th class="n">Review every (days)</th><th class="n">≈ months</th></tr></thead><tbody>
+ ${Object.keys(R.base).map(k=>`<tr><td><span class="tag ${k==='Critical'?'red':''}">${k}</span></td><td class="n">${num('reviews.base.'+k,R.base[k],k+' review days',1)}</td><td class="n">${(R.base[k]/30.4).toFixed(1)}</td></tr>`).join('')}</tbody></table>
+ <div class="row" style="margin-top:14px"><label class="f">Warn before an ID document expires (days)${num('reviews.expiryNotice',R.expiryNotice,'Document expiry notice days')}</label></div></div>
+ <div class="panel"><h2>Country rules</h2><table class="stack"><thead><tr><th>Country</th><th>Risk</th><th class="n">Days</th><th></th></tr></thead><tbody>
+ ${R.overrides.map((o,i)=>`<tr><td>${txt(`reviews.overrides.${i}.country`,o.country,'Override country')}</td><td>${sel(`reviews.overrides.${i}.risk`,o.risk,Object.keys(R.base),'Override risk')}</td><td class="n">${num(`reviews.overrides.${i}.days`,o.days,'Override days',1)}</td><td><button class="x" data-del-o="${i}">Remove</button></td></tr>`).join('')}</tbody></table>
+ <button class="ghost" id="oAdd" style="margin-top:10px">Add country rule</button></div></div>`},
+
+approvals(){return `<h2>Human approvals</h2><p class="mute">Choose which actions a person must approve, which role approves them, and whether a second person must check (four-eyes). Locked rows come from the platform's rules: AI can recommend these actions but can't take them.</p>
+ <table class="stack"><thead><tr><th>Action</th><th>Needs a person</th><th>Four-eyes</th><th>Approver role</th></tr></thead><tbody>
+ ${S.approvals.map((a,i)=>`<tr><td><b>${esc(a.name)}</b> ${a.locked?'<span class="tag lock">locked</span>':''}</td><td>${chk(`approvals.${i}.human`,a.human,a.name+' needs a person',a.locked)}</td><td>${chk(`approvals.${i}.four`,a.four,a.name+' four-eyes',a.locked)}</td><td>${txt(`approvals.${i}.role`,a.role,a.name+' approver')}</td></tr>`).join('')}</tbody></table>`},
+
+routing(){const R=S.routing;return `<h2>Call routing</h2><p class="mute">How a call reaches a person or the AI voice agent. A free person always rings first. If no one answers or everyone is busy, the AI voice agent answers so the caller isn't left waiting.</p>
+ <div class="grid2"><div class="panel"><h2>Timing</h2>
+ <div class="row"><label class="f">Ring a free agent for (seconds)${num('routing.ringSec',R.ringSec,'Ring time seconds',5)}</label><label class="f">Wait in queue before AI answers (seconds)${num('routing.queueWaitSec',R.queueWaitSec,'Queue wait before AI seconds')}</label><label class="f">Most callers in a queue${num('routing.maxQueue',R.maxQueue,'Max queue',1)}</label></div>
+ <label style="display:flex;gap:10px;align-items:center">${chk('routing.afterHoursAI',R.afterHoursAI,'AI answers after hours')} Outside working hours the AI voice agent answers. Calls that need a person become cases or callbacks for the next shift.</label>
+ <h2 style="margin-top:20px">Always hand to a person</h2><p class="mute">The AI passes the call to a person, or books a priority callback, when any of these happen.</p>
+ <table><tbody>${R.human.map((h,i)=>`<tr><td>${chk(`routing.human.${i}.on`,h.on,h.name,h.locked)}</td><td>${esc(h.name)} ${h.locked?'<span class="tag lock">locked</span>':''}</td></tr>`).join('')}</tbody></table></div>
+ <div class="panel"><h2>Languages</h2><p class="mute">Which languages the AI handles, and which team of people takes calls in each one. Test speech recognition with real callers before switching a pilot language to full AI.</p>
+ <table class="stack"><thead><tr><th>Language</th><th>Who answers</th><th>Human team</th></tr></thead><tbody>${R.langs.map((l,i)=>`<tr><td><b>${esc(l.lang)}</b></td><td>${sel(`routing.langs.${i}.mode`,l.mode,['AI and people','AI pilot (people review)','People only'],l.lang+' routing')}</td><td>${txt(`routing.langs.${i}.group`,l.group,l.lang+' team')}</td></tr>`).join('')}</tbody></table></div></div>`},
+
+apisetup(){const U=S.setup,st=apiStep,ok=k=>(U.checks[k]||{}).ok;
+ const steps=[['Environment','Where FastPay is'],['Sign-in details','Client ID and secret'],['Test the connection','Live checks'],['Choose features','What agents can use'],['Status updates','Checks and messages'],['Review & finish','Save and go']];
+ const passed=CHECKS.filter(c=>ok(c.k)==='pass').length;
+ const head=`<div class="setup-head"><div><h2>Fastpay Connect API setup</h2><p class="mute">Connect the contact center to Fastpay Connect, FastPay's payout API, in six steps. Everything here follows FastPay's API documentation (v1.0.0). Nothing secret is saved on this page.</p></div>
+  <div class="conn ${U.complete?'on':passed?'part':''}"><b>${U.complete?'Connected':passed?`${passed} of ${CHECKS.length} checks passed`:'Not connected yet'}</b><span>${U.env==='uat'?'Test environment (UAT)':'Live environment'}${U.lastRun?' · checked '+esc(fmt(new Date(U.lastRun))):''}</span></div></div>
+  <ol class="wiz">${steps.map((s,i)=>`<li><button data-step="${i}" class="${i===st?'on':''} ${U.done[i]?'done':''}" aria-current="${i===st?'step':'false'}"><b>${U.done[i]&&i!==st?'✓':i+1}</b><span>${s[0]}<small>${s[1]}</small></span></button></li>`).join('')}</ol>`;
+ const nav=`<div class="wiz-nav">${st>0?`<button class="ghost" data-step="${st-1}">← Back</button>`:'<span></span>'}${st<5?`<button data-next="${st}">Save and continue →</button>`:''}</div>`;
+ let body='';
+ if(st===0)body=`<h3>Which FastPay environment are you connecting to?</h3><p class="mute">Start with the test environment. Switch to live only after every check passes and a second administrator approves.</p>
+  <div class="choice">
+   <label class="opt ${U.env==='uat'?'on':''}"><input type="radio" name="env" value="uat" ${U.env==='uat'?'checked':''} data-p="setup.env" data-l="Environment"><span><b>Test (UAT / sandbox)</b> <span class="tag draft">From FastPay docs</span><br><span class="mute">Safe to experiment. No real money moves.</span><code>${esc(U.uatUrl)}</code></span></label>
+   <label class="opt ${U.env==='prod'?'on':''}"><input type="radio" name="env" value="prod" ${U.env==='prod'?'checked':''} data-p="setup.env" data-l="Environment"><span><b>Live (production)</b><br><span class="mute">Real customers. FastPay gives you this address when you're approved for live.</span></span></label></div>
+  ${U.env==='prod'?`<div class="row" style="margin-top:12px"><label class="f" style="flex:1">Live address from FastPay${txt('setup.prodUrl',U.prodUrl,'Production URL','https://…')}</label></div><div class="alert">Going live needs a second administrator to approve. Until then the platform keeps using the test environment.</div>`:''}
+  <details class="adv"><summary>Advanced</summary><div class="row" style="margin-top:10px"><label class="f" style="flex:1">Test address${txt('setup.uatUrl',U.uatUrl,'UAT URL')}</label><label class="f">Wait for an answer (ms)${num('setup.timeout',U.timeout,'Timeout ms',1000)}</label></div>
+  <p class="mute">FastPay's docs give the test address as <code>gateway.fastpayet.com/b2b-test</code>. Change it only if FastPay tells you to.</p></details>`;
+ if(st===1)body=`<h3>Your FastPay sign-in details</h3><p class="mute">FastPay gives you two things when you sign up for Fastpay Connect: a <b>client ID</b> and a <b>client secret</b>. The contact center uses them to get a short-lived access token (about 5 minutes) and renews it automatically.</p>
+  <div class="grid2"><div>
+   <label class="f">Client ID ${U.clientId?'<span class="tag draft">Entered</span>':''}${txt('setup.clientId',U.clientId,'Client ID','From FastPay, e.g. contact-center-uat')}</label>
+   <label class="f" style="margin-top:14px">Where the secret is stored${txt('setup.vaultPath',U.vaultPath,'Secret vault path','vault://fastpay/connect-uat')}</label>
+   <p class="note">Put the client secret in your secret store, or in the adapter's <code>.env</code> file on the server as <code>FASTPAY_CLIENT_SECRET</code>. This page never asks you to save it.</p>
+   <details class="adv"><summary>Advanced (from FastPay docs)</summary><div class="row" style="margin-top:10px"><label class="f" style="flex:1">Token address${txt('fpc.tokenPath',S.fpc.tokenPath,'Token path')}</label><label class="f" style="flex:1">Scope${txt('fpc.scope',S.fpc.scope,'OAuth scope')}</label><label class="f">Renew early (s)${num('fpc.refreshMargin',S.fpc.refreshMargin,'Token renew margin',5)}</label></div></details>
+  </div><div class="help"><h4>Don't have these yet?</h4><p>Ask FastPay for Fastpay Connect <b>UAT credentials</b> for your contact center. Tell them you need the scope <code>${esc(S.fpc.scope)}</code>.</p>
+   <h4>Keep the secret safe</h4><p>Never email it, paste it into chat, or save it in this page. Anyone with it can use your FastPay account.</p></div></div>`;
+ if(st===2){const m=U.mode;body=`<h3>Test the connection</h3><p class="mute">Run these checks to prove each part works. They only read information. None of them sends money.</p>
+  <div class="choice small">${[['adapter','Through the adapter','Recommended. Uses the secret stored on the server.'],['browser','From this browser','Quick try. You type the secret once; it isn\'t saved. FastPay may block browsers.'],['commands','Copy test commands','Run in a terminal if the other two can\'t reach FastPay.']].map(([v,t,d])=>`<label class="opt ${m===v?'on':''}"><input type="radio" name="mode" value="${v}" ${m===v?'checked':''} data-p="setup.mode" data-l="Test method"><span><b>${t}</b><br><span class="mute">${d}</span></span></label>`).join('')}</div>
+  ${m==='adapter'?`<div class="row"><label class="f" style="flex:1">Adapter address${txt('setup.adapterUrl',U.adapterUrl,'Adapter URL','http://localhost:8080')}</label></div>`:''}
+  ${m==='browser'?`<div class="row"><label class="f" style="flex:1">Client secret (used once, not saved)<input type="password" id="secretOnce" autocomplete="off" placeholder="${secretMem?'Secret held for this session only. Paste again to change it.':'Paste only on a trusted computer'}"></label></div>`:''}
+  <details class="adv" ${U.testRef?'open':''}><summary>Test data (optional)</summary><div class="row" style="margin-top:10px"><label class="f">Transfer reference to look up${txt('setup.testRef',U.testRef,'Test reference','e.g. TXN20260510001')}</label><label class="f">Test wallet${txt('setup.testMsisdn',U.testMsisdn,'Test wallet','251900000014')}</label><label class="f">Wallet provider${sel('setup.testProvider',U.testProvider,['TELEBIRR','CBE_BIRR'],'Test provider')}</label></div><p class="mute">FastPay's docs give 251900000014 as the test wallet.</p></details>
+  ${m==='commands'?cmds():`<div class="checks">${CHECKS.map(c=>{const r=U.checks[c.k]||{};const skip=c.k==='status'&&!U.testRef;return `<div class="chk ${r.ok||''}"><span class="dot" aria-hidden="true">${r.ok==='pass'?'✓':r.ok==='fail'?'!':r.ok==='warn'?'–':r.ok==='run'?'…':''}</span><div><b>${c.t}</b><div class="mute">${c.why}</div><code>${esc(c.ep)}</code>${r.msg?`<div class="res">${esc(r.msg)}</div>`:''}${r.fix?`<div class="fix"><b>What to do:</b> ${esc(r.fix)}</div>`:''}</div><button class="ghost" data-check="${c.k}" ${skip?'disabled title="Add a transfer reference under Test data"':''}>${r.ok?'Run again':'Run'}</button></div>`}).join('')}</div>
+  <div class="row" style="margin-top:12px"><button id="runAll">Run all checks</button><span class="mute">${passed} of ${CHECKS.length} passed</span></div>`}`}
+ if(st===3)body=`<h3>What can agents and the AI use?</h3><p class="mute">Switch on the Fastpay Connect features your contact center will use. Everything is read-only: the contact center can never send money.</p>
+  <div class="feats">${FEATS.map(f=>`<label class="feat ${U.features[f.k]?'on':''}"><span class="ft">${chk('setup.features.'+f.k,U.features[f.k],f.t)}<b>${f.t}</b>${ok(f.check)==='pass'?'<span class="tag draft">Tested</span>':''}</span><span class="mute">${f.d}</span><code>${esc(f.ep)}</code><span class="who">${f.who}</span></label>`).join('')}</div>
+  <h3 style="margin-top:24px">Not in Fastpay Connect</h3><p class="mute">The call center also needs these. They come from other FastPay systems. Until FastPay provides them, agents handle these steps with a case or ticket.</p>
+  <table class="stack"><thead><tr><th>System</th><th>Used for</th><th>Status</th><th>Address when available</th></tr></thead><tbody>
+  ${S.apis.slice(1).map((c,j)=>{const i=j+1;return `<tr><td><b>${esc(c.name)}</b></td><td class="mute">${esc(c.ops)}</td><td><span class="tag">${esc(c.state)}</span></td><td>${txt(`apis.${i}.base`,c.base,c.name+' base URL','Waiting for FastPay')}</td></tr>`}).join('')}</tbody></table>`;
+ if(st===4){const F=S.fpc;body=`<h3>Keeping customers updated</h3><p class="mute">Fastpay Connect doesn't send updates by itself, so the platform checks transfers that have an open case. When a transfer reaches a final status, the customer gets the promised message.</p>
+  <div class="row"><label class="f">Check open-case transfers every (minutes)${num('fpc.pollMinutes',F.pollMinutes,'Status check interval',1)}</label><label class="f">Open a delay case if not final after (hours)${num('fpc.stuckHours',F.stuckHours,'Stuck transfer hours',1)}</label></div>
+  <h3 style="margin-top:20px">What agents tell the customer</h3><p class="mute">Each Fastpay Connect status has one approved message. The raw status is shown only to Compliance and Operations.</p>
+  <table class="stack"><thead><tr><th>Fastpay Connect status</th><th>Agent sees</th><th>Approved message</th><th>Final</th></tr></thead><tbody>
+  ${STATUS_ROWS.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>`}
+ if(st===5){const items=[
+   ['Environment chosen',U.env==='uat'||!!U.prodUrl,U.env==='uat'?'Test (UAT)':esc(U.prodUrl||'Live address missing')],
+   ['Client ID entered',!!U.clientId,U.clientId?esc(U.clientId):'Add it in step 2'],
+   ['Secret location set',!!U.vaultPath,esc(U.vaultPath||'Add it in step 2')],
+   ['Gateway reachable',ok('reach')==='pass',ok('reach')==='pass'?'Passed':'Run the check in step 3'],['Sign-in works',ok('signin')==='pass',ok('signin')==='pass'?'Passed':'Run the check in step 3'],
+   ['At least one feature on',FEATS.some(f=>U.features[f.k]),FEATS.filter(f=>U.features[f.k]).map(f=>f.t).join(', ')||'Step 4']];
+  const ready=items.every(i=>i[1]);
+  body=`<h3>Review</h3><ul class="review">${items.map(([t,g,d])=>`<li class="${g?'ok':'no'}"><span class="dot">${g?'✓':'!'}</span><b>${t}</b><span class="mute">${d}</span></li>`).join('')}</ul>
+  <h3 style="margin-top:20px">Adapter settings file</h3><p class="mute">Copy this into the adapter's <code>.env</code> on the server, then add the secret from your vault.</p>
+  <pre id="envOut">${esc(envFile())}</pre><div class="row"><button class="ghost" id="copyEnv">Copy settings</button></div>
+  <div class="row" style="margin-top:16px">${ready?`<button id="finish">${U.complete?'Save again':'Finish setup'}</button>`:'<button disabled>Finish setup</button><span class="mute">Fix the items marked ! first.</span>'}</div>
+  ${U.complete?`<p class="ok-note">Setup finished by ${esc(U.completedBy||'an administrator')} on ${esc(fmt(new Date(U.completedAt)))}.</p>`:''}`}
+ return head+`<div class="wiz-body">${body}</div>`+nav},
+
+
+log(){return `<div class="grid2"><div><h2>Change log</h2><p class="mute">Who changed what, and when. This is a working record kept in this browser. In production the Audit service writes these entries to tamper-proof storage.</p>
+ ${S.log.length?`<ul class="log">${S.log.slice(0,100).map(l=>`<li><b>${esc(l.who)}</b> · ${esc(l.area)}<br>${esc(l.what)}<br><span class="mute">${esc(fmt(new Date(l.t)))}</span></li>`).join('')}</ul>`:'<p>No changes yet. Edit a setting on any tab and it will appear here.</p>'}</div>
+ <div class="panel"><h2>Export & import</h2><p class="mute">Copy the configuration as JSON to load into the platform's configuration API, or paste a saved one here to restore it.</p>
+ <div class="row"><button id="cp">Copy JSON</button><button class="ghost" id="imp">Import pasted JSON</button><button class="ghost" id="rst">Reset to defaults</button></div>
+ <textarea id="js" rows="10" style="width:100%" aria-label="Configuration JSON"></textarea><div id="rstQ"></div></div></div>`}
+};
+
+const stats=()=>{const on=S.modules.filter(m=>m.on).length,sc=schedule(),end=new Date(Math.max(...sc.map(p=>p.en))),iss=issues().length;
+ $('#stats').innerHTML=[[on+'/'+S.modules.length,'modules on'],[S.cal.days.filter(Boolean).length+'×'+hpd()+'h','working week'],[S.phases.length,'phases'],[fmtD(end).replace(/ \d{4}$/,''),'go-live, '+end.getFullYear()],[S.approvals.filter(a=>a.human).length,'actions need a person'],[iss,iss===1?'setting conflict':'setting conflicts',iss?'red':'']].map(([b,s,c])=>`<div class="stat"><b class="${c||''}">${esc(b)}</b><span>${esc(s)}</span></div>`).join('')};
+
+const calc=()=>{const o=$('#cOut');if(!o)return;const c=S.cats[$('#cCat').value],p=S.priorities.find(x=>x.id===c.priority);const v=$('#cAt').value;if(!v){o.innerHTML='';return}
+ const t0=new Date(v),days=+c.days||+p.days,hrs=p.clock==='24x7'?days*24:days*hpd();
+ const r=addBiz(t0,+p.resp,p.clock),d=addBiz(t0,hrs,p.clock),e=addBiz(t0,hrs*p.esc/100,p.clock);
+ o.innerHTML=`<p><span class="tag ${p.id==='P1'?'red':''}">${esc(p.id)} ${esc(p.name)}</span> · ${esc(c.dept)} · ${p.clock==='24x7'?'clock runs 24/7':'working hours only'}</p>
+ <p class="mute">First response by</p><div class="big">${esc(fmt(r))}</div>
+ <p class="mute" style="margin-top:12px">Escalate to ${esc(p.to)} at</p><div class="big">${esc(fmt(e))}</div>
+ <p class="mute" style="margin-top:12px">Resolve by (${days} ${p.clock==='24x7'?'calendar':'working'} day${days>1?'s':''})</p><div class="big" style="color:var(--red)">${esc(fmt(d))}</div>`};
+
+const render=()=>{
+ $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${n}</a>`).join('');
+ $('#main').innerHTML=V[tab]();$('#main').querySelectorAll('table').forEach(t=>{const w=document.createElement('div');w.className='scroll';t.before(w);w.append(t)});stats();
+ if(tab==='priorities'){$('#cCat').onchange=calc;$('#cAt').onchange=calc;calc()}
+ if(tab==='log')$('#js').value=JSON.stringify({...S,log:undefined},null,2);
+};
+
+/* ---- events ---- */
+$('#main').addEventListener('change',e=>{const t=e.target,p=t.dataset.p;if(!p)return;
+ const old=getP(p);let v=t.type==='checkbox'?(Array.isArray(old)||typeof old==='number'?+t.checked:t.checked):t.type==='number'?(t.value===''?'':+t.value):t.value;
+ if(/^modules\.\d+\.phase$/.test(p))v=+v;
+ if(old===v)return;setP(p,v);if(/^setup\.(env|uatUrl|prodUrl|clientId|mode|adapterUrl)$|^fpc\.(tokenPath|scope)$/.test(p)){S.setup.checks={};S.setup.complete=false;tokenMem=null}log(TABS.find(x=>x[0]===tab)[1],`${t.dataset.l}: ${old===''?'blank':old} → ${v===''?'blank':v}`);save();render();toast('Saved')});
+$('#main').addEventListener('click',e=>{const t=e.target;
+ const stp=t.closest('[data-step]');if(stp&&!stp.disabled){apiStep=+stp.dataset.step;S.setup.step=apiStep;save();render();$('#main').scrollIntoView({block:'start'});return}
+ const nx=t.closest('[data-next]');if(nx){const n=+nx.dataset.next;S.setup.done[n]=true;apiStep=n+1;S.setup.step=apiStep;save();render();$('#main').scrollIntoView({block:'start'});toast('Saved');return}
+ const ck=t.closest('[data-check]');if(ck&&!ck.disabled){runCheck(ck.dataset.check);return}
+ if(t.id==='runAll'){(async()=>{for(const c of CHECKS){if(c.k==='status'&&!S.setup.testRef)continue;await runCheck(c.k)}toast('Checks finished')})();return}
+ if(t.id==='copyEnv'||t.id==='copyCmd'){const el=$(t.id==='copyEnv'?'#envOut':'#cmdOut');const done=()=>toast('Copied');(navigator.clipboard?navigator.clipboard.writeText(el.textContent):Promise.reject()).then(done,()=>{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Selected: press Ctrl+C to copy')});return}
+ if(t.id==='finish'){const U=S.setup;U.complete=true;U.done[5]=true;U.completedBy=$('#who').value.trim()||'Unnamed user';U.completedAt=new Date().toISOString();log('API setup',`Setup finished: ${U.env==='uat'?'test':'live'} environment, ${CHECKS.filter(x=>(U.checks[x.k]||{}).ok==='pass').length} checks passed`);save();render();toast('Setup finished');return}
+ if(t.dataset.delH){const h=S.cal.holidays.splice(+t.dataset.delH,1)[0];log('Working calendar',`Removed holiday ${h[0]} ${h[1]}`);save();render()}
+ if(t.id==='hAdd'){const d=$('#hD').value,n=$('#hN').value.trim();if(!d||!n){toast('Enter a date and a name');return}S.cal.holidays.push([d,n]);S.cal.holidays.sort();log('Working calendar',`Added holiday ${d} ${n}`);save();render()}
+ if(t.dataset.delO){S.reviews.overrides.splice(+t.dataset.delO,1);log('KYC review periods','Removed a country rule');save();render()}
+ if(t.id==='oAdd'){S.reviews.overrides.push({country:'',risk:'High',days:365});log('KYC review periods','Added a country rule');save();render()}
+ if(t.dataset.test){const i=+t.dataset.test,c=S.apis[i],o=$('#tr'+i);o.textContent='Checking…';const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),c.timeout||2000);
+  fetch(c.base.replace(/\/$/,'')+'/api/v1/system/error-codes',{signal:ac.signal}).then(async r=>{let n='';try{const j=await r.json();n=Array.isArray(j.data)?` · ${j.data.length} error codes`:''}catch(e){}o.textContent=r.ok?`Reachable (${r.status})${n}`:`Answered ${r.status}`}).catch(err=>{o.textContent=err.name==='AbortError'?`No answer in ${c.timeout} ms`:'Not reachable from this browser (address, network or CORS)'}).finally(()=>{clearTimeout(tm);log('FastPay API connections',`Tested ${c.name}: ${o.textContent}`);save()})}
+ if(t.id==='cp'){navigator.clipboard?.writeText($('#js').value).then(()=>toast('Copied'),()=>{$('#js').select();toast('Select and copy the text')})}
+ if(t.id==='imp'){try{const n=JSON.parse($('#js').value);if(!n.modules||!n.priorities||!n.cal)throw 0;const lg=S.log;S={...DEF(),...n,log:lg};log('Change log & export','Imported a configuration');save();render();toast('Imported')}catch(err){toast('That JSON is not a valid configuration')}}
+ if(t.id==='rst'){$('#rstQ').innerHTML='<p class="warn" style="margin-top:12px">Reset every setting to the defaults? The change log is kept.</p><button id="rstY">Yes, reset</button> <button class="ghost" id="rstN">Cancel</button>'}
+ if(t.id==='rstN')$('#rstQ').innerHTML='';
+ if(t.id==='rstY'){const lg=S.log;S=DEF();S.log=lg;log('Change log & export','Reset all settings to defaults');save();render();toast('Reset')}
+});
+$('#who').addEventListener('change',save);
+$('#main').addEventListener('input',e=>{if(e.target.id==='secretOnce'){secretMem=e.target.value;tokenMem=null}});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h)){tab=h;render()}});
+const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Remittance Intelligence Platform</small>`:`<div class="wm">FastPAY</div><small>Remittance Intelligence Platform</small>`};
+const setBrand=v=>{document.documentElement.style.setProperty('--brand',v);$('#brand').value=v};
+setBrand(ld('rap-brand')||'#1d4ed8');drawLogo();
+$('#brand').addEventListener('input',e=>{setBrand(e.target.value)});
+$('#brand').addEventListener('change',e=>{sv('rap-brand',e.target.value);log('Branding','Brand colour set to '+e.target.value);save();render()});
+$('#logoFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){toast('Use a logo under 1.5 MB');return}
+ const r=new FileReader();r.onload=()=>{if(!sv('rap-logo',r.result))toast('This browser could not store the logo');drawLogo();log('Branding','Uploaded logo '+f.name);save();render();toast('Logo updated')};r.readAsDataURL(f)});
+render();
+}
+</script>
+</body>
+</html>

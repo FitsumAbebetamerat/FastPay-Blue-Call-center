@@ -1,0 +1,727 @@
+openapi: 3.1.0
+info:
+  title: FastPay Call Center Integration API
+  version: 1.0.0
+  summary: The contract between the AI Remittance Contact Center and FastPay's systems.
+  description: |
+    ALIGNMENT WITH FASTPAY CONNECT (gateway.fastpayet.com/b2b-test, v1.0.0): every path carries
+    `x-backed-by`, naming the Fastpay Connect endpoint that serves it or the FastPay system still
+    needed (GAP). The adapter (fastpay-connect-adapter) answers 501 for GAP paths. Fastpay Connect
+    supports USD -> ETB only, pays out to bank accounts (BIC) and mobile money (TELEBIRR, CBE_BIRR),
+    signs in with OAuth2 client credentials (scope unified_fastpay_payout_scope) and has no webhooks:
+    the platform polls transfer status for transfers with open cases.
+
+    This contract defines what the contact center (human agent desktop, AI voice agent and
+    AI Copilot) needs from FastPay. Each FastPay system - customer & wallet, remittance core,
+    rates, payout network, fraud and notifications - exposes these endpoints directly, or an
+    adapter in the Integration & Webhook Service maps them to FastPay's existing APIs.
+    The contact center never depends on FastPay internals, only on this contract, so another
+    remittance system can be connected by writing a new adapter.
+
+    Rules that apply to every endpoint:
+    - The contact center reads data only from these APIs. The AI must never invent a
+      transaction status, fee or rate.
+    - No endpoint returns or accepts a password, PIN, OTP or full card number.
+    - Phone numbers, account numbers and ID numbers are returned masked unless the caller's
+      role holds the `pii:unmasked` scope.
+    - Compliance detail (reason for a review, screening hits, risk score) is returned only to
+      tokens with the `compliance:read` scope. Customer-service tokens get a customer-facing
+      status and an approved message code instead.
+    - Every write needs an `Idempotency-Key` header. Requests that change money movement
+      (refund, reversal, cancellation, hold) are only ever *requests*: they return
+      `pending_approval` and are approved by an authorised person in FastPay's back office.
+    - Every request carries `X-Request-Id` and, when it comes from a call, `X-Call-Id`, so each
+      action can be traced back to the conversation in the audit log.
+  contact:
+    name: Platform integration team
+servers:
+  - url: https://contact-center.example/fastpay-adapter/v1
+    description: FastPay contact-center adapter (placeholder host), which calls Fastpay Connect UAT at https://gateway.fastpayet.com/b2b-test
+security:
+  - oauth2: []
+tags:
+  - name: Customers
+    description: Customer & Wallet system - find and verify the caller.
+  - name: Transactions
+    description: Remittance core - transfers, status history, service requests.
+  - name: Rates & Fees
+    description: Live quotes for fees and exchange rates.
+  - name: Payout
+    description: Cash-pickup and payout network.
+  - name: Fraud
+    description: Fraud reports raised from calls.
+  - name: Notifications
+    description: SMS and WhatsApp messages sent during or after a call.
+  - name: Contact Center
+    description: Endpoints the contact center platform itself exposes to FastPay apps.
+  - name: Health
+paths:
+  /health:
+    x-backed-by: "Fastpay Connect GET /api/v1/system/error-codes (public)"
+    get:
+      tags: [Health]
+      summary: Check that the system is reachable
+      security: []
+      operationId: getHealth
+      responses:
+        '200':
+          description: System is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, enum: [ok, degraded]}
+                  system: {type: string, example: remittance-core}
+                  time: {type: string, format: date-time}
+
+  /customers/search:
+    x-backed-by: "GAP - FastPay customer & wallet (sender) system"
+    get:
+      tags: [Customers]
+      summary: Find customers by caller phone number or transfer reference
+      description: Used by the IVR as soon as a call connects. Returns summaries only; the caller is not treated as identified until verification passes.
+      operationId: searchCustomers
+      security: [{oauth2: [customers:read]}]
+      parameters:
+        - {name: phone, in: query, schema: {type: string, example: '+251911000412'}, description: E.164 caller number}
+        - {name: transactionReference, in: query, schema: {type: string}}
+        - $ref: '#/components/parameters/CallId'
+      responses:
+        '200':
+          description: Matching customers (may be empty or several)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  matches:
+                    type: array
+                    items: {$ref: '#/components/schemas/CustomerSummary'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+
+  /customers/{customerId}:
+    x-backed-by: "GAP - FastPay customer & wallet (sender) system"
+    get:
+      tags: [Customers]
+      summary: Get a verified customer's profile
+      operationId: getCustomer
+      security: [{oauth2: [customers:read]}]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/CallId'
+      responses:
+        '200':
+          description: Customer profile (masked by default)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+
+  /customers/{customerId}/verify-identity:
+    x-backed-by: "GAP - FastPay customer & wallet (sender) system"
+    post:
+      tags: [Customers]
+      summary: Verify the caller with knowledge-based factors
+      description: |
+        Checks answers the caller gives (date of birth, a recent beneficiary, last transfer amount).
+        Never accepts PINs, passwords or OTPs. Locks after the configured number of failed attempts.
+      operationId: verifyIdentity
+      security: [{oauth2: [customers:verify]}]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CallId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers:
+                  type: object
+                  properties:
+                    dateOfBirth: {type: string, format: date}
+                    recentBeneficiaryName: {type: string}
+                    lastTransferAmount: {type: number}
+      responses:
+        '200':
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verified: {type: boolean}
+                  factorsPassed: {type: integer}
+                  factorsRequired: {type: integer}
+                  attemptsRemaining: {type: integer}
+                  locked: {type: boolean}
+        '423': {$ref: '#/components/responses/Error'}
+
+  /customers/{customerId}/kyc-status:
+    x-backed-by: "GAP - FastPay KYC system"
+    get:
+      tags: [Customers]
+      summary: KYC status and what the customer must provide next
+      operationId: getKycStatus
+      security: [{oauth2: [kyc:read]}]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: KYC status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, enum: [not_started, pending, verified, rejected, expired, review_due]}
+                  documentExpiresOn: {type: string, format: date}
+                  nextReviewDue: {type: string, format: date}
+                  customerActions:
+                    type: array
+                    items: {type: string, example: upload_proof_of_address}
+
+  /customers/{customerId}/transactions:
+    x-backed-by: "GAP - FastPay sending system (Fastpay Connect looks up one transfer by reference only)"
+    get:
+      tags: [Transactions]
+      summary: Recent transfers for a verified customer
+      operationId: listCustomerTransactions
+      security: [{oauth2: [transactions:read]}]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - {name: limit, in: query, schema: {type: integer, default: 10, maximum: 50}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/TransactionStatus'}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Page of transactions, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Transaction'}
+                  nextCursor: {type: [string, 'null']}
+
+  /transactions/{reference}:
+    x-backed-by: "Fastpay Connect GET /api/v2/transfers/{transactionReference}/status"
+    get:
+      tags: [Transactions]
+      summary: Current details and status of one transfer
+      operationId: getTransaction
+      security: [{oauth2: [transactions:read]}]
+      parameters:
+        - $ref: '#/components/parameters/Reference'
+        - $ref: '#/components/parameters/CallId'
+      responses:
+        '200':
+          description: Transfer, read live from the remittance core
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transaction'}
+        '404': {$ref: '#/components/responses/Error'}
+
+  /transactions/{reference}/timeline:
+    x-backed-by: "GAP - FastPay sending system"
+    get:
+      tags: [Transactions]
+      summary: Status history of a transfer
+      operationId: getTransactionTimeline
+      security: [{oauth2: [transactions:read]}]
+      parameters:
+        - $ref: '#/components/parameters/Reference'
+      responses:
+        '200':
+          description: Status changes, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at: {type: string, format: date-time}
+                    customerFacingStatus: {$ref: '#/components/schemas/CustomerFacingStatus'}
+                    internalStatus: {$ref: '#/components/schemas/TransactionStatus'}
+                    note: {type: string, description: Returned only with compliance:read}
+
+  /transactions/{reference}/requests:
+    x-backed-by: "GAP - FastPay back office (no refund/reversal/cancel/hold endpoint in Fastpay Connect)"
+    post:
+      tags: [Transactions]
+      summary: Raise a service request on a transfer (refund, reversal, cancel, correction, hold)
+      description: |
+        Creates a request for FastPay's back office. Nothing moves money directly: the response
+        is always `pending_approval`, and an authorised officer approves or rejects it.
+        The result arrives later on the `transaction.request_decided` webhook.
+      operationId: createTransactionRequest
+      security: [{oauth2: [transactions:request]}]
+      parameters:
+        - $ref: '#/components/parameters/Reference'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CallId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, reason, requestedBy]
+              properties:
+                type: {type: string, enum: [refund, reversal, cancel, beneficiary_correction, hold]}
+                reason: {type: string}
+                requestedBy:
+                  type: object
+                  properties:
+                    kind: {type: string, enum: [human_agent, ai_agent]}
+                    id: {type: string}
+                caseId: {type: string}
+                correction:
+                  type: object
+                  description: Only for beneficiary_correction
+                  properties:
+                    field: {type: string, enum: [beneficiary_name, phone, account_number]}
+                    newValue: {type: string}
+      responses:
+        '202':
+          description: Request accepted and waiting for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requestId: {type: string}
+                  status: {type: string, enum: [pending_approval]}
+                  approverRole: {type: string, example: operations_supervisor}
+        '409': {$ref: '#/components/responses/Error'}
+
+  /quotes:
+    x-backed-by: "Fastpay Connect GET /api/v1/exchange-rates (rate only, indicative; no fee)"
+    get:
+      tags: [Rates & Fees]
+      summary: Live fee and exchange-rate quote
+      operationId: getQuote
+      security: [{oauth2: [rates:read]}]
+      parameters:
+        - {name: sendCurrency, in: query, required: true, schema: {type: string, example: USD}}
+        - {name: receiveCurrency, in: query, required: true, schema: {type: string, example: ETB}}
+        - {name: sendAmount, in: query, required: true, schema: {type: number}}
+        - {name: sendCountry, in: query, schema: {type: string, example: AE}}
+        - {name: receiveCountry, in: query, schema: {type: string, example: ET}}
+        - {name: payoutMethod, in: query, schema: {$ref: '#/components/schemas/PayoutMethod'}}
+      responses:
+        '200':
+          description: Quote. The agent must quote these numbers only, and say when the quote expires.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quoteId: {type: string}
+                  sendAmount: {$ref: '#/components/schemas/Money'}
+                  fee: {$ref: '#/components/schemas/Money'}
+                  exchangeRate: {type: number}
+                  receiveAmount: {$ref: '#/components/schemas/Money'}
+                  validUntil: {type: string, format: date-time}
+
+  /payout-locations:
+    x-backed-by: "NOT OFFERED - Fastpay Connect pays to bank accounts and mobile money only; use GET /api/v1/payout-channels/banks and /mobile-money"
+    get:
+      tags: [Payout]
+      summary: Cash-pickup and payout locations
+      operationId: listPayoutLocations
+      security: [{oauth2: [payout:read]}]
+      parameters:
+        - {name: country, in: query, required: true, schema: {type: string, example: ET}}
+        - {name: city, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, default: 5}}
+      responses:
+        '200':
+          description: Locations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string}
+                    name: {type: string}
+                    address: {type: string}
+                    openingHours: {type: string}
+                    payoutMethods: {type: array, items: {$ref: '#/components/schemas/PayoutMethod'}}
+
+  /fraud/reports:
+    x-backed-by: "GAP - FastPay fraud system"
+    post:
+      tags: [Fraud]
+      summary: Report suspected fraud raised during a call
+      description: Always creates a P1 alert for the fraud team. Recommending a hold on a transfer is a separate request that needs approval.
+      operationId: createFraudReport
+      security: [{oauth2: [fraud:report]}]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CallId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, type, description]
+              properties:
+                customerId: {type: string}
+                type: {type: string, enum: [account_takeover, social_engineering, otp_shared, unauthorised_transfer, identity_theft, other]}
+                description: {type: string}
+                relatedTransactions: {type: array, items: {type: string}}
+                reportedBy:
+                  type: object
+                  properties:
+                    kind: {type: string, enum: [human_agent, ai_agent, customer_portal]}
+                    id: {type: string}
+      responses:
+        '201':
+          description: Fraud report created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reportId: {type: string}
+                  priority: {type: string, enum: [P1]}
+                  assignedQueue: {type: string, example: fraud-team}
+
+  /notifications/sms:
+    x-backed-by: "GAP - FastPay or platform notification service"
+    post:
+      tags: [Notifications]
+      summary: Send an approved SMS template to the customer
+      operationId: sendSms
+      security: [{oauth2: [notifications:send]}]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CallId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, templateId, language]
+              properties:
+                customerId: {type: string}
+                templateId: {type: string, example: payout_locations_list}
+                language: {type: string, example: am}
+                variables: {type: object, additionalProperties: {type: string}}
+      responses:
+        '202':
+          description: Queued for sending
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messageId: {type: string}
+                  status: {type: string, enum: [queued]}
+
+  /cases:
+    post:
+      tags: [Contact Center]
+      summary: Create a case from a call (exposed by the contact center platform)
+      operationId: createCase
+      security: [{oauth2: [cases:write]}]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CaseCreate'}
+      responses:
+        '201':
+          description: Case created, SLA set from the configured priority rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Case'}
+  /cases/{caseId}:
+    get:
+      tags: [Contact Center]
+      summary: Get a case
+      operationId: getCase
+      security: [{oauth2: [cases:read]}]
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Case
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Case'}
+  /calls/{callId}/wrap-up:
+    post:
+      tags: [Contact Center]
+      summary: Save the call summary and outcome
+      operationId: saveWrapUp
+      security: [{oauth2: [calls:write]}]
+      parameters:
+        - {name: callId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [handledBy, disposition, summary]
+              properties:
+                handledBy: {type: string, enum: [human_agent, ai_agent, ai_then_human]}
+                disposition: {type: string, enum: [resolved, case_created, escalated, callback_scheduled, transferred]}
+                summary: {type: string}
+                summaryEditedByAgent: {type: boolean}
+                caseIds: {type: array, items: {type: string}}
+      responses:
+        '200': {description: Saved}
+  /callbacks:
+    post:
+      tags: [Contact Center]
+      summary: Schedule a callback by a human agent
+      operationId: createCallback
+      security: [{oauth2: [calls:write]}]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, queue, priority]
+              properties:
+                customerId: {type: string}
+                queue: {type: string, example: fraud-team}
+                priority: {$ref: '#/components/schemas/Priority'}
+                language: {type: string}
+                reason: {type: string}
+      responses:
+        '201':
+          description: Callback scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  callbackId: {type: string}
+                  dueBy: {type: string, format: date-time}
+
+webhooks:
+  transaction.status_changed:
+    post:
+      summary: FastPay tells the platform that a transfer's status changed
+      description: Used to update open cases and send the customer the promised SMS.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WebhookEnvelope'
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Transaction'}
+      responses:
+        '204': {description: Received}
+  transaction.request_decided:
+    post:
+      summary: A refund, reversal, cancel, correction or hold request was approved or rejected
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WebhookEnvelope'
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        requestId: {type: string}
+                        reference: {type: string}
+                        decision: {type: string, enum: [approved, rejected]}
+                        decidedByRole: {type: string}
+      responses:
+        '204': {description: Received}
+  kyc.status_changed:
+    post:
+      summary: A customer's KYC status changed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WebhookEnvelope'
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        customerId: {type: string}
+                        status: {type: string}
+      responses:
+        '204': {description: Received}
+
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: Client-credentials tokens per system. Use mTLS between the platform and FastPay in production. Secrets live in the vault, never in configuration screens.
+      flows:
+        clientCredentials:
+          tokenUrl: https://gateway.fastpayet.com/b2b-test/api/v1/auth/token
+          scopes:
+            customers:read: Search and read customer profiles (masked)
+            customers:verify: Verify a caller's identity
+            kyc:read: Read KYC status
+            transactions:read: Read transfers and status history
+            transactions:request: Raise refund, reversal, cancel, correction or hold requests
+            rates:read: Get fee and exchange-rate quotes
+            payout:read: Read payout locations
+            fraud:report: Create fraud reports
+            notifications:send: Send approved message templates
+            cases:read: Read cases
+            cases:write: Create and update cases
+            calls:write: Save call wrap-ups and callbacks
+            compliance:read: See compliance detail (compliance roles only)
+            pii:unmasked: See unmasked personal data (restricted roles only)
+  parameters:
+    CustomerId: {name: customerId, in: path, required: true, schema: {type: string, example: C-100482}}
+    Reference: {name: reference, in: path, required: true, schema: {type: string, example: FP-26113-88412}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+    CallId: {name: X-Call-Id, in: header, required: false, schema: {type: string}, description: Links the request to a call for the audit trail}
+  responses:
+    Error:
+      description: Standard error
+      headers:
+        X-Request-Id: {schema: {type: string}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: {type: string, example: CUSTOMER_LOCKED}
+        message: {type: string}
+        requestId: {type: string}
+        retryable: {type: boolean}
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: {type: string, description: Decimal as string to avoid rounding, example: '200.00'}
+        currency: {type: string, example: USD}
+    Priority: {type: string, enum: [P1, P2, P3, P4]}
+    PayoutMethod: {type: string, enum: [cash_pickup, bank_account, mobile_wallet, mobile_money, card]}
+    TransactionStatus:
+      type: string
+      description: Internal status. Values follow the master specification.
+      enum: [initiated, pending, processing, compliance_review, awaiting_collection, paid, failed, rejected, on_hold, reversed, refunded, cancelled]
+    CustomerFacingStatus:
+      type: string
+      description: What an agent or the AI may tell the customer. compliance_review and on_hold both map to under_review so the reason is never disclosed.
+      enum: [in_progress, under_review, ready_for_collection, paid, unsuccessful, refunded, reversed, cancelled]
+    CustomerSummary:
+      type: object
+      properties:
+        customerId: {type: string}
+        displayName: {type: string, example: Hanna T.}
+        maskedPhone: {type: string, example: '+251 9** *** 412'}
+        preferredLanguage: {type: string, example: en}
+        kycStatus: {type: string}
+        sourceSystem: {type: string, example: fastpay-wallet}
+        sourceReference: {type: string}
+    Customer:
+      allOf:
+        - $ref: '#/components/schemas/CustomerSummary'
+        - type: object
+          properties:
+            country: {type: string}
+            segment: {type: string}
+            openCases: {type: integer}
+            riskLevel:
+              type: [string, 'null']
+              description: Returned only with compliance:read; null otherwise
+    Transaction:
+      type: object
+      properties:
+        reference: {type: string}
+        customerId: {type: string}
+        createdAt: {type: string, format: date-time}
+        sendCountry: {type: string}
+        receiveCountry: {type: string}
+        sendAmount: {$ref: '#/components/schemas/Money'}
+        fee: {$ref: '#/components/schemas/Money'}
+        exchangeRate: {type: number}
+        receiveAmount: {$ref: '#/components/schemas/Money'}
+        payoutMethod: {$ref: '#/components/schemas/PayoutMethod'}
+        beneficiary:
+          type: object
+          properties:
+            displayName: {type: string}
+            maskedAccount: {type: string}
+            addedAt: {type: string, format: date-time}
+        customerFacingStatus: {$ref: '#/components/schemas/CustomerFacingStatus'}
+        approvedMessageCode: {type: string, example: STANDARD_CHECK_IN_PROGRESS}
+        internalStatus:
+          description: Returned only with compliance:read
+          oneOf:
+            - $ref: '#/components/schemas/TransactionStatus'
+            - type: 'null'
+        statusUpdatedAt: {type: string, format: date-time}
+        refundStatus: {type: [string, 'null'], enum: [requested, approved, completed, rejected, null]}
+    CaseCreate:
+      type: object
+      required: [customerId, category, source]
+      properties:
+        customerId: {type: string}
+        category:
+          type: string
+          enum: [customer_complaint, failed_transaction, delayed_remittance, refund_request, beneficiary_dispute, kyc_failure, identity_mismatch, fraud_investigation, aml_alert, sanctions_alert, pep_review, regulatory_inquiry, enhanced_due_diligence]
+        priority: {$ref: '#/components/schemas/Priority'}
+        transactionReferences: {type: array, items: {type: string}}
+        description: {type: string}
+        source:
+          type: object
+          properties:
+            channel: {type: string, enum: [voice, chat, email, sms, whatsapp, portal]}
+            callId: {type: string}
+            createdBy: {type: string, enum: [human_agent, ai_agent]}
+    Case:
+      allOf:
+        - $ref: '#/components/schemas/CaseCreate'
+        - type: object
+          properties:
+            caseId: {type: string}
+            status: {type: string, enum: [open, in_progress, waiting_customer, escalated, resolved, closed]}
+            assignedDepartment: {type: string}
+            slaDueAt: {type: string, format: date-time}
+            escalateAt: {type: string, format: date-time}
+    WebhookEnvelope:
+      type: object
+      required: [id, type, occurredAt]
+      description: Signed with HMAC-SHA256 in the X-Signature header. Receivers reject events older than 5 minutes and ignore repeated ids.
+      properties:
+        id: {type: string}
+        type: {type: string}
+        occurredAt: {type: string, format: date-time}
+        tenantId: {type: string}

@@ -1,0 +1,692 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "FastPay Contact Center Adapter",
+  "description": "Contact-center contract on top of Fastpay Connect. Read-only: it cannot send money.",
+  "version": "1.0.0"
+ },
+ "paths": {
+  "/v1/health": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Health",
+    "operationId": "health_v1_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/transactions/{reference}": {
+   "get": {
+    "tags": [
+     "Transactions"
+    ],
+    "summary": "Get Transaction",
+    "description": "Live status of one payout. Backed by GET /api/v2/transfers/{transactionReference}/status.",
+    "operationId": "get_transaction_v1_transactions__reference__get",
+    "parameters": [
+     {
+      "name": "reference",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9]{1,30}$",
+       "title": "Reference"
+      }
+     },
+     {
+      "name": "x-user-scopes",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "X-User-Scopes"
+      }
+     },
+     {
+      "name": "x-call-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Call-Id"
+      }
+     },
+     {
+      "name": "x-request-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Request-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/quotes": {
+   "get": {
+    "tags": [
+     "Rates & Fees"
+    ],
+    "summary": "Get Quote",
+    "description": "Indicative exchange rate. Backed by GET /api/v1/exchange-rates.\n\nFastpay Connect gives rates but no fee, so `fee` is null: the fee comes from the sending system.",
+    "operationId": "get_quote_v1_quotes_get",
+    "parameters": [
+     {
+      "name": "sendCurrency",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Z]{3}$",
+       "default": "USD",
+       "title": "Sendcurrency"
+      }
+     },
+     {
+      "name": "receiveCurrency",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Z]{3}$",
+       "default": "ETB",
+       "title": "Receivecurrency"
+      }
+     },
+     {
+      "name": "sendAmount",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "maximum": 10000.0,
+         "exclusiveMinimum": 0.0
+        },
+        {
+         "type": "string",
+         "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sendamount"
+      }
+     },
+     {
+      "name": "payoutMethod",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "bank_account",
+          "mobile_wallet"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Payoutmethod"
+      }
+     },
+     {
+      "name": "providerCode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^[A-Z_]{2,30}$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Providercode"
+      }
+     },
+     {
+      "name": "x-user-scopes",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "X-User-Scopes"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/payout-channels": {
+   "get": {
+    "tags": [
+     "Payout"
+    ],
+    "summary": "Payout Channels",
+    "description": "Active banks and mobile money wallets. Backed by GET /api/v1/payout-channels/banks and /mobile-money.",
+    "operationId": "payout_channels_v1_payout_channels_get",
+    "parameters": [
+     {
+      "name": "x-user-scopes",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "X-User-Scopes"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/beneficiaries/verify": {
+   "post": {
+    "tags": [
+     "Payout"
+    ],
+    "summary": "Verify Beneficiary",
+    "description": "Check that a recipient account exists and the name matches what the customer said.\n\nBacked by POST /api/v1/banks/accounts/inquiry or /mobile-money/accounts/inquiry.\nAgents see a match result and initials, not the full registered name.",
+    "operationId": "verify_beneficiary_v1_beneficiaries_verify_post",
+    "parameters": [
+     {
+      "name": "x-user-scopes",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "X-User-Scopes"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BeneficiaryCheck"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/error-codes/{code}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Explain Error",
+    "description": "Plain explanation of a Fastpay Connect error code, for agents and the Copilot.",
+    "operationId": "explain_error_v1_error_codes__code__get",
+    "parameters": [
+     {
+      "name": "code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d{6}$",
+       "title": "Code"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/customers/search": {
+   "get": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay customer & wallet system (sender app)",
+    "operationId": "handler_v1_customers_search_get",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/customers/{customerId}": {
+   "get": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay customer & wallet system (sender app)",
+    "operationId": "handler_v1_customers__customerId__get",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/customers/{customerId}/verify-identity": {
+   "post": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay customer & wallet system (sender app)",
+    "operationId": "handler_v1_customers__customerId__verify_identity_post",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/customers/{customerId}/kyc-status": {
+   "get": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay KYC system",
+    "operationId": "handler_v1_customers__customerId__kyc_status_get",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/customers/{customerId}/transactions": {
+   "get": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay sending system (customer transfer history)",
+    "operationId": "handler_v1_customers__customerId__transactions_get",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/transactions/{reference}/timeline": {
+   "get": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay sending system (status history)",
+    "operationId": "handler_v1_transactions__reference__timeline_get",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/transactions/{reference}/requests": {
+   "post": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay back office (refund, reversal, cancel, hold)",
+    "operationId": "handler_v1_transactions__reference__requests_post",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/fraud/reports": {
+   "post": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay fraud team system",
+    "operationId": "handler_v1_fraud_reports_post",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/notifications/sms": {
+   "post": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: FastPay or the platform's notification service",
+    "operationId": "handler_v1_notifications_sms_post",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/payout-locations": {
+   "get": {
+    "tags": [
+     "Not in Fastpay Connect"
+    ],
+    "summary": "Not available yet. Needs: Not offered: Fastpay Connect pays to bank accounts and mobile money only",
+    "operationId": "handler_v1_payout_locations_get",
+    "responses": {
+     "501": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "BeneficiaryCheck": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "bank_account",
+       "mobile_wallet"
+      ],
+      "title": "Type"
+     },
+     "bic": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Z0-9]{8,11}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bic"
+     },
+     "accountNumber": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^\\d{6,20}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accountnumber"
+     },
+     "providerCode": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Z_]{2,30}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Providercode"
+     },
+     "msisdn": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^251\\d{9}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Msisdn"
+     },
+     "expectedName": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "Expectedname",
+      "description": "Name the customer says the recipient has"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "expectedName"
+    ],
+    "title": "BeneficiaryCheck"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

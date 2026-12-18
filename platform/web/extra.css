@@ -1,0 +1,19 @@
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:inherit;text-decoration:none;display:block}.kpi span{font-size:13px;color:var(--mute)}
+.kpi b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}.kpi b.warn{color:var(--danger)}.kpi i{font-style:normal;font-size:12.5px;color:var(--mute)}a.kpi:hover{border-color:var(--brand)}
+.card+.card,.grid2+.card,.grid3+.card,.card+.grid2{margin-top:16px}
+.split{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:10px 0;padding:12px;background:var(--soft);border-radius:10px}.cmp h3{font-size:13px;color:var(--mute);margin:0 0 6px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px;margin:0}.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
+.navgrp{font-size:12px;font-weight:700;color:var(--mute);margin:14px 12px 4px}
+.tablewrap{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:10px}.tablewrap thead th{position:sticky;top:0;z-index:1}
+.doc{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px}
+.checks{list-style:none;padding:0;margin:8px 0;font-size:13.5px}.checks li{padding:3px 0;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.checks li>span{width:16px;text-align:center;font-weight:800}
+.checks li.pass>span{color:light-dark(#067647,#47cd89)}.checks li.fail>span,.checks li.fail b{color:var(--danger)}.checks li.warn>span{color:light-dark(#b54708,#fdb022)}.checks li.not_connected{color:var(--mute)}
+.ai-label{font-size:12.5px;color:var(--mute);border-left:3px solid var(--brand);padding-left:8px;margin:10px 0}
+.jobrow{padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.loading,.empty{color:var(--mute)}.ok-note{color:light-dark(#067647,#47cd89);font-weight:600}.warn{color:var(--danger)}
+h3{font-size:15px;margin:14px 0 6px}
+.adv summary{cursor:pointer;font-weight:600;color:var(--brand)}
+@media(max-width:1100px){.grid3{grid-template-columns:minmax(0,1fr)}.cmp{grid-template-columns:minmax(0,1fr)}}

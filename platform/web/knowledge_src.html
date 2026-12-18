@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge base · FastPay</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/*CSS*/
+/*EXTRA*/
+.ans{font-size:16px;line-height:1.6;margin:10px 0}.src{border-left:3px solid var(--line);padding:6px 12px;margin:8px 0;font-size:14px}.src b{display:block}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox"><div class="wm">FastPAY</div><small>Knowledge base</small></div>
+</aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Knowledge base</div><h1>Ask the approved procedures</h1></div></div>
+  <div class="content"><main>
+    <section class="card"><form id="ask" class="row" style="margin:0"><input id="q" style="flex:1;min-width:260px" placeholder="e.g. What do I tell a customer whose transfer is under review?" aria-label="Question" required minlength="3"><button>Ask</button></form>
+      <p class="note">Answers come only from approved company documents and show their sources. If no approved document covers the question, it says so.</p><div id="out"></div></section>
+    <section class="card" id="manage" hidden><div class="split"><h2>Documents</h2><span class="mute">A document is used only after someone other than its author approves it. A new version replaces the old one when approved.</span></div>
+      <div id="docs"></div>
+      <h3>Add a document or a new version</h3>
+      <form id="newdoc"><div class="row"><label class="f" style="flex:2">Title<input name="title" required minlength="3"></label><label class="f">Category<input name="category" required value="Customer service"></label>
+        <label class="f">Who can see it<select name="audience"><option value="staff">All staff</option><option value="compliance">Compliance only</option></select></label><label class="f">Expires<input type="date" name="expires_on"></label>
+        <label class="f">Replaces (document key)<input name="doc_key" placeholder="optional"></label></div>
+        <label class="f">Text (use # for headings)<textarea name="body" rows="8" style="width:100%"></textarea></label><label class="f" style="margin-top:8px">Or upload a .md / .txt file<input type="file" name="file" accept=".md,.txt,text/plain,text/markdown"></label>
+        <div class="row" style="margin-top:10px"><button>Save as draft</button></div></form></section>
+  </main></div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
+const canManage=['supervisor','manager','compliance','admin'].includes(CC.user.role),canApprove=['manager','compliance'].includes(CC.user.role);
+const docs=async()=>{const ds=await ccFetch('/api/kb/docs');$('#docs').innerHTML=`<table class="stack"><thead><tr><th>Title</th><th>Version</th><th>Status</th><th>Audience</th><th>Author</th><th>Approved by</th><th></th></tr></thead><tbody>${ds.map(d=>`<tr><td><b>${esc(d.title)}</b><div class="mute">${esc(d.category)} · key ${esc(d.key)}</div></td><td>v${d.version}</td><td><span class="tag ${d.status==='approved'?'draft':''}">${esc(d.status)}</span></td><td>${esc(d.audience)}</td><td>${esc(d.created_by)}</td><td>${esc(d.approved_by||'–')}</td>
+ <td>${d.status==='draft'&&canApprove&&d.created_by!==CC.user.username?`<button class="ghost" data-approve="${d.id}">Approve</button>`:''}</td></tr>`).join('')}</tbody></table>`};
+const init=()=>{if(canManage){$('#manage').hidden=false;docs()}};window.ccFetch?init():addEventListener('load',init);
+$('#ask').addEventListener('submit',async e=>{e.preventDefault();$('#out').innerHTML='<p class="loading">Searching approved documents…</p>';
+ try{const r=await ccFetch('/api/kb/ask',{method:'POST',body:JSON.stringify({question:$('#q').value})});
+  if(r.not_found){$('#out').innerHTML=`<p class="empty">${esc(r.message||'No approved document answers this. Ask your supervisor.')}</p>`;return}
+  $('#out').innerHTML=`<p class="ai-label">${esc(r._meta.label)} · ${esc(r._meta.model)}</p><div class="ans">${esc(r.answer)}</div><h3>Sources</h3>${r.sources.map(s=>`<div class="src"><b>${esc(s.doc)} v${s.version}${s.heading?' › '+esc(s.heading):''}</b>${esc(s.text)}<div class="mute">Approved by ${esc(s.approved_by)}</div></div>`).join('')}
+  <div class="row"><span class="mute">Was this right?</span><button class="ghost" data-fb="accepted" data-log="${r._meta.log_id}">Yes</button><button class="ghost" data-fb="rejected" data-log="${r._meta.log_id}">No</button></div>`}catch(err){$('#out').innerHTML=`<p class="warn">${esc(err.message)}</p>`}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.approve){try{await ccFetch(`/api/kb/docs/${b.dataset.approve}/approve`,{method:'POST'});toast('Approved');docs()}catch(err){toast(err.message)}}
+ if(b.dataset.fb){try{await ccFetch(`/api/ai/log/${b.dataset.log}/feedback`,{method:'POST',body:JSON.stringify({feedback:b.dataset.fb})});toast('Thanks, recorded')}catch(err){toast(err.message)}}});
+$('#newdoc').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/kb/docs',{method:'POST',body:new FormData(e.target),headers:{'X-Requested-With':'cc-web'}});const j=await r.json();
+ if(!r.ok){toast(j.error||'Could not save');return}toast(`Saved as draft v${j.version}. Someone else must approve it.`);e.target.reset();docs()});
+}
+</script>
+</body>
+</html>

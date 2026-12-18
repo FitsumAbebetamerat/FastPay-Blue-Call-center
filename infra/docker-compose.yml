@@ -1,0 +1,167 @@
+# FastPay AI Contact Center: one-server deployment (UAT or first production phase).
+#   docker compose --env-file .env up -d --build            # platform + adapter + database + proxy
+#   docker compose --env-file .env --profile demo up -d      # also starts the stand-in FastPay for demos
+#   docker compose --env-file .env --profile monitoring up -d # adds Prometheus + Grafana
+# Only the proxy publishes ports. Database and adapter sit on internal networks.
+
+name: fastpay-cc
+
+x-platform-env: &platform-env
+  CC_ENVIRONMENT: ${CC_ENVIRONMENT:-uat}
+  CC_SECRET_KEY: ${CC_SECRET_KEY:?set CC_SECRET_KEY}
+  CC_DATABASE_URL: postgresql+psycopg://cc_app:${CC_APP_DB_PASSWORD:?set CC_APP_DB_PASSWORD}@db:5432/cc
+  CC_ADAPTER_URL: http://adapter:8080
+  CC_COOKIE_SECURE: "true"
+  CC_SEED_DEMO_DATA: ${CC_SEED_DEMO_DATA:-false}
+  CC_DEMO_PASSWORD: ${CC_DEMO_PASSWORD:-}
+  CC_COMPANY_NAME: ${CC_COMPANY_NAME:-FastPay}
+  CC_STORAGE_DIR: /srv/storage
+  CC_TELEPHONY_TOKEN: ${CC_TELEPHONY_TOKEN:-}
+  CC_ARI_URL: ${CC_ARI_URL:-}            # Asterisk ARI for the dial pad; empty = practice mode, nothing is dialled
+  CC_PHONE_SECRET: ${CC_PHONE_SECRET:-}      # same as PHONE_SECRET in FastPay Blue's pbx.env; empty = browser phones in practice mode
+  CC_PHONE_WS: ${CC_PHONE_WS:-/phone/ws}
+  CC_PHONE_SERVER: ${CC_PHONE_SERVER:-}      # host name desk phones sign in to (shown on the staff page)
+  CC_PHONE_STUN: ${CC_PHONE_STUN:-}          # optional STUN server(s) for browser phones outside the office network
+  CC_ARI_USER: ${CC_ARI_USER:-}
+  CC_ARI_PASSWORD: ${CC_ARI_PASSWORD:-}
+  CC_AZURE_SPEECH_KEY: ${CC_AZURE_SPEECH_KEY:-}        # speech per language: see Platform settings > Speech
+  CC_SPEECH_HTTP_TOKEN: ${CC_SPEECH_HTTP_TOKEN:-}
+  CC_IDV_API_KEY: ${CC_IDV_API_KEY:-}                  # identity-verification vendor
+  CC_IDV_WEBHOOK_SECRET: ${CC_IDV_WEBHOOK_SECRET:-}
+  CC_ADVERSE_MEDIA_API_KEY: ${CC_ADVERSE_MEDIA_API_KEY:-}
+  CC_ANTHROPIC_API_KEY: ${CC_ANTHROPIC_API_KEY:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      CC_OWNER_DB_PASSWORD: ${CC_OWNER_DB_PASSWORD:?set CC_OWNER_DB_PASSWORD}
+      CC_APP_DB_PASSWORD: ${CC_APP_DB_PASSWORD:?set CC_APP_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+      - ./backups:/backups
+    command: ["postgres", "-c", "log_connections=on", "-c", "log_min_duration_statement=1000", "-c", "password_encryption=scram-sha-256"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cc"]
+      interval: 10s
+      retries: 10
+    networks: [data]
+
+  migrate:
+    build: ../platform
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      CC_MIGRATION_DATABASE_URL: postgresql+psycopg://cc_owner:${CC_OWNER_DB_PASSWORD}@db:5432/cc
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [data]
+    restart: "no"
+
+  platform:
+    build: ../platform
+    restart: unless-stopped
+    environment: *platform-env
+    volumes: [kycdocs:/srv/storage]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      adapter: {condition: service_started}
+    networks: [frontend, backend, data, egress]   # egress only for the Claude API; remove if AI is off
+
+  ivr:
+    # FastAGI IVR server for Asterisk. Expose port 4573 only to the PBX (firewall / VPN), never to the internet.
+    build: ../platform
+    command: ["python", "-m", "app.fastagi"]
+    restart: unless-stopped
+    environment: *platform-env
+    ports: ["${CC_AGI_BIND:-127.0.0.1}:4573:4573"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    networks: [data, backend]
+
+  voice-agent:
+    # AI voice agent: Asterisk streams calls here with AudioSocket. Expose port 9093 only to the PBX (firewall / VPN), never to the internet.
+    build: ../platform
+    command: ["python", "-m", "app.voice_agent"]
+    restart: unless-stopped
+    environment: *platform-env
+    ports: ["${CC_AGI_BIND:-127.0.0.1}:9093:9093"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      adapter: {condition: service_started}
+    networks: [data, backend, egress]   # egress: speech provider and Claude API
+
+  worker:
+    # Background jobs: SLA escalations, AML and fraud monitoring, rescreening, KYC lifecycle, risk, scheduled reports
+    build: ../platform
+    command: ["python", "-m", "app.jobs"]
+    restart: unless-stopped
+    environment: *platform-env
+    volumes: [kycdocs:/srv/storage]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    networks: [data]
+
+  adapter:
+    build: ../fastpay-connect-adapter
+    restart: unless-stopped
+    environment:
+      FASTPAY_BASE_URL: ${FASTPAY_BASE_URL:-https://gateway.fastpayet.com/b2b-test}
+      FASTPAY_ENVIRONMENT: ${FASTPAY_ENVIRONMENT:-sandbox}
+      FASTPAY_CLIENT_ID: ${FASTPAY_CLIENT_ID:-}
+      FASTPAY_CLIENT_SECRET: ${FASTPAY_CLIENT_SECRET:-}
+      FASTPAY_SCOPE: ${FASTPAY_SCOPE:-unified_fastpay_payout_scope}
+    networks: [backend, egress]
+
+  mock-fastpay:
+    profiles: [demo]
+    build: ../fastpay-connect-adapter
+    command: ["uvicorn", "tools.mock_fastpay:app", "--host", "0.0.0.0", "--port", "9001"]
+    networks: [backend]
+
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      CC_PBX_PRIVATE_IP: ${CC_PBX_PRIVATE_IP:-127.0.0.1}   # FastPay Blue's private address (browser phones)
+      NGINX_ENVSUBST_FILTER: "^CC_PBX_"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+    depends_on: [platform]
+    networks: [frontend]
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    networks: [frontend]
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_SERVER_ROOT_URL: https://${CC_DOMAIN}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+    volumes: [grafanadata:/var/lib/grafana]
+    networks: [frontend]
+
+networks:
+  frontend: {}                 # proxy <-> platform, monitoring
+  backend: {internal: true}    # platform <-> adapter (no internet)
+  data: {internal: true}       # platform/migrate <-> database (no internet)
+  egress: {}                   # adapter -> FastPay (only service with internet access)
+
+volumes:
+  kycdocs: {}                  # uploaded KYC documents (back this up with the database)
+  pgdata: {}
+  promdata: {}
+  grafanadata: {}

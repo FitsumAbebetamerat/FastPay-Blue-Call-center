@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastPay Agent Desktop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
+   IDEA: a bank's back-office control panel: left rail, breadcrumb, KPI tiles, ruled tables
+   PICTURE: the working console itself — module board, SLA clock, phase timeline
+   COLOUR and TYPE: cool grey ground, white panels, one brand accent set from the client's own logo colour; Inter
+   LAYOUT: fixed sidebar with logo, sticky top bar, KPI row, one card per section; rail becomes top strip on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.fs{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.fs b{display:block;color:var(--ink);font-size:14px}
+.fs.on{border-color:var(--brand);background:var(--tint)}.fs.on b{color:var(--brand)}.fs.done b::after{content:" ✓";color:var(--brand)}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card+.card{margin-top:16px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px}.kv dt{color:var(--mute)}.kv dd{margin:0;font-weight:500}
+.tx{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:14px}
+.tx b{font-variant-numeric:tabular-nums}
+.restricted{font-size:13px;color:var(--mute);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin-top:8px}
+.ts{height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.msg{max-width:88%;padding:9px 12px;border-radius:12px;font-size:14px}
+.msg small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-bottom:2px}
+.msg.C{background:var(--soft);border:1px solid var(--line);align-self:flex-start}
+.msg.A{background:var(--tint);align-self:flex-end}
+.msg.S{align-self:center;font-size:12.5px;color:var(--mute);text-align:center;max-width:100%;padding:2px 8px}
+.cp{border-left:3px solid var(--line);padding:8px 10px;margin-bottom:10px;font-size:14px;background:var(--soft);border-radius:0 8px 8px 0}
+.cp small{display:block;font-size:12px;font-weight:700;margin-bottom:2px}
+.cp.fact{border-color:var(--brand)}.cp.fact small{color:var(--brand)}
+.cp.rec{border-color:#8a8f98}.cp.rec small{color:var(--mute)}
+.cp.warn{border-color:var(--danger)}.cp.warn small{color:var(--danger)}
+.cp i{display:block;font-style:normal;font-size:12px;color:var(--mute);margin-top:3px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.state{font-weight:700;font-size:14px;padding:6px 12px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.state.live{background:color-mix(in srgb,#12b76a 14%,transparent);border-color:transparent;color:light-dark(#067647,#47cd89)}
+.state.ring{background:var(--tint);color:var(--brand);border-color:transparent}
+.state.ai{background:color-mix(in srgb,#7a5af8 15%,transparent);color:light-dark(#5925dc,#a48afb);border-color:transparent}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
+.api td{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.api tr.open+tr pre{display:block}
+.api pre{display:none;margin:0;background:var(--soft);padding:10px;border-radius:6px;font-size:12px;overflow-x:auto;max-height:240px}
+.m{font-weight:700}.ok{color:light-dark(#067647,#47cd89)}.acc{color:var(--brand)}
+.empty{color:var(--mute);font-size:14px;padding:12px 0}
+.note{font-size:12.5px;color:var(--mute);margin-top:8px}
+/* ---- agent cockpit (own figures today) ---- */
+.cockpit{display:grid;grid-template-columns:minmax(190px,1.1fr) repeat(4,minmax(0,1fr)) minmax(0,1.6fr) minmax(0,1fr);gap:10px;margin-bottom:16px}
+.ck{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+[hidden]{display:none!important}
+.ck span{display:block;font-size:12.5px;color:var(--mute)}.ck span.dot{display:inline-block}
+.ck b{display:block;font-size:22px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.ck b.red{color:var(--danger)}.ck i{font-style:normal;font-size:12px;color:var(--mute)}
+.ck select{width:100%;min-height:38px;margin-top:4px;font-weight:600}
+.ck .q{font-size:13px;display:flex;justify-content:space-between;gap:6px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#98a2b3;margin-right:6px;vertical-align:middle}
+.dot.available{background:#12b76a}.dot.break{background:#f79009}.dot.wrap_up{background:var(--brand)}.dot.on_call{background:#7a5af8}
+.cknote{grid-column:1/-1;font-size:12px;color:var(--mute);margin-top:-4px}
+/* ---- live call feel ---- */
+.state.live::before,.state.ai::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px;vertical-align:1px;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.speak{display:flex;align-items:center;gap:10px;min-height:28px;font-size:13px;color:var(--mute);margin-top:10px}
+.bars{display:inline-flex;gap:3px;align-items:flex-end;height:16px}.bars i{width:3px;height:5px;background:var(--line);border-radius:2px}
+.speak.on .bars i{background:var(--brand);animation:eq .9s ease-in-out infinite}.speak.on.C .bars i{background:#12b76a}
+.speak.on .bars i:nth-child(2){animation-delay:.15s}.speak.on .bars i:nth-child(3){animation-delay:.3s}.speak.on .bars i:nth-child(4){animation-delay:.45s}
+@keyframes eq{0%,100%{height:4px}50%{height:16px}}
+.meter{height:8px;border-radius:999px;background:var(--soft);border:1px solid var(--line);overflow:hidden;margin:6px 0 2px}
+.meter>div{height:100%;background:var(--brand);border-radius:999px;transition:width .4s}
+.meter.good>div{background:#12b76a}.meter.mid>div{background:#f79009}.meter.bad>div{background:var(--danger)}
+.health{display:grid;gap:12px;font-size:14px}.health .top{display:flex;justify-content:space-between;gap:8px}.health .top b{font-variant-numeric:tabular-nums}
+.tag.mute{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger);border-color:transparent}
+/* ---- smarter copilot ---- */
+.nba{border:1px solid color-mix(in srgb,var(--brand) 35%,transparent);background:var(--tint);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.nba small{display:block;font-size:12px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.04em}
+.nba b{display:block;font-size:15px;margin:2px 0 4px}.nba p{font-size:13.5px;color:var(--mute);margin:0 0 8px}
+.nba .ctl button{min-height:38px;padding:6px 12px;font-size:13.5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;min-height:36px;padding:5px 12px;font-weight:500;font-size:13px}
+.chips button:hover{border-color:var(--brand);color:var(--brand)}
+/* ---- keyboard ---- */
+kbd{font:600 11px/1 ui-monospace,Menlo,Consolas,monospace;border:1px solid currentColor;border-radius:4px;padding:2px 4px;margin-left:6px;opacity:.75}
+.keys{position:fixed;right:20px;top:76px;z-index:20;width:min(360px,calc(100vw - 40px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 12px 32px rgba(15,27,61,.18)}
+.keys table{font-size:13.5px}.keys td{padding:5px 6px}.keys kbd{margin:0}
+/* ---- dial pad ---- */
+.dp{position:fixed;right:20px;top:76px;z-index:19;width:min(380px,calc(100vw - 40px));max-height:calc(100vh - 96px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 12px 32px rgba(15,27,61,.18)}
+.dp h2{font-size:16px}.dp .sub{font-size:12.5px;color:var(--mute);margin:0 0 10px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:12px}
+.seg button{background:transparent;color:var(--ink);border:0;min-height:36px;padding:4px 6px;font-size:13px;font-weight:600;border-radius:8px}
+.seg button[aria-selected=true]{background:var(--panel);color:var(--brand);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.pad button{background:var(--panel);color:var(--ink);border:1px solid var(--line);min-height:52px;font-size:20px;font-weight:600;flex-direction:column;gap:0;line-height:1.1}
+.pad button small{font-size:10px;font-weight:600;color:var(--mute);letter-spacing:.08em}
+.pad button:hover{border-color:var(--brand)}
+#dialNum{width:100%;font-size:22px;font-weight:600;text-align:center;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.dlist{display:flex;flex-direction:column;gap:2px;max-height:340px;overflow-y:auto}
+.dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px}
+.dl small{display:block;color:var(--mute);font-size:12px}.dl button{min-height:36px;padding:4px 12px;font-size:13px}
+.oc{border:1px solid color-mix(in srgb,#12b76a 40%,transparent);background:color-mix(in srgb,#12b76a 8%,var(--panel));border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.oc b{display:block}.oc .row{margin:8px 0 0;align-items:center}
+.callback{margin-top:10px}
+@media(prefers-reduced-motion:reduce){.state.live::before,.state.ai::before,.speak.on .bars i{animation:none}.meter>div{transition:none}}
+@media(max-width:1180px){.cockpit{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.cockpit{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1180px){.desk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.desk>.c3{grid-column:1/-1}}
+@media(max-width:760px){.desk{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.ts{height:340px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox" id="logo"></div>
+  <div>
+    <label class="f">Agent<input type="text" id="agentName" value="Agent 014"></label>
+  </div>
+  <label class="f">Human agents right now
+    <select id="avail">
+      <option value="available">An agent is free (you)</option>
+      <option value="busy">All agents busy</option>
+      <option value="afterhours">After hours, no agents</option>
+    </select></label>
+  <label class="f">Wait for a free agent before AI answers (seconds)<input type="number" id="qwait" value="30" min="0" max="600"></label>
+  <label class="f">Practice call
+    <select id="scen"></select></label>
+  <button id="start">Simulate incoming call</button>
+  <div class="side-foot">
+    <div class="mute" style="font-size:13px"><b id="hHuman">0</b> handled by people · <b id="hAI">0</b> by AI today</div>
+    <label class="btn ghost" for="logoFile">Upload company logo</label>
+    <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+  </div>
+</aside>
+<div>
+  <div class="topbar">
+    <div><div class="crumb">Contact center › Agent desktop</div><h1>Live call</h1></div>
+    <div class="ctl">
+      <span class="state" id="state">Waiting for calls</span><span class="timer" id="timer" aria-label="Call time">00:00</span><span class="tag mute" id="muted" hidden>Muted</span>
+      <span id="ctl" class="ctl"></span>
+      <button class="ghost" id="bDial" aria-expanded="false" aria-controls="dp">Dial pad<kbd>D</kbd></button>
+      <button class="ghost" id="bKeys" aria-expanded="false" aria-controls="keys">Shortcuts<kbd>?</kbd></button>
+    </div>
+  </div>
+  <div class="dp" id="dp" hidden role="region" aria-label="Dial pad">
+    <h2>Dial pad <span><span class="tag" id="dpMode">…</span> <button class="x" id="bDialX" aria-label="Close dial pad">✕</button></span></h2>
+    <p class="sub" id="dpSub">Loading your extension…</p>
+    <div id="dpCall"></div>
+    <div class="seg" role="tablist" aria-label="Who to call">
+      <button role="tab" data-tab="pad" aria-selected="true">Keypad</button><button role="tab" data-tab="staff" aria-selected="false">Colleagues</button>
+      <button role="tab" data-tab="deps" aria-selected="false">Teams</button><button role="tab" data-tab="cust" aria-selected="false">Customer</button>
+    </div>
+    <div data-pane="pad">
+      <label class="f">Number or extension<input type="tel" id="dialNum" inputmode="tel" autocomplete="off" placeholder="+1 or ext."></label>
+      <div class="pad" id="pad"></div>
+      <div class="row"><button id="bDialGo" style="flex:1;background:#079455;border-color:#079455">Call</button><button class="ghost" id="bDialDel" aria-label="Delete last digit">⌫</button></div>
+      <p class="note" id="padNote">US and Canadian numbers (+1), or a 4-digit extension. During a call, keys send tones to the other side.</p>
+    </div>
+    <div data-pane="staff" hidden><input type="text" id="staffQ" placeholder="Search name or extension" aria-label="Search colleagues" style="width:100%;margin-bottom:6px"><div class="dlist" id="staffL"></div></div>
+    <div data-pane="deps" hidden><div class="dlist" id="depL"></div></div>
+    <div data-pane="cust" hidden>
+      <label class="f">Customer ID<input type="text" id="custId" placeholder="e.g. C-100482" autocomplete="off"></label>
+      <label class="f" style="margin-top:8px">Reason<select id="custWhy"><option>Callback</option><option>Follow-up on case</option><option>Missed call</option><option>KYC documents</option></select></label>
+      <div class="row" style="margin-top:10px"><button id="bCallCust" style="flex:1;background:#079455;border-color:#079455">Call customer</button></div>
+      <p class="note">You don't see the full number: the system looks it up from the customer record and shows only the last digits.</p>
+    </div>
+  </div>
+  <div class="keys" id="keys" hidden role="region" aria-label="Keyboard shortcuts">
+    <h2 style="font-size:16px">Keyboard shortcuts <button class="x" id="bKeysX" aria-label="Close shortcuts">✕</button></h2>
+    <table><tbody>
+      <tr><td><kbd>S</kbd></td><td>Start a practice call</td></tr><tr><td><kbd>A</kbd></td><td>Answer</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Hold / resume</td></tr><tr><td><kbd>M</kbd></td><td>Mute / unmute</td></tr>
+      <tr><td><kbd>N</kbd></td><td>Next line (practice)</td></tr><tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Say an approved reply</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Pre-fill a real case from this call</td></tr><tr><td><kbd>T</kbd></td><td>Choose who to transfer to</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>End call</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Save wrap-up</td></tr>
+      <tr><td><kbd>D</kbd></td><td>Dial pad: call a customer, colleague or team</td></tr>
+      <tr><td><kbd>/</kbd></td><td>Live transfer lookup</td></tr><tr><td><kbd>?</kbd> · <kbd>Esc</kbd></td><td>Show / hide this list</td></tr>
+    </tbody></table>
+    <p class="note">Shortcuts don't fire while you're typing in a box.</p>
+  </div>
+  <div class="content">
+    <section class="cockpit" id="cockpit" aria-label="My day">
+      <div class="ck"><span>My status</span><select id="myStatus" aria-label="My status"><option value="available">Available</option></select></div>
+      <div class="ck"><span>Calls today</span><b id="kCalls">–</b></div>
+      <div class="ck"><span>Avg handle time</span><b id="kAht">–</b></div>
+      <div class="ck"><span>Satisfaction</span><b id="kCsat">–</b></div>
+      <div class="ck"><span>Solved first time</span><b id="kFcr">–</b></div>
+      <div class="ck"><span>My queues · last hour</span><div id="kQueues"><i>–</i></div></div>
+      <div class="ck"><span>My open cases</span><b id="kCases">–</b><i id="kOver"></i></div>
+      <p class="cknote" id="ckNote">Your figures come from today's call records and refresh every 30 seconds. Practice calls aren't counted.</p>
+    </section>
+    <div class="flow" id="flow"></div>
+    <div class="desk">
+      <div>
+        <section class="card"><h2>Caller</h2><div id="cust"><p class="empty">No call yet. Start a practice call from the left.</p></div></section>
+        <section class="card"><h2>Transfers <span class="tag" id="txSrc">FastPay</span></h2><div id="txs"><p class="empty">Shown once the caller is verified.</p></div></section>
+      </div>
+      <section class="card"><h2>Conversation <span class="tag" id="lang">–</span></h2><div class="ts" id="ts" aria-live="polite"></div>
+        <div class="speak" id="speak"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="speakT">No call</span></div>
+        <div class="chips" id="replies" hidden aria-label="Approved replies"></div>
+        <div class="ctl" style="margin-top:12px" id="talk"></div></section>
+      <div class="c3">
+        <section class="card"><h2>AI Copilot</h2><div id="nba"></div><div id="cp"><p class="empty">Suggestions, confirmed facts and warnings appear here during the call.</p></div>
+          <p class="note"><b class="acc">Confirmed</b> = read from a FastPay system. <b>Suggestion</b> = AI recommendation for you to decide. <b style="color:var(--danger)">Warning</b> = policy you must follow.</p></section>
+        <section class="card"><h2>Call health <span class="tag">practice</span></h2>
+          <div class="health">
+            <div><div class="top"><span>Caller mood</span><b id="moodT">–</b></div><div class="meter" id="moodM"><div style="width:0"></div></div></div>
+            <div><div class="top"><span>Call length</span><b id="ahtT">–</b></div><div class="meter" id="ahtM"><div style="width:0"></div></div><span class="mute" id="ahtN" style="font-size:12.5px">Compared with your average handle time today.</span></div>
+            <div class="top"><span>Time on hold</span><b id="holdT">00:00</b></div>
+          </div>
+          <p class="note">Mood follows the practice script. On live calls it needs the speech provider, which isn't connected.</p></section>
+      </div>
+    </div>
+    <section class="card" id="wrap" hidden></section>
+    <section class="card" style="margin-top:16px"><h2>FastPay API activity <span class="tag">Fastpay Connect UAT · practice responses</span></h2>
+      <p class="mute">Every request made during this call. <b>Fastpay Connect</b> rows use its real endpoints and response format. <b>Not in Fastpay Connect</b> rows show what another FastPay system must provide; they are simulated. Click a row to see the response.</p>
+      <div class="scroll"><table class="api"><thead><tr><th>Time</th><th>System</th><th>Request</th><th>Status</th><th class="n">ms</th></tr></thead><tbody id="api"><tr><td colspan="5" class="empty">No requests yet.</td></tr></tbody></table></div>
+    </section>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1900)};
+const rid=p=>p+'-'+Math.random().toString(36).slice(2,8).toUpperCase();
+const hhmmss=()=>new Date().toLocaleTimeString('en-GB');
+
+/* ---------- sample data (all fictional; response shapes follow Fastpay Connect UAT) ---------- */
+const CUST={id:'C-100482',name:'Hanna T.',phone:'+1 *** *** 2750',lang:'English',country:'United States',kyc:'Verified',since:'2023'};
+const META=()=>({traceId:crypto.randomUUID?crypto.randomUUID():'550e8400-e29b-41d4-a716-446655440000',timestamp:new Date().toISOString()});
+const TXS=[
+ {ref:'FPA2611388412',date:'28 Nov 2026',send:'500.00 USD',to:'Dawit T. · CBE account ****6789',face:'Under review',internal:'SUSPENDED'},
+ {ref:'FPA2610271230',date:'2 Nov 2026',send:'750.00 USD',to:'Dawit T. · CBE account ****6789',face:'Paid'},
+ {ref:'FPA2601955107',date:'19 Oct 2026',send:'300.00 USD',to:'Meron A. · Telebirr ****0014',face:'Paid'}];
+const FRAUDTX={ref:'FPA2613090021',date:'Today, 9 min ago',send:'2,000.00 USD',to:'New beneficiary · Telebirr ****5521 · added 11 min ago',face:'In progress',internal:'AUTHORIZED'};
+const BENTX={ref:'FPA2612944180',date:'Yesterday',send:'150.00 USD',to:'Meron A. · Telebirr ****0014',face:'Paid'};
+const PRIO={P1:'24 hours, clock runs 24/7',P2:'3 working days',P3:'5 working days',P4:'10 working days'};
+const st=(ref,status,o={})=>({data:{transactionReference:ref,paymentMethod:o.pm||'Commercial Bank of Ethiopia',sourceCurrency:'USD',sourceAmount:o.amt||500,payoutCurrency:'ETB',payoutAmount:o.pay||91000,exchangeRate:o.rate||182,feeAmount:o.fee??4.99,accountNumber:o.acct||'1000123456789',processorReference:o.proc||'FTIBM128232671',status,responseDescription:o.desc||'',processedAt:o.at||'2026-11-28T11:10:00Z'},meta:META()});
+
+/* src: fpc = Fastpay Connect (real endpoint) · gap = not in Fastpay Connect yet (simulated) · cc = contact-center platform */
+const SC={
+ delayed:{name:'Delayed transfer',lang:'English',said:'My money has not arrived',intent:'Transaction status',
+  steps:[
+   {c:'Hello, I sent money to my brother two days ago and he still hasn\'t received it.'},
+   {a:'I\'m sorry to hear that. Before I look at your account I need to confirm who you are. Can you tell me your date of birth and the name of the person you sent the money to?',
+    cp:[{k:'rec',t:'Verify the caller with two knowledge questions. Never ask for a PIN, password or one-time code.',src:'SOP CS-04 · Caller verification'}]},
+   {c:'It\'s 12 March 1990, and my brother is Dawit.',
+    api:[{src:'gap',sys:'FastPay sender system',m:'POST',p:'/v1/customers/C-100482/verify-identity',s:'sim',ms:142,res:{verified:true,factorsPassed:2,factorsRequired:2,note:'Not in Fastpay Connect. Needs the FastPay customer & wallet API.'}}],
+    cp:[{k:'fact',t:'Caller verified: 2 of 2 questions correct.',src:'FastPay customer system (simulated until connected)'}],fx:'verify'},
+   {a:'Thank you, you\'re verified. Let me check that transfer for you.',
+    api:[{src:'gap',sys:'FastPay sender system',m:'GET',p:'/v1/customers/C-100482/transactions?limit=5',s:'sim',ms:188,res:{items:['FPA2611388412','FPA2610271230','FPA2601955107'],note:'Fastpay Connect has no customer history. Needs the FastPay sending system.'}},
+         {src:'fpc',sys:'Fastpay Connect',m:'GET',p:'/api/v2/transfers/FPA2611388412/status',s:200,ms:121,res:st('FPA2611388412','SUSPENDED',{desc:'Restricted to Compliance',acct:'1000123456789'})}],
+    cp:[{k:'fact',t:'FPA2611388412: Fastpay Connect status means “under review”, not final. Approved message: “Your transfer is going through a standard check.”',src:'Fastpay Connect · GET /api/v2/transfers/{ref}/status'},
+        {k:'warn',t:'The raw status and its reason are restricted to Compliance. Don\'t guess at the reason or hint at it to the customer.',src:'Policy AML-07 · No tipping-off'}],fx:'tx'},
+   {c:'Why is it taking so long? My brother really needs this money.',cp:[{k:'rec',t:'Customer sounds frustrated. Acknowledge it, give the approved message, and don\'t promise a time.',src:'Copilot sentiment'}]},
+   {a:'I understand, and I\'m sorry for the wait. Your transfer is going through a standard check that some transfers need. I\'ve opened a follow-up for you, and you\'ll get a message as soon as it moves.',
+    api:[{src:'cc',sys:'Contact center',m:'POST',p:'/cases',s:201,ms:96,res:{caseId:'CASE-#',category:'delayed_remittance',priority:'P2',assignedDepartment:'Operations',status:'open',watch:'poll Fastpay Connect status every hour until final'}}],
+    cp:[{k:'fact',t:'Case created: Delayed remittances, P2, Operations. The platform checks Fastpay Connect every hour and messages the customer when the status is final.',src:'Case Management'}],fx:'case'},
+   {c:'Okay. Thank you.'},
+   {a:'You\'re welcome. You\'ll get the message on the number ending 2750. Is there anything else I can help with?'}
+  ],
+  summary:'Caller reported that transfer FPA2611388412 (28 Nov, 500 USD to CBE account ****6789) has not reached the beneficiary. Identity verified (2 of 2 questions). Fastpay Connect status: under review (not final); approved customer message used, reason not disclosed. Case opened: Delayed remittances (P2, Operations), with hourly status checks.',
+  disp:'case_created',case:{cat:'Delayed remittances',pri:'P2',dept:'Operations'}},
+
+ rate:{name:'Exchange rate to Telebirr',lang:'Amharic',said:'How much birr for 200 dollars',intent:'Exchange rate',
+  steps:[
+   {c:'If I send 200 US dollars to my brother\'s Telebirr wallet, how much birr does he get?',note:'Translated from Amharic'},
+   {a:'Let me get today\'s rate for Telebirr.',
+    api:[{src:'fpc',sys:'Fastpay Connect',m:'GET',p:'/api/v1/exchange-rates?from=USD&to=ETB&payoutChannel=MOBILE_MONEY&providerCode=TELEBIRR',s:200,ms:134,res:{data:[{payoutChannel:'MOBILE_MONEY',providerCode:'TELEBIRR',baseCurrency:'USD',targetCurrency:'ETB',exchangeRate:181.25}],meta:META()}}],
+    cp:[{k:'fact',t:'Indicative rate: 1 USD = 181.25 ETB to Telebirr (UAT sample value). 200 USD ≈ 36,250.00 ETB.',src:'Fastpay Connect · GET /api/v1/exchange-rates'},
+        {k:'warn',t:'Rates are indicative and are fixed when the customer sends. Fastpay Connect has no fee: don\'t quote one. The app shows the fee before the customer confirms.',src:'SOP CS-09 · Quoting'}],fx:'quote'},
+   {a:'Today\'s rate to Telebirr is about 181 birr per dollar, so 200 dollars is about 36,250 birr. The final rate is fixed when you send, and the app shows the fee before you confirm.',note:'Spoken in Amharic'},
+   {c:'Can he get it in his bank account instead?',
+    api:[{src:'fpc',sys:'Fastpay Connect',m:'GET',p:'/api/v1/payout-channels/banks',s:200,ms:156,res:{data:[{name:'Commercial Bank of Ethiopia',bic:'CBERETAA'}],meta:META()}},
+         {src:'fpc',sys:'Fastpay Connect',m:'GET',p:'/api/v1/payout-channels/mobile-money',s:200,ms:98,res:{data:[{name:'Telebirr',mobileMoneyCode:'TELEBIRR'}],meta:META()}}],
+    cp:[{k:'fact',t:'Active payout channels: Commercial Bank of Ethiopia (bank) and Telebirr (wallet). Cash pickup isn\'t offered through Fastpay Connect.',src:'Fastpay Connect · payout channels'}]},
+   {a:'Yes. He can receive it in a Commercial Bank of Ethiopia account or a Telebirr wallet. The bank rate can be slightly different, and the app shows it when you choose. I\'ll text you both options.',
+    api:[{src:'gap',sys:'Notifications',m:'POST',p:'/v1/notifications/sms',s:'sim',ms:71,res:{messageId:'SMS-55120',status:'queued',note:'Not in Fastpay Connect. Needs FastPay\'s or the platform\'s SMS service.'}}],
+    cp:[{k:'fact',t:'SMS queued with the two payout options, Amharic template.',src:'Notifications (simulated until connected)'}]},
+   {c:'Great, thank you.'}
+  ],
+  summary:'Caller asked how much birr 200 USD buys to a Telebirr wallet. Indicative Fastpay Connect rate given (181.25 ETB per USD, UAT sample; about 36,250 ETB); told the rate is fixed at sending and the fee shows in the app. Active payout channels shared (CBE bank, Telebirr) and sent by SMS in Amharic. Resolved on first contact.',
+  disp:'resolved'},
+
+ benef:{name:'Paid, but recipient says not received',lang:'Afaan Oromo',said:'My sister did not get the money',intent:'Beneficiary dispute',
+  steps:[
+   {c:'I sent 150 dollars to my sister\'s Telebirr yesterday but she says nothing arrived.',note:'Translated from Afaan Oromo'},
+   {a:'I\'ll check that for you. First, can you confirm your date of birth and your sister\'s full name?',
+    cp:[{k:'warn',t:'Afaan Oromo is in AI pilot: calls the AI handles in this language are reviewed by a person.',src:'Call routing · languages'}]},
+   {c:'12 March 1990. My sister is Meron Alemu.',
+    api:[{src:'gap',sys:'FastPay sender system',m:'POST',p:'/v1/customers/C-100482/verify-identity',s:'sim',ms:131,res:{verified:true,factorsPassed:2,factorsRequired:2}},
+         {src:'fpc',sys:'Fastpay Connect',m:'GET',p:'/api/v2/transfers/FPA2612944180/status',s:200,ms:117,res:st('FPA2612944180','COMPLETED',{pm:'Telebirr',amt:150,pay:27187.5,rate:181.25,acct:'251900000014',proc:'M123456789',desc:'The transfer has been completed successfully.',at:'2026-11-29T15:42:10Z'})}],
+    cp:[{k:'fact',t:'FPA2612944180 is paid: 27,187.50 ETB credited to Telebirr ****0014 on 29 Nov, 15:42.',src:'Fastpay Connect · transfer status'}],fx:'bentx'},
+   {a:'The transfer shows as paid to the Telebirr wallet ending 0014 yesterday afternoon. Let me check who that wallet belongs to.',
+    api:[{src:'fpc',sys:'Fastpay Connect',m:'POST',p:'/api/v1/mobile-money/accounts/inquiry',s:200,ms:203,res:{data:{mobileMoneyCode:'TELEBIRR',msisdn:'2519••••0014',firstName:'Meron',middleName:'Bekele',lastName:'Abate'},meta:META()}}],
+    cp:[{k:'fact',t:'Name check: partial match. The wallet holder is “Meron B. A.”; the customer said Meron Alemu.',src:'Fastpay Connect · wallet account inquiry'},
+        {k:'rec',t:'Ask the customer to confirm the wallet number with her sister. If it isn\'t her number, open a Beneficiary dispute case.',src:'SOP OPS-14 · Wrong beneficiary'}]},
+   {c:'Oh no, I think I typed one digit wrong in her number.',
+    api:[{src:'cc',sys:'Contact center',m:'POST',p:'/cases',s:201,ms:90,res:{caseId:'CASE-#',category:'beneficiary_dispute',priority:'P3',assignedDepartment:'Operations',status:'open'}}],
+    cp:[{k:'fact',t:'Case created: Beneficiary dispute, P3. Operations will contact Telebirr about recovering the payment.',src:'Case Management'},
+        {k:'warn',t:'Don\'t promise the money back. Recovery depends on the wallet holder and the provider.',src:'SOP OPS-14'}],fx:'case'},
+   {a:'I\'ve opened a case so our operations team can contact Telebirr about it. I can\'t promise the money can be recovered, but we\'ll keep you updated.',note:'Spoken in Afaan Oromo'}
+  ],
+  summary:'Caller said transfer FPA2612944180 (150 USD to Telebirr ****0014) was not received by her sister. Fastpay Connect shows it paid on 29 Nov. Wallet name check: partial match (holder Meron B. A.; customer said Meron Alemu). Caller believes she entered a wrong digit. Beneficiary dispute case opened (P3, Operations); no recovery promised.',
+  disp:'case_created',case:{cat:'Beneficiary disputes',pri:'P3',dept:'Operations'}},
+
+ fraud:{name:'Fraud report: shared one-time code',lang:'English',said:'Someone asked for my code',intent:'Report fraud',alwaysHuman:true,
+  steps:[
+   {c:'Someone called me saying they were from FastPay and asked for the code you texted me. I gave it to them. Now I\'m worried.'},
+   {a:'Thank you for telling us straight away. FastPay will never ask you for that code. I\'m going to help protect your account right now. First, can you confirm your date of birth?',
+    api:[{src:'gap',sys:'FastPay fraud system',m:'POST',p:'/v1/fraud/reports',s:'sim',ms:118,res:{reportId:'FR-30217',priority:'P1',assignedQueue:'fraud-team',note:'Not in Fastpay Connect. Needs FastPay\'s fraud system.'}}],
+    cp:[{k:'warn',t:'Possible account takeover. P1 fraud report raised. Policy: a fraud specialist must handle this.',src:'Policy FRD-01'}]},
+   {c:'12 March 1990.',
+    api:[{src:'gap',sys:'FastPay sender system',m:'POST',p:'/v1/customers/C-100482/verify-identity',s:'sim',ms:139,res:{verified:true,factorsPassed:2,factorsRequired:2}},
+         {src:'gap',sys:'FastPay sender system',m:'GET',p:'/v1/customers/C-100482/transactions?limit=5',s:'sim',ms:174,res:{items:['FPA2613090021 (new beneficiary, 11 min ago)','FPA2610271230','FPA2601955107']}},
+         {src:'fpc',sys:'Fastpay Connect',m:'GET',p:'/api/v2/transfers/FPA2613090021/status',s:200,ms:109,res:st('FPA2613090021','AUTHORIZED',{pm:'Telebirr',amt:2000,pay:362500,rate:181.25,acct:'251911005521',proc:'M987650021',desc:'Wallet credit in progress',at:new Date().toISOString()})}],
+    cp:[{k:'fact',t:'Verified. FPA2613090021 (2,000 USD to a Telebirr wallet added 11 minutes ago) is not final yet: wallet credit in progress.',src:'Fastpay Connect · transfer status'},
+        {k:'rec',t:'Ask FastPay operations to try to stop FPA2613090021. Fastpay Connect has no hold or cancel endpoint, so this goes as an urgent request.',src:'Copilot · fraud pattern: new beneficiary + code shared'}],fx:'fraudtx'},
+   {a:'I can see a transfer started a few minutes ago to someone new. I\'ve asked our fraud team to try to stop it, and a fraud specialist is taking over your case now.',
+    ai:'I can see a transfer started a few minutes ago to someone new. I\'ve asked our fraud team to try to stop it. A fraud specialist needs to handle this, so I\'m finding one for you now.',
+    api:[{src:'gap',sys:'FastPay back office',m:'POST',p:'/v1/transactions/FPA2613090021/requests',s:'sim',ms:102,res:{requestId:'RQ-88120',type:'hold',status:'pending_approval',approverRole:'fraud_officer',note:'Not in Fastpay Connect. Needs a FastPay back-office API, or goes by urgent ticket.'}}],
+    cp:[{k:'fact',t:'Urgent hold request RQ-88120 sent to FastPay operations. The money isn\'t stopped until they confirm.',src:'FastPay back office (simulated until connected)'}],fx:'escalate'},
+  ],
+  summary:'Caller reported sharing a one-time code with someone posing as FastPay. Identity verified. Transfer FPA2613090021 (2,000 USD to a Telebirr wallet added 11 minutes earlier) not final in Fastpay Connect (wallet credit in progress). P1 fraud report FR-30217 raised; urgent hold request RQ-88120 sent to FastPay operations. Escalated to the fraud team.',
+  disp:'escalated',case:{cat:'Fraud investigations',pri:'P1',dept:'Fraud'}}
+};
+
+/* Caller mood after each customer line of the practice script (label, 0-100). Live calls need the speech provider. */
+const MOODS={delayed:[['Worried',35],['Calmer',50],['Frustrated',20],['Satisfied',70]],rate:[['Neutral',60],['Curious',65],['Happy',85]],
+ benef:[['Worried',35],['Anxious',40],['Upset',25]],fraud:[['Very anxious',15],['Anxious',25]]};
+/* Approved replies (keys 1-4). Wording from the SOPs the Copilot cites. */
+const REPLIES=[
+ {k:'1',l:'Verify caller',t:'Before I look at your account, can you confirm your date of birth and the name of the person you sent money to?',src:'SOP CS-04'},
+ {k:'2',l:'Ask to hold',t:'May I place you on a short hold while I check this for you?',src:'SOP CS-02'},
+ {k:'3',l:'Under review',t:'Your transfer is going through a standard check that some transfers need. I can\'t give a time, but you\'ll get a message as soon as it moves.',src:'Approved message · under review'},
+ {k:'4',l:'Anything else?',t:'Is there anything else I can help you with today?',src:'SOP CS-01'}];
+/* What a real case or approval request from each practice call would contain. */
+const REAL={delayed:{cat:'Delayed remittances',ref:'FPA2611388412'},benef:{cat:'Beneficiary disputes',ref:'FPA2612944180'},
+ fraud:{cat:'Fraud investigations',ref:'FPA2613090021',hold:{amount:2000,reason:'Customer shared a one-time code; possible account takeover'}},rate:null};
+
+/* ---------- state ---------- */
+let S={};const counts={human:0,ai:0};
+const FLOW=['Call arrives & IVR','Identify caller','Route: person or AI','Conversation','Wrap-up'];
+let tick=null,auto=null,cd=null;
+const reset=()=>{clearInterval(tick);clearInterval(auto);clearInterval(cd);S={phase:'idle',stage:-1,step:0,mode:null,via:null,hold:false,verified:false,txs:null,cases:[],callId:rid('CALL'),t0:null,
+  mute:false,holdAt:null,holdMs:0,mood:null,moodI:0,said:{}};
+ $('#ts').innerHTML='';$('#cp').innerHTML='';$('#api').innerHTML='<tr><td colspan="5" class="empty">No requests yet.</td></tr>';$('#wrap').hidden=true;$('#timer').textContent='00:00';$('#lang').textContent='–';
+ $('#cust').innerHTML='<p class="empty">No call yet. Start a practice call from the left.</p>';txView();
+ $('#muted').hidden=true;speaking(null);health()};
+
+/* ---------- live call feel ---------- */
+const mmss=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+let spk=null;
+const speaking=who=>{clearTimeout(spk);const e=$('#speak'),t=$('#speakT');e.className='speak';
+ if(!who){t.textContent=S.phase&&S.phase!=='idle'&&S.phase!=='done'?(S.hold?'Caller on hold':'Listening…'):'No call';return}
+ const n={C:'Customer speaking',A:S.mode==='ai'?'AI voice agent speaking':S.mute?'You (muted: the caller can\'t hear you)':'You speaking'}[who];if(!n)return;
+ e.classList.add('on',who);t.textContent=n;spk=setTimeout(()=>speaking(null),1800)};
+const meter=(id,pctv,cls)=>{const m=$(id);m.className='meter '+(cls||'');m.firstElementChild.style.width=Math.max(0,Math.min(100,pctv))+'%'};
+const health=()=>{
+ if(S.mood){$('#moodT').textContent=S.mood[0];meter('#moodM',S.mood[1],S.mood[1]>=60?'good':S.mood[1]>=35?'mid':'bad')}else{$('#moodT').textContent='–';meter('#moodM',0)}
+ const el=S.t0?(Date.now()-S.t0)/1000:(S.len||0),avg=OV&&OV.today.aht_s?OV.today.aht_s:360;
+ if(S.t0||S.phase==='wrap'||S.phase==='done'){$('#ahtT').textContent=`${mmss(el)} of ${mmss(avg)}`;meter('#ahtM',100*el/avg,el>avg?'bad':el>.8*avg?'mid':'good');
+  $('#ahtN').textContent=OV&&OV.today.aht_s?'Compared with your average handle time today.':'No calls today yet: compared with a 6-minute guide.'}
+ else{$('#ahtT').textContent='–';meter('#ahtM',0)}
+ const h=S.holdMs+(S.holdAt?Date.now()-S.holdAt:0);$('#holdT').textContent=mmss(h/1000)};
+
+/* ---------- agent cockpit: own figures from /api/agent/overview ---------- */
+let OV=null;
+const api=(url,opt={})=>fetch(url,{...opt,credentials:'same-origin',headers:{'X-Requested-With':'cc-web',...(opt.bg?{'X-CC-Background':'1'}:{}),...(opt.body?{'Content-Type':'application/json'}:{})}})
+ .then(async r=>{if(r.status===401){location.href='/login?next=/agent';throw new Error('signed out')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||j.message||('Error '+r.status));return j});
+const cockpit=bg=>api('/api/agent/overview',{bg}).then(d=>{OV=d;
+ const sel=$('#myStatus');if(document.activeElement!==sel){sel.innerHTML=Object.entries(d.statuses).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')+(d.statuses[d.status]?'':`<option value="${esc(d.status)}">${esc(d.status.replace('_',' '))}</option>`);sel.value=d.status}
+ sel.previousElementSibling.innerHTML=`<span class="dot ${esc(d.status)}"></span>My status`;
+ $('#kCalls').textContent=d.today.calls;$('#kAht').textContent=d.today.aht_s?mmss(d.today.aht_s):'–';
+ $('#kCsat').innerHTML=d.today.csat?`${d.today.csat}<i> / 5</i>`:'–';$('#kFcr').textContent=d.today.fcr_pct!=null?d.today.fcr_pct+'%':'–';
+ $('#kQueues').innerHTML=d.queues.length?d.queues.map(q=>`<div class="q"><span>${esc(q.language)}</span><span>${q.calls_last_hour} calls · ${q.colleagues_free} free</span></div>`).join(''):'<i>No languages on your profile</i>';
+ $('#kCases').textContent=d.cases.open;$('#kCases').className=d.cases.overdue?'red':'';$('#kOver').textContent=d.cases.overdue?`${d.cases.overdue} overdue`:'none overdue';
+ health()}).catch(e=>{$('#ckNote').textContent='Couldn\'t load your figures: '+e.message});
+$('#myStatus').addEventListener('change',e=>{api('/api/agent/status',{method:'POST',body:JSON.stringify({status:e.target.value})}).then(r=>{toast('Status: '+(OV?OV.statuses[r.status]:r.status));cockpit()}).catch(err=>{toast(err.message);cockpit()})});
+
+/* ---------- smarter copilot: next best action + real pre-filled forms ---------- */
+const sideForm=id=>{const f=document.getElementById(id);if(!f){toast('The side panel is still loading');return null}const d=f.closest('details');if(d)d.open=true;return f};
+const prefillCase=()=>{const r=REAL[S.scen];if(!r){toast('This call doesn\'t need a case');return}const f=sideForm('tcCase');if(!f)return;
+ f.category.value=r.cat;f.customer_id.value=CUST.id;f.transfer_ref.value=r.ref;f.description.value=(($('#sum')&&$('#sum').value)||SC[S.scen].summary).slice(0,2000);
+ f.querySelector('button').focus();f.scrollIntoView({block:'nearest'});S.said.casePrefill=true;renderNba();toast('Case form filled in. Check it, then press Create case.');
+ /* When the side panel confirms the case, add it to this call so the wrap-up lists it. */
+ const o=f.querySelector('.tcOut'),call=S.callId;if(o._watch)o._watch.disconnect();
+ o._watch=new MutationObserver(()=>{const m=o.textContent.match(/Created (CASE-[A-Z0-9]+) · (P\d) · ([^·]+)/);if(!m||S.callId!==call||S.cases.some(c=>c.id===m[1]))return;
+  S.cases.push({id:m[1],cat:r.cat,pri:m[2],dept:m[3].trim(),real:true});o._watch.disconnect();if(S.phase==='wrap')wrapView();renderNba();toast(m[1]+' saved in the platform')});
+ o._watch.observe(o,{childList:true,subtree:true,characterData:true})};
+const prefillHold=()=>{const r=REAL[S.scen];if(!r||!r.hold)return;const f=sideForm('tcReq');if(!f)return;
+ f.type.value='hold';f.transfer_ref.value=r.ref;f.amount_usd.value=r.hold.amount;f.reason.value=r.hold.reason;f.querySelector('button').focus();f.scrollIntoView({block:'nearest'});
+ S.said.holdPrefill=true;renderNba();toast('Hold request filled in. Check it, then press Send for approval.')};
+const say=i=>{const r=REPLIES[i];if(!r||!(S.phase==='live'||S.phase==='hold')||S.mode!=='human')return;msg('A',r.t,r.src);S.said[r.k]=true;renderNba()};
+const NBA=()=>{const p=S.phase,sc=SC[S.scen],r=REAL[S.scen];
+ if(!p||p==='idle')return{t:'Ready for the next call',d:'Set your status to Available, or start a practice call.',b:[['nbaStart','Start practice call','S']]};
+ if(p==='ivr')return{t:'Caller is in the IVR',d:'The system is matching their phone number. Read what they told the IVR.'};
+ if(p==='ring')return{t:'Answer the call',d:`${sc.lang} caller about “${sc.intent}”. If you don't answer in 15 seconds the AI voice agent takes it.`,b:[['bAnswer','Answer','A']]};
+ if(p==='queue')return{t:'All agents busy',d:'The caller is waiting in the queue; the AI voice agent answers if nobody is free.'};
+ if(p==='wrap')return{t:'Check the summary, then save',d:'The AI drafted the summary. Fix anything that is wrong before saving.',b:[['nbaSave','Save wrap-up','Ctrl+Enter'],...(r&&!S.said.casePrefill?[['nbaCase','Create real case','C']]:[])]};
+ if(p==='done')return{t:'Call saved',d:'Set your status to Available when you are ready for the next call.',b:[['nbaStart','Next practice call','S']]};
+ if(S.mode==='ai')return{t:'The AI voice agent has this call',d:'Watch the transcript. Take over only if the caller asks or the AI hands over.'};
+ if(S.hold)return{t:'Caller is on hold',d:`Keep holds short. Resume within a minute and thank them for waiting.`,b:[['bHold','Resume','H']]};
+ if(!S.verified)return{t:'Verify the caller first',d:'Two knowledge questions. Never ask for a PIN, password or one-time code.',b:S.said['1']?[['bNext','Next line','N']]:[['nbaR0','Say verification question','1']]};
+ if(S.scen==='fraud')return{t:'Protect the account now',d:'Request an urgent hold on the new transfer, then move the call to the Fraud team.',b:[...(S.said.holdPrefill?[]:[['nbaHold','Pre-fill hold request','']]),['nbaFraud','Transfer to Fraud team','']]};
+ if(S.scen==='delayed'&&S.txs&&!S.cases.length)return{t:'Give the approved message',d:'The transfer is under review. Don\'t guess or hint at the reason. Then open a follow-up case.',b:[...(S.said['3']?[]:[['nbaR2','Say approved message','3']]),['nbaCase','Create real case','C']]};
+ if(S.scen==='benef'&&S.txs&&!S.cases.length)return{t:'Check the wallet number with the caller',d:'Partial name match. If it isn\'t her sister\'s number, open a Beneficiary dispute case.',b:[['nbaCase','Create real case','C']]};
+ if(S.scen==='rate'&&S.quote)return{t:'Offer to text the payout options',d:'Rates are indicative. Don\'t quote a fee; the app shows it before the customer confirms.',b:[['bNext','Next line','N']]};
+ if(S.step>=sc.steps.length)return{t:'Close the call',d:'Ask if there is anything else, then end the call.',b:[...(S.said['4']?[]:[['nbaR3','Anything else?','4']]),['bEnd','End call','Shift+E']]};
+ return{t:'Keep going',d:'Listen, then reply. The Copilot updates as the caller talks.',b:[['bNext','Next line','N']]}};
+const renderNba=()=>{const n=NBA();$('#nba').innerHTML=`<div class="nba"><small>Next best action</small><b>${esc(n.t)}</b><p>${esc(n.d)}</p>${n.b&&n.b.length?`<div class="ctl">${n.b.map(([id,l,k],i)=>`<button ${i?'class="ghost"':''} data-act="${id}">${esc(l)}${k?`<kbd>${esc(k)}</kbd>`:''}</button>`).join('')}</div>`:''}</div>`;
+ const live=(S.phase==='live'||S.phase==='hold')&&S.mode==='human';$('#replies').hidden=!live;
+ if(live)$('#replies').innerHTML=REPLIES.map((r,i)=>`<button data-reply="${i}" title="${esc(r.t)}">${esc(r.l)}<kbd>${r.k}</kbd></button>`).join('')};
+
+const flow=()=>{$('#flow').innerHTML=FLOW.map((f,i)=>`<div class="fs ${i===S.stage?'on':''} ${i<S.stage||S.phase==='done'?'done':''}"><b>${i+1}. ${f}</b>${esc(flowNote(i))}</div>`).join('')};
+const flowNote=i=>[
+ 'IVR asks language, caller says what they need',
+ S.verified?'Verified with 2 questions':'Match phone number, then verify',
+ S.mode==='ai'?'AI voice agent answered':S.mode==='human'?(S.via==='ai'?'AI handed over to a person':'A person answered'):'Free agent rings first; AI if none',
+ 'Copilot + live FastPay data',
+ S.phase==='done'?'Saved':'Summary, outcome, case'][i];
+
+const stateChip=(t,c)=>{const e=$('#state');e.textContent=t;e.className='state '+(c||'')};
+const ctl=()=>{const p=S.phase;let h='';
+ if(p==='ring')h='<button id="bAnswer">Answer<kbd>A</kbd></button>';
+ if(p==='queue')h='<button class="ghost" id="bSkip">Skip the wait (demo)</button>';
+ if(p==='live'||p==='hold'){h=`<button class="ghost" id="bHold" aria-pressed="${S.hold}">${S.hold?'Resume':'Hold'}<kbd>H</kbd></button>${S.mode==='human'?`<button class="ghost" id="bMute" aria-pressed="${S.mute}">${S.mute?'Unmute':'Mute'}<kbd>M</kbd></button>`:''}
+  <select id="xferTo" aria-label="Transfer to"><option>Supervisor</option><option>Fraud team</option><option>Compliance</option><option>Operations</option></select><button class="ghost" id="bXfer">Transfer</button><button id="bEnd" style="background:var(--danger);border-color:var(--danger)">End call<kbd>⇧E</kbd></button>`}
+ $('#ctl').innerHTML=h;
+ let t='';
+ if(p==='live'||p==='hold'){const sc=SC[S.scen],done=S.step>=sc.steps.length;
+  t=done?'<span class="mute">Conversation finished. End the call to wrap up.</span>':
+   S.mode==='human'?`<button id="bNext">Next line<kbd>N</kbd></button><button class="ghost" id="bAuto">${auto?'Stop auto-play':'Auto-play'}</button><span class="mute">“Next line” plays the next part of the practice conversation.</span>`:
+   `<span class="mute">The AI voice agent is talking to the customer. You're watching live.</span><button class="ghost" id="bAuto">${auto?'Pause':'Continue'}</button>`}
+ $('#talk').innerHTML=t;renderNba()};
+
+const msg=(who,text,note)=>{const d=document.createElement('div');
+ const lab=who==='C'?'Customer':who==='A'?(S.mode==='ai'?'AI voice agent':'You · '+($('#agentName').value||'Agent')):'';
+ d.className='msg '+who;d.innerHTML=(lab?`<small>${esc(lab)}${note?' · '+esc(note):''}</small>`:'')+esc(text);$('#ts').append(d);$('#ts').scrollTop=1e6;speaking(who)};
+const sys=t=>msg('S',t);
+const cpAdd=c=>{if(!$('#cp').querySelector('.cp'))$('#cp').innerHTML='';const d=document.createElement('div');d.className='cp '+c.k;
+ d.innerHTML=`<small>${{fact:'Confirmed',rec:'Suggestion',warn:'Warning'}[c.k]}</small>${esc(c.t)}<i>${esc(c.src)}</i>`;$('#cp').prepend(d)};
+const apiAdd=a=>{const tb=$('#api');if(tb.querySelector('.empty'))tb.innerHTML='';
+ const res=JSON.parse(JSON.stringify(a.res).replace(/CASE-#/g,a._case||'CASE-#'));const SRC={fpc:['Fastpay Connect','draft'],gap:['Not in Fastpay Connect · simulated','red'],cc:['Contact center','']}[a.src||'cc'];
+ const r=document.createElement('tr');r.style.cursor='pointer';
+ r.innerHTML=`<td>${hhmmss()}</td><td style="font-family:inherit"><span class="tag ${SRC[1]}">${esc(SRC[0])}</span>${a.sys!==SRC[0]?`<div class="mute" style="font-size:12px;margin-top:3px">${esc(a.sys)}</div>`:''}</td><td><span class="m">${esc(a.m)}</span> ${esc(a.p)}</td><td class="${a.s==='sim'?'mute':'ok'}">${a.s==='sim'?'sim':a.s}</td><td class="n">${a.ms}</td>`;
+ const r2=document.createElement('tr');r2.innerHTML=`<td colspan="5" style="padding:0 10px"><pre>${esc(JSON.stringify(res,null,2))}\n\n${a.src==='fpc'?'Sent to gateway.fastpayet.com/b2b-test · Authorization: Bearer ••• · X-Correlation-ID: '+esc(S.callId):a.src==='gap'?'Simulated: Fastpay Connect has no endpoint for this yet. The adapter answers 501 until the FastPay system is connected.':'Contact-center platform · X-Call-Id: '+esc(S.callId)}</pre></td>`;
+ r.onclick=()=>r.classList.toggle('open');tb.prepend(r2);tb.prepend(r)};
+
+const custView=()=>{if(S.phase==='idle'){return}
+ $('#cust').innerHTML=`<dl class="kv"><dt>Name</dt><dd>${esc(CUST.name)} <span class="tag ${S.verified?'draft':''}">${S.verified?'Verified':'Not verified yet'}</span></dd>
+ <dt>Phone</dt><dd>${esc(CUST.phone)}</dd><dt>Customer ID</dt><dd>${esc(CUST.id)}</dd><dt>Language</dt><dd>${esc(SC[S.scen].lang)}</dd>
+ <dt>Sends from</dt><dd>${esc(CUST.country)}</dd><dt>KYC</dt><dd>${S.verified?esc(CUST.kyc):'Hidden until verified'}</dd><dt>Customer since</dt><dd>${esc(CUST.since)}</dd></dl>
+ <div class="restricted">Risk score and compliance notes: restricted to Compliance.</div>
+ <p class="note">Never ask for a PIN, password or one-time code. The system won't show them.</p>
+ ${(S.phase==='wrap'||S.phase==='done')&&S.verified?'<button class="ghost callback" id="bCallBack">Call back customer</button>':''}`};
+const txView=()=>{if(!S.txs){$('#txs').innerHTML='<p class="empty">Shown once the caller is verified.</p>';return}
+ $('#txs').innerHTML=S.txs.map(t=>`<div class="tx"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(t.ref)}</b><span class="tag ${t.face==='Paid'?'':'draft'}">${esc(t.face)}</span></div>
+  <div class="mute">${esc(t.date)} · ${esc(t.send)} → ${esc(t.to)}</div>${t.internal?'<div class="restricted">Internal status and reason: restricted to Compliance. Tell the customer the approved message only.</div>':''}</div>`).join('')+
+  (S.quote?`<div class="tx"><b>Rate: 1 USD = 181.25 ETB</b> <span class="tag">indicative</span><div class="mute">Telebirr wallet · 200 USD ≈ 36,250.00 ETB · fee from the FastPay app · UAT sample value</div></div>`:'')};
+
+/* ---------- call flow ---------- */
+const later=(fns,ms=900)=>{fns.forEach((f,i)=>setTimeout(()=>{if(S._run===run)f()},ms*(i+1)))};let run=0;
+const start=()=>{reset();S.scen=$('#scen').value;S._run=++run;const sc=SC[S.scen];
+ S.phase='ivr';S.stage=0;flow();ctl();stateChip('Incoming call','ring');$('#lang').textContent=sc.lang;
+ sys(`Call from ${CUST.phone} connected · ${S.callId}`);
+ later([
+  ()=>sys(`IVR: caller chose ${sc.lang}`),
+  ()=>sys(`IVR: caller said “${sc.said}” → intent: ${sc.intent}`),
+  ()=>{S.stage=1;flow();apiAdd({src:'gap',sys:'FastPay sender system',m:'GET',p:'/v1/customers/search?phone=%2B1…2750',s:'sim',ms:84,res:{matches:[{customerId:CUST.id,displayName:CUST.name,maskedPhone:CUST.phone,preferredLanguage:sc.lang==='Amharic'?'am':'en',kycStatus:'verified',sourceSystem:'fastpay-wallet'}]}});custView();sys('Phone number matches 1 customer. Not verified yet.')},
+  route]);
+};
+const route=()=>{S.stage=2;flow();const av=$('#avail').value,sc=SC[S.scen];
+ if(av==='available'){S.phase='ring';countdown(15,'Ringing you',()=>aiTakeover('No answer within 15 s'));sys(`Routed to ${sc.lang} queue → ringing ${$('#agentName').value||'agent'}`)}
+ else if(av==='busy'){const w=Math.max(0,+$('#qwait').value||0);sys(`All ${sc.lang}-speaking agents are busy. Queue position 3. The AI voice agent answers if no one is free within ${w} s.`);
+  if(w===0)aiTakeover('No agent free');else{S.phase='queue';countdown(w,'In queue',()=>aiTakeover(`No agent free after ${w} s`))}}
+ else aiTakeover('Outside working hours: no agents on shift');
+ ctl()};
+const countdown=(n,label,done)=>{clearInterval(cd);let k=n;stateChip(`${label} · ${k}s`,'ring');cd=setInterval(()=>{k--;if(k<=0){clearInterval(cd);done()}else stateChip(`${label} · ${k}s`,'ring')},1000)};
+const goLive=()=>{S.phase='live';S.stage=3;S.t0=Date.now();clearInterval(tick);tick=setInterval(()=>{if(!S.t0)return;const s=Math.floor((Date.now()-S.t0)/1000);$('#timer').textContent=mmss(s);health()},1000);flow();ctl();speaking(null)};
+const answer=()=>{clearInterval(cd);S.mode='human';sys(`${$('#agentName').value||'Agent'} answered`);stateChip('On call · you','live');goLive()};
+const aiTakeover=why=>{clearInterval(cd);S.mode='ai';S.via='ai';sys(`${why} → AI voice agent answers. The caller can say “agent” at any time.`);stateChip('On call · AI voice agent','ai');goLive();
+ cpAdd({k:'rec',t:'The AI voice agent is handling this call. It hands over to a person for fraud, complaints it can\'t resolve, or when the caller asks.',src:'Call routing rules'});toggleAuto(true)};
+const toggleAuto=on=>{clearInterval(auto);auto=null;if(on??!auto){auto=setInterval(()=>{if(!S.hold)next()},2300)}ctl()};
+const next=()=>{const sc=SC[S.scen];if(S.phase!=='live'||S.step>=sc.steps.length){clearInterval(auto);auto=null;ctl();return}
+ const st=sc.steps[S.step++];
+ if(st.c){msg('C',st.c,st.note);const m=(MOODS[S.scen]||[])[S.moodI++];if(m){S.mood=m;health()}}
+ if(st.a)msg('A',S.mode==='ai'&&st.ai?st.ai:st.a,st.note&&!st.c?st.note:'');
+ const caseId=st.fx==='case'?rid('CASE'):null;
+ (st.api||[]).forEach(a=>apiAdd({...a,_case:caseId}));(st.cp||[]).forEach(cpAdd);
+ if(st.fx==='verify'){S.verified=true;S.stage=3;custView()}
+ if(st.fx==='tx'){S.txs=TXS;txView()}
+ if(st.fx==='quote'){S.quote=true;S.txs=S.txs||[];txView()}
+ if(st.fx==='bentx'){S.verified=true;custView();S.txs=[BENTX,...TXS.slice(1)];txView()}
+ if(st.fx==='fraudtx'){S.verified=true;custView();S.txs=[FRAUDTX,...TXS.slice(1)];txView()}
+ if(st.fx==='case'){S.cases.push({id:caseId,...sc.case})}
+ if(st.fx==='escalate')escalate();
+ flow();if(S.step>=sc.steps.length){clearInterval(auto);auto=null}ctl()};
+const escalate=()=>{const sc=SC[S.scen],cid=rid('CASE');S.cases.push({id:cid,...sc.case});
+ apiAdd({sys:'Contact center',m:'POST',p:'/cases',s:201,ms:88,res:{caseId:cid,category:'fraud_investigation',priority:'P1',assignedDepartment:'Fraud',status:'escalated'}});
+ if(S.mode==='human'){sys('Warm transfer to Fraud team: call summary and fraud report sent with the call');cpAdd({k:'fact',t:`P1 case ${cid} created and the call is moving to the Fraud team with its summary.`,src:'Case Management'});S.xfer='Fraud team'}
+ else if($('#avail').value==='available'){sys(`AI hands over to ${$('#agentName').value||'agent'} (fraud must be handled by a person). Summary passed to the agent.`);S.mode='human';stateChip('On call · you (from AI)','live');cpAdd({k:'warn',t:'You\'ve taken this call from the AI. Read the transcript above. The fraud report and hold request already exist.',src:'Handover'})}
+ else{apiAdd({sys:'Contact center',m:'POST',p:'/callbacks',s:201,ms:77,res:{callbackId:rid('CB'),queue:'fraud-team',priority:'P1',dueBy:'first free fraud specialist'}});
+  msg('A','All our fraud specialists are busy right now, so I\'ve booked an urgent callback. A specialist will call you on this number as a priority. Please don\'t share any codes with anyone in the meantime.');
+  cpAdd({k:'fact',t:`No fraud specialist free: P1 callback booked, case ${cid} created. Hold request is waiting for approval.`,src:'Case Management'})}};
+const endCall=why=>{clearInterval(auto);auto=null;clearInterval(cd);if(S.holdAt){S.holdMs+=Date.now()-S.holdAt;S.holdAt=null;S.hold=false}
+ if(S.t0)S.len=(Date.now()-S.t0)/1000;clearInterval(tick);S.phase='wrap';S.stage=4;S.t0=null;$('#muted').hidden=true;if(why)sys(why);sys('Call ended');stateChip('Wrap-up','ring');flow();ctl();custView();wrapView()};
+const wrapView=()=>{const sc=SC[S.scen],w=$('#wrap');w.hidden=false;
+ const keep=S.wrapShown&&$('#sum')?{sum:$('#sum').value,disp:$('#disp').value}:null;S.wrapShown=true;
+ const by=S.via==='ai'&&S.mode==='human'?'ai_then_human':S.mode==='ai'?'ai_agent':'human_agent';S.by=by;
+ const disp=S.xfer&&sc.disp!=='escalated'?'transferred':(sc.disp==='escalated'&&S.mode==='ai'?'callback_scheduled':sc.disp);
+ w.innerHTML=`<h2>Wrap-up <span class="tag">${{human_agent:'Handled by a person',ai_agent:'Handled by AI voice agent',ai_then_human:'AI, then a person'}[by]}</span></h2>
+ <div class="grid2"><div><label class="f">Call summary (AI draft, edit if needed)<textarea id="sum" rows="6" style="width:100%">${esc(sc.summary)}</textarea></label></div>
+ <div><label class="f">Outcome<select id="disp">${['resolved','case_created','escalated','callback_scheduled','transferred'].map(d=>`<option value="${d}" ${d===disp?'selected':''}>${d.replace(/_/g,' ')}</option>`).join('')}</select></label>
+ <div style="margin-top:12px">${S.cases.length?S.cases.map(c=>`<div class="tx"><b>${esc(c.id)}</b> · ${esc(c.cat)} <span class="tag ${c.pri==='P1'?'red':''}">${esc(c.pri)}</span>${c.real?' <span class="tag draft">saved in platform</span>':' <span class="tag">practice</span>'}<div class="mute">${esc(c.dept)} · resolve within ${esc(PRIO[c.pri]||'its SLA')}</div></div>`).join(''):'<p class="mute">No case needed.</p>'}</div>
+ ${by==='ai_agent'?'<p class="note">The AI wrote this wrap-up. A supervisor reviews a sample of AI calls each day.</p>':''}
+ <div class="row" style="margin-top:12px"><button id="bSave">${by==='ai_agent'?'Approve and save':'Save and finish'}<kbd>Ctrl+Enter</kbd></button>${REAL[S.scen]&&!S.cases.some(c=>c.real)?'<button class="ghost" data-act="nbaCase">Create real case<kbd>C</kbd></button>':''}</div>
+ ${REAL[S.scen]&&!S.cases.some(c=>c.real)?'<p class="note">Practice cases are not saved. “Create real case” fills in the Create a case form in the side panel so you can add it to the platform.</p>':''}</div></div>`;
+ if(keep){$('#sum').value=keep.sum;$('#disp').value=keep.disp;return}
+ w.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'})};
+const save=()=>{const sum=$('#sum').value;apiAdd({sys:'Contact center',m:'POST',p:`/calls/${S.callId}/wrap-up`,s:200,ms:64,res:{handledBy:S.by,disposition:$('#disp').value,summaryEditedByAgent:sum!==SC[S.scen].summary,caseIds:S.cases.map(c=>c.id)}});
+ S.phase='done';if(S.by==='human_agent')counts.human++;else counts.ai++;$('#hHuman').textContent=counts.human;$('#hAI').textContent=counts.ai;
+ stateChip('Ready for next call');flow();ctl();custView();$('#wrap').innerHTML='<h2>Wrap-up saved</h2><p class="mute">The summary, outcome and cases are on the customer\'s timeline in Customer 360. You can take the next call.</p>';toast('Call saved')};
+
+/* ---------- events ---------- */
+/* ---------- dial pad: outbound and internal calls (POST /api/telephony/dial) ---------- */
+let DIR=null,OUT=null,outT=null,outSim=[];
+$('#pad').innerHTML=[['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],['*',''],['0','+'],['#','']]
+ .map(([k,s])=>`<button data-key="${k}" aria-label="${k}">${k}<small>${s||'&nbsp;'}</small></button>`).join('');
+const inCall=()=>['ivr','ring','queue','live','hold'].includes(S.phase);
+const STLAB={available:'Available',on_call:'On a call',wrap_up:'After-call work',break:'On break',offline:'Offline'};
+const loadDir=()=>api('/api/telephony/directory').then(d=>{DIR=d;$('#dpMode').textContent=d.connected?'Live':'Practice';$('#dpMode').className='tag '+(d.connected?'draft':'');
+ $('#dpSub').textContent=`Your extension: ${d.my_extension}. `+(d.connected?'The system rings your phone first, then connects the call.':'Phone system not connected: calls are simulated and nothing is dialled.');
+ renderStaff();$('#depL').innerHTML=d.departments.map(x=>`<div class="dl"><span><b>${esc(x.name)}</b><small>ext. ${esc(x.ext)} · rings the ${esc(x.name.toLowerCase())} queue</small></span><button data-dial="${esc(x.ext)}">Call</button></div>`).join('')})
+ .catch(e=>{$('#dpSub').textContent='Couldn\'t load the directory: '+e.message});
+const renderStaff=()=>{if(!DIR)return;const q=$('#staffQ').value.trim().toLowerCase();
+ const xs=DIR.staff.filter(s=>s.ext!==DIR.my_extension&&(!q||s.name.toLowerCase().includes(q)||s.ext.includes(q)));
+ $('#staffL').innerHTML=xs.length?xs.map(s=>`<div class="dl"><span><b><span class="dot ${esc(s.status)}"></span>${esc(s.name)}</b><small>${esc(s.role)} · ext. ${esc(s.ext)} · ${esc(STLAB[s.status]||s.status)}${s.languages?' · '+esc(s.languages.replace(/,\s*/g,', ')):''}</small></span><button data-dial="${esc(s.ext)}" ${s.status==='available'?'':'class="ghost"'} aria-label="Call ${esc(s.name)}">Call</button></div>`).join(''):'<p class="empty">Nobody matches.</p>'};
+const dpTab=t=>{document.querySelectorAll('#dp [role=tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+ document.querySelectorAll('#dp [data-pane]').forEach(p=>p.hidden=p.dataset.pane!==t);const f={pad:'#dialNum',staff:'#staffQ',cust:'#custId'}[t];if(f)$(f).focus()};
+const dpOpen=(show,tab)=>{const p=$('#dp');p.hidden=!(show??p.hidden);$('#bDial').setAttribute('aria-expanded',String(!p.hidden));
+ if(!p.hidden){if(!$('#keys').hidden)keys(false);loadDir();dpTab(tab||document.querySelector('#dp [aria-selected=true]').dataset.tab)}};
+const outIdleChip=()=>{if(!inCall()&&S.phase!=='wrap')stateChip(S.phase==='done'?'Ready for next call':'Waiting for calls')};
+const outBox=()=>{const b=$('#dpCall');if(!OUT){b.innerHTML='';clearInterval(outT);return}
+ const s=OUT.t0?mmss((Date.now()-OUT.t0)/1000):'';
+ b.innerHTML=`<div class="oc" role="status"><b>${esc(OUT.label)}</b><span class="mute">${esc(OUT.shown)} · ${esc(OUT.stateText)}${s?' · '+s:''}${OUT.mode==='practice'?' · practice':''}</span>
+ <div class="row">${OUT.state==='connected'?`<button class="ghost" id="bOutHold">${OUT.hold?'Resume':'Hold'}</button>`:''}${OUT.state==='ended'?'<button class="ghost" id="bOutClose">Close</button>':'<button id="bOutEnd" style="background:var(--danger);border-color:var(--danger)">Hang up</button>'}</div></div>`;
+ if(!inCall()&&S.phase!=='wrap'){if(OUT.state==='connected')stateChip((OUT.hold?'On hold · ':'Outbound · ')+OUT.label,OUT.hold?'ring':'live');else if(OUT.state!=='ended')stateChip('Calling '+OUT.label,'ring')}};
+const outSet=(state,text)=>{if(!OUT)return;OUT.state=state;OUT.stateText=text;if(state==='connected'&&!OUT.t0){OUT.t0=Date.now();clearInterval(outT);outT=setInterval(outBox,1000)}outBox()};
+const outEnd=why=>{if(!OUT||OUT.state==='ended')return;outSim.forEach(clearTimeout);clearInterval(outT);const len=OUT.t0?mmss((Date.now()-OUT.t0)/1000):'';
+ OUT.t0=null;outSet('ended',(why||'Call ended')+(len?' · '+len:''));outIdleChip()};
+const placeCall=(target_type,value,purpose)=>{
+ if(inCall()){toast('Finish or transfer the current call first.');return}
+ if(OUT&&OUT.state!=='ended'){toast('Hang up the current outbound call first.');return}
+ value=String(value||'').trim();if(!value){toast(target_type==='customer'?'Enter a customer ID':'Enter a number or extension');return}
+ api('/api/telephony/dial',{method:'POST',body:JSON.stringify({target_type,value,purpose:purpose||''})}).then(r=>{
+  outSim.forEach(clearTimeout);outSim=[];OUT={...r,state:'dialing',stateText:'',hold:false};
+  if(r.mode==='live'){outSet('ringing',`Your phone (ext. ${r.from_extension}) is ringing: pick up to connect`);return}
+  outSet('ringing','Ringing your phone');
+  const busy=r.kind==='colleague'&&r.status&&r.status!=='available';
+  outSim.push(setTimeout(()=>outSet('ringing',r.kind==='department'?'Ringing the queue':r.kind==='customer'?'Calling the customer':'Ringing'),1400));
+  outSim.push(setTimeout(()=>busy?outEnd(`No answer: ${r.label} is ${(STLAB[r.status]||r.status).toLowerCase()}`):outSet('connected','Connected'),4200));
+ }).catch(e=>toast(e.message))};
+const dialTyped=()=>{const v=$('#dialNum').value.replace(/[\s().-]/g,'');if(/^\d{4}$/.test(v))placeCall('extension',v);else placeCall('number',v)};
+const padKey=k=>{if((S.phase==='live'||S.phase==='hold')&&S.mode==='human'){sys(`You sent tone ${k}`);toast('Tone '+k);return}
+ if(OUT&&OUT.state==='connected'){toast('Tone '+k+' sent');return}
+ const i=$('#dialNum');i.value=(i.value+k).slice(0,20)};
+$('#staffQ').addEventListener('input',renderStaff);
+$('#dialNum').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();dialTyped()}});
+$('#custId').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();act('bCallCust')}});
+
+const doHold=()=>{if(!(S.phase==='live'||S.phase==='hold'))return;S.hold=!S.hold;S.phase=S.hold?'hold':'live';
+ if(S.hold)S.holdAt=Date.now();else if(S.holdAt){S.holdMs+=Date.now()-S.holdAt;S.holdAt=null}
+ stateChip(S.hold?'On hold':(S.mode==='ai'?'On call · AI voice agent':'On call · you'),S.hold?'ring':S.mode==='ai'?'ai':'live');sys(S.hold?'Caller on hold (music playing)':'Caller taken off hold');speaking(null);health();ctl()};
+const doMute=()=>{if(!(S.phase==='live'||S.phase==='hold')||S.mode!=='human')return;S.mute=!S.mute;$('#muted').hidden=!S.mute;sys(S.mute?'Your microphone is muted':'Microphone back on');ctl()};
+const keys=show=>{const k=$('#keys');k.hidden=!(show??k.hidden);$('#bKeys').setAttribute('aria-expanded',String(!k.hidden))};
+const act=id=>{
+ if(id==='start'||id==='nbaStart'){if(OUT&&OUT.state!=='ended'){toast('Hang up the outbound call first.');return}if(S.phase==='idle'||S.phase==='done'||!S.phase)start()}
+ if(id==='bDial')dpOpen();if(id==='bDialX')dpOpen(false);if(id==='bDialGo')dialTyped();
+ if(id==='bDialDel'){const i=$('#dialNum');i.value=i.value.slice(0,-1);i.focus()}
+ if(id==='bCallCust')placeCall('customer',$('#custId').value,$('#custWhy').value);
+ if(id==='bOutEnd')outEnd();if(id==='bOutClose'){OUT=null;outBox();outIdleChip()}
+ if(id==='bOutHold'&&OUT){OUT.hold=!OUT.hold;outSet('connected',OUT.hold?'On hold':'Connected')}
+ if(id==='bCallBack'){dpOpen(true,'cust');$('#custId').value=CUST.id;$('#custWhy').value='Callback'}
+ if(id==='bAnswer'&&S.phase==='ring')answer();if(id==='bSkip'){clearInterval(cd);aiTakeover('Wait skipped (demo)')}
+ if(id==='bNext')next();if(id==='bAuto')toggleAuto();if(id==='bHold')doHold();if(id==='bMute')doMute();
+ if(id==='bXfer'){const to=$('#xferTo').value;S.xfer=to;endCall(`Warm transfer to ${to}: summary sent with the call`)}
+ if(id==='nbaFraud'&&(S.phase==='live'||S.phase==='hold')){S.xfer='Fraud team';escalate();endCall('Warm transfer to Fraud team: summary and fraud report sent with the call')}
+ if(id==='bEnd'&&(S.phase==='live'||S.phase==='hold'))endCall();if((id==='bSave'||id==='nbaSave')&&S.phase==='wrap')save();
+ if(id==='nbaCase')prefillCase();if(id==='nbaHold')prefillHold();
+ if(/^nbaR\d$/.test(id))say(+id.slice(4));
+ if(id==='bKeys')keys();if(id==='bKeysX')keys(false)};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.reply!=null){say(+b.dataset.reply);return}if(b.dataset.key){padKey(b.dataset.key);return}
+ if(b.dataset.tab){dpTab(b.dataset.tab);return}if(b.dataset.dial){placeCall('extension',b.dataset.dial);return}act(b.dataset.act||b.id)});
+/* Keyboard: single keys, ignored while typing in a box. */
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&S.phase==='wrap'){e.preventDefault();save();return}
+ const t=e.target;if(e.ctrlKey||e.metaKey||e.altKey||t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return;
+ const k=e.key;let done=true;
+ if(k==='?')keys();else if(k==='Escape'&&!$('#keys').hidden)keys(false);else if(k==='Escape'&&!$('#dp').hidden)dpOpen(false);
+ else if(k==='d')dpOpen();else if(!$('#dp').hidden&&/^[0-9*#]$/.test(k))padKey(k);
+ else if(k==='E'&&e.shiftKey)act('bEnd');
+ else if(e.shiftKey)done=false;
+ else if(k==='s'||k==='S')act('start');else if(k==='a')act('bAnswer');else if(k==='h')act('bHold');else if(k==='m')act('bMute');
+ else if(k==='n'&&(S.phase==='live'||S.phase==='hold')&&S.mode==='human')act('bNext');
+ else if(/^[1-4]$/.test(k))say(+k-1);else if(k==='c'&&(S.phase==='live'||S.phase==='hold'||S.phase==='wrap'))prefillCase();
+ else if(k==='t'&&$('#xferTo'))$('#xferTo').focus();
+ else if(k==='/'){const l=document.getElementById('lkRef');if(l)l.focus()}
+ else done=false;
+ if(done)e.preventDefault()});
+$('#scen').innerHTML=Object.entries(SC).map(([k,v])=>`<option value="${k}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+
+/* ---------- branding ---------- */
+const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Contact Center</small>`:`<div class="wm">FastPAY</div><small>Contact Center</small>`};
+const b=ld('rap-brand');if(b)document.documentElement.style.setProperty('--brand',b);drawLogo();
+$('#logoFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){toast('Use a logo under 1.5 MB');return}const r=new FileReader();r.onload=()=>{sv('rap-logo',r.result);drawLogo();toast('Logo updated')};r.readAsDataURL(f)});
+reset();flow();ctl();cockpit();setInterval(()=>{if(!document.hidden)cockpit(true)},30000);
+}
+
+</script>
+</body>
+</html>

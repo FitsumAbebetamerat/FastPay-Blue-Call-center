@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · {{COMPANY}} Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--brand:#1d4ed8;--danger:#d92d20}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);font:15px/1.5 Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.side{background:var(--brand);color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between}
+.side .wm{font-size:30px;font-weight:800;letter-spacing:-.02em}.side h1{font-size:clamp(26px,3vw,36px);line-height:1.15;margin:0 0 12px;max-width:16ch}.side p{opacity:.85;max-width:44ch}
+.roles{display:grid;gap:10px;margin-top:24px}.roles div{background:rgba(255,255,255,.1);border-radius:10px;padding:10px 14px;font-size:14px}.roles b{display:block}
+main{display:grid;place-items:center;padding:32px}
+form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:32px;width:min(400px,100%)}
+h2{margin:0 0 4px;font-size:22px}label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500;margin-top:16px;color:var(--mute)}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+button{margin-top:22px;width:100%;min-height:46px;border:0;border-radius:8px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.err{background:color-mix(in srgb,var(--danger) 10%,var(--panel));color:var(--danger);border-radius:8px;padding:10px 12px;margin-top:14px;font-size:14px}
+.info{background:color-mix(in srgb,var(--brand) 10%,var(--panel));color:var(--ink);border-radius:8px;padding:10px 12px;margin-top:14px;font-size:14px}
+.demo{font-size:13px;color:var(--mute);margin-top:16px}.foot{font-size:12.5px;color:var(--mute);margin-top:18px}
+@media(max-width:800px){body{grid-template-columns:minmax(0,1fr)}.side{padding:28px}.roles{display:none}}
+</style>
+</head>
+<body>
+<section class="side">
+  <div class="wm">{{COMPANY}}</div>
+  <div><h1>Contact Center & Compliance Platform</h1><p>One sign-in. Each person sees the pages and data their role allows.</p>
+    <div class="roles"><div><b>Agents</b>Answer calls with live transfer data and the AI Copilot.</div><div><b>Supervisors</b>Watch the team, approve requests, review AI calls.</div><div><b>Managers and Compliance</b>Analytics and reports, including KYC.</div></div></div>
+  <p style="font-size:13px">Authorised staff only. Activity is recorded.</p>
+</section>
+<main>
+  <form method="post" action="/login" autocomplete="on">
+    <h2>Sign in</h2><p style="color:var(--mute);margin:0">Use your work account.</p>
+    <div id="msg"></div>
+    <label>Username<input name="username" autocomplete="username" required autofocus></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <input type="hidden" name="next" id="next" value="/">
+    <button type="submit">Sign in</button>
+    <!--DEMO-->
+    <p class="foot">Forgot your password? Ask your administrator.</p>
+  </form>
+</main>
+<script>
+{const q=new URLSearchParams(location.search);const e=q.get('error');
+ const M={locked:'This account is locked after too many attempts. Wait, or ask an administrator to unlock it.',ip:'Administrator accounts can only sign in from the office network.'};
+ if(e)document.getElementById('msg').innerHTML='<div class="err" role="alert">'+(M[e]||'That username and password don’t match. Try again.')+'</div>';
+ const why=q.get('why');if(!e&&why&&why!=='Sign in required'){const d=document.createElement('div');d.className='info';d.setAttribute('role','status');d.textContent=why;document.getElementById('msg').append(d)}
+ if(q.get('out'))document.getElementById('msg').innerHTML='<div class="info" role="status">You signed out.</div>';
+ const n=q.get('next');if(n&&/^\/[a-z]+$/.test(n))document.getElementById('next').value=n;}
+</script>
+</body>
+</html>

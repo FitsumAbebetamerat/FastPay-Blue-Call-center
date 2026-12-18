@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My account · Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+
+[hidden]{display:none!important}
+input[type=password],input[type=tel],input:not([type]){background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ok{color:light-dark(#067647,#47cd89);font-weight:600}.bad{color:var(--danger);font-weight:600}
+.tag.on{background:color-mix(in srgb,#12b76a 14%,transparent);color:light-dark(#067647,#47cd89);border-color:transparent}
+.tag.warn{background:color-mix(in srgb,#f79009 16%,transparent);color:light-dark(#b54708,#fdb022);border-color:transparent}
+form.stack{display:flex;flex-direction:column;gap:10px;max-width:420px}form.stack input,form.stack select{width:100%}
+.msg{font-size:14px;margin-top:10px}.msg.err{color:var(--danger)}.msg.good{color:light-dark(#067647,#47cd89)}
+.qr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:12px 0}.qr svg{width:180px;height:180px;border:1px solid var(--line);border-radius:8px;background:#fff}
+code.secret{font:600 15px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 10px;display:inline-block;word-break:break-all}
+input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.25em;text-align:center;width:180px}
+.banner{background:color-mix(in srgb,#f79009 12%,var(--panel));border:1px solid color-mix(in srgb,#f79009 40%,transparent);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastPAY</div><small>My account</small></div></aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Contact center › My account</div><h1>My account</h1></div><span class="mute" id="who"></span></div>
+  <div class="content">
+    <div class="banner" id="banner" role="alert" hidden></div>
+    <div class="cards">
+      <section class="card" id="pwCard"><h2>Password <span class="tag" id="pwTag">–</span></h2>
+        <p class="mute" id="pwInfo">Loading…</p>
+        <form class="stack" id="pwForm" autocomplete="on">
+          <input type="text" name="username" id="uname" autocomplete="username" hidden>
+          <label class="f">Current password<input type="password" name="current" autocomplete="current-password" required></label>
+          <label class="f">New password<input type="password" name="new" autocomplete="new-password" required></label>
+          <label class="f">Repeat new password<input type="password" name="again" autocomplete="new-password" required></label>
+          <p class="note" id="pwRules"></p>
+          <div><button>Change password</button></div>
+          <div class="msg" id="pwMsg" role="status"></div>
+        </form>
+      </section>
+      <section class="card"><h2>Two-step sign-in <span class="tag" id="mfaTag">–</span></h2>
+        <p class="mute" id="mfaInfo">Loading…</p>
+        <div id="mfaOff" hidden>
+          <ol class="mute" style="padding-left:18px;margin:0 0 12px"><li>Install an authenticator app on your phone (Microsoft Authenticator, Google Authenticator or similar).</li><li>Press Set up, then scan the QR code with the app.</li><li>Type the 6-digit code the app shows.</li></ol>
+          <button id="bSetup">Set up two-step sign-in</button>
+          <div id="mfaEnrol" hidden>
+            <div class="qr"><div id="qr" aria-label="QR code for your authenticator app"></div>
+              <div><p class="mute" style="margin:0 0 6px">Can't scan? Enter this key in the app instead:</p><code class="secret" id="secret"></code></div></div>
+            <form id="mfaConfirm" class="row" autocomplete="off"><label class="f">6-digit code<input class="code" name="code" inputmode="numeric" maxlength="7" required autocomplete="one-time-code"></label><button>Turn on</button></form>
+          </div>
+        </div>
+        <div id="mfaOn" hidden>
+          <p>You'll be asked for a code from your authenticator app every time you sign in.</p>
+          <form id="mfaDisable" class="row" autocomplete="off" hidden><label class="f">Code to turn it off<input class="code" name="code" inputmode="numeric" maxlength="7" required></label><button class="ghost">Turn off</button></form>
+          <p class="note" id="mfaReq" hidden>Your role must use two-step sign-in. If you get a new phone, ask an administrator to reset it.</p>
+        </div>
+        <div class="msg" id="mfaMsg" role="status"></div>
+      </section>
+      <section class="card"><h2>Sessions</h2>
+        <p class="mute" id="sessInfo"></p>
+        <button class="ghost" id="bEverywhere">Sign out everywhere else</button>
+        <div class="msg" id="sessMsg" role="status"></div>
+      </section>
+      <section class="card"><h2>Recent activity</h2>
+        <div class="scroll"><table><thead><tr><th>When (UTC)</th><th>What</th><th>From</th></tr></thead><tbody id="recent"><tr><td colspan="3" class="mute">Loading…</td></tr></tbody></table></div>
+        <p class="note">If you see a sign-in you don't recognise, change your password and tell your administrator.</p>
+      </section>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(url,opt={})=>fetch(url,{...opt,credentials:'same-origin',headers:{'X-Requested-With':'cc-web',...(opt.body?{'Content-Type':'application/json'}:{})}})
+ .then(async r=>{if(r.status===401){location.href='/login?next=/account';throw new Error('signed out')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));return j});
+const say=(id,t,ok)=>{const m=$(id);m.textContent=t;m.className='msg '+(ok?'good':'err')};
+const WHAT={login:'Signed in',logout:'Signed out',login_failed:'Wrong password',mfa_failed:'Wrong two-step code',account_locked:'Account locked',login_refused_ip:'Refused: not on the office network',signed_out_everywhere:'Signed out everywhere',password_changed:'Password changed'};
+const BLOCK={change_password:'Choose your own password to replace the temporary one. You can use the platform once it\'s changed.',
+ password_expired:'Your password has expired. Choose a new one to carry on.',mfa_setup:'Your role must use two-step sign-in. Set it up below to carry on.'};
+let A=null;
+const load=()=>api('/api/account').then(a=>{A=a;$('#who').textContent=`${a.name} · ${a.username}`;$('#uname').value=a.username;
+ const b=$('#banner');b.hidden=!a.blocker;if(a.blocker)b.innerHTML=`<b>One step before you start</b><div>${esc(BLOCK[a.blocker])}</div>`;
+ $('#pwTag').textContent=a.blocker==='change_password'?'Temporary':a.blocker==='password_expired'?'Expired':'Set';$('#pwTag').className='tag '+(a.blocker&&a.blocker!=='mfa_setup'?'warn':'on');
+ $('#pwInfo').textContent=`Last changed ${a.password.changed_at?a.password.changed_at.replace('T',' '):'–'} UTC`+(a.password.expires_at?` · expires ${a.password.expires_at}`:'');
+ $('#pwRules').textContent=`At least ${a.password.min_length} characters, with three of: lower-case, upper-case, digits, symbols. Not your username, and not one of your last ${a.password.history}. Changing it signs you out everywhere else.`;
+ $('#mfaTag').textContent=a.mfa.enabled?'On':'Off';$('#mfaTag').className='tag '+(a.mfa.enabled?'on':a.mfa.required?'warn':'');
+ $('#mfaInfo').textContent=a.mfa.enabled?'A code from your phone is needed at every sign-in.':a.mfa.required?'Required for your role.':'Recommended: a stolen password alone can\'t get into your account.';
+ $('#mfaOff').hidden=a.mfa.enabled;$('#mfaOn').hidden=!a.mfa.enabled;$('#mfaDisable').hidden=a.mfa.required;$('#mfaReq').hidden=!a.mfa.required;
+ $('#sessInfo').textContent=`You're signed out after ${a.session.idle_minutes} minutes without activity, and after ${a.session.absolute_hours} hours in any case.`;
+ $('#recent').innerHTML=a.recent.length?a.recent.map(r=>`<tr><td>${esc(r.at.replace('T',' '))}</td><td>${esc(WHAT[r.action]||r.action)}${r.detail?` <span class="mute">· ${esc(r.detail)}</span>`:''}</td><td>${esc(r.ip||'–')}</td></tr>`).join(''):'<tr><td colspan="3" class="mute">Nothing yet.</td></tr>'})
+ .catch(e=>{$('#banner').hidden=false;$('#banner').textContent='Couldn\'t load your account: '+e.message});
+$('#pwForm').addEventListener('submit',e=>{e.preventDefault();const f=e.target;
+ if(f.new.value!==f.again.value){say('#pwMsg','The new passwords don\'t match.');return}
+ api('/api/account/password',{method:'POST',body:JSON.stringify({current:f.current.value,new:f.new.value})}).then(r=>{say('#pwMsg',r.message,true);f.reset();load()}).catch(err=>say('#pwMsg',err.message))});
+$('#bSetup').addEventListener('click',()=>api('/api/account/mfa/setup',{method:'POST'}).then(r=>{$('#qr').innerHTML=r.qr_svg;$('#secret').textContent=r.secret;$('#mfaEnrol').hidden=false;$('#bSetup').hidden=true;$('#mfaConfirm').code.focus()}).catch(err=>say('#mfaMsg',err.message)));
+$('#mfaConfirm').addEventListener('submit',e=>{e.preventDefault();api('/api/account/mfa/confirm',{method:'POST',body:JSON.stringify({code:e.target.code.value})})
+ .then(r=>{say('#mfaMsg',r.message,true);$('#mfaEnrol').hidden=true;$('#bSetup').hidden=false;load()}).catch(err=>say('#mfaMsg',err.message))});
+$('#mfaDisable').addEventListener('submit',e=>{e.preventDefault();api('/api/account/mfa/disable',{method:'POST',body:JSON.stringify({code:e.target.code.value})})
+ .then(()=>{say('#mfaMsg','Two-step sign-in is off.',true);e.target.reset();load()}).catch(err=>say('#mfaMsg',err.message))});
+let arm=0;$('#bEverywhere').addEventListener('click',e=>{if(Date.now()-arm>4000){arm=Date.now();e.target.textContent='Click again to confirm';setTimeout(()=>e.target.textContent='Sign out everywhere else',4000);return}
+ api('/api/account/signout-everywhere',{method:'POST'}).then(r=>{say('#sessMsg',r.message,true);e.target.textContent='Sign out everywhere else';load()}).catch(err=>say('#sessMsg',err.message))});
+load();
+}
+</script>
+</body>
+</html>

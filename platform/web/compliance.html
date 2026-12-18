@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compliance & KYC · FastPay</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
+   IDEA: a bank's back-office control panel: left rail, breadcrumb, KPI tiles, ruled tables
+   PICTURE: the working console itself — module board, SLA clock, phase timeline
+   COLOUR and TYPE: cool grey ground, white panels, one brand accent set from the client's own logo colour; Inter
+   LAYOUT: fixed sidebar with logo, sticky top bar, KPI row, one card per section; rail becomes top strip on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:inherit;text-decoration:none;display:block}.kpi span{font-size:13px;color:var(--mute)}
+.kpi b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}.kpi b.warn{color:var(--danger)}.kpi i{font-style:normal;font-size:12.5px;color:var(--mute)}a.kpi:hover{border-color:var(--brand)}
+.card+.card,.grid2+.card,.grid3+.card,.card+.grid2{margin-top:16px}
+.split{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:10px 0;padding:12px;background:var(--soft);border-radius:10px}.cmp h3{font-size:13px;color:var(--mute);margin:0 0 6px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px;margin:0}.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
+.navgrp{font-size:12px;font-weight:700;color:var(--mute);margin:14px 12px 4px}
+.tablewrap{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:10px}.tablewrap thead th{position:sticky;top:0;z-index:1}
+.doc{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px}
+.checks{list-style:none;padding:0;margin:8px 0;font-size:13.5px}.checks li{padding:3px 0;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.checks li>span{width:16px;text-align:center;font-weight:800}
+.checks li.pass>span{color:light-dark(#067647,#47cd89)}.checks li.fail>span,.checks li.fail b{color:var(--danger)}.checks li.warn>span{color:light-dark(#b54708,#fdb022)}.checks li.not_connected{color:var(--mute)}
+.ai-label{font-size:12.5px;color:var(--mute);border-left:3px solid var(--brand);padding-left:8px;margin:10px 0}
+.jobrow{padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.loading,.empty{color:var(--mute)}.ok-note{color:light-dark(#067647,#47cd89);font-weight:600}.warn{color:var(--danger)}
+h3{font-size:15px;margin:14px 0 6px}
+.adv summary{cursor:pointer;font-weight:600;color:var(--brand)}
+@media(max-width:1100px){.grid3{grid-template-columns:minmax(0,1fr)}.cmp{grid-template-columns:minmax(0,1fr)}}
+
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox"><div class="wm">FastPAY</div><small>Compliance & KYC</small></div>
+  <nav id="tabs" aria-label="Compliance sections"></nav>
+</aside>
+<div>
+  <div class="topbar">
+    <div><div class="crumb" id="crumb">Compliance</div><h1 id="title">Overview</h1></div>
+    <form id="findForm" class="row" style="margin:0" role="search"><input type="text" id="findQ" placeholder="Customer ID, name or ID number" aria-label="Find a customer" style="min-width:260px"><button>Find</button></form>
+  </div>
+  <div class="content"><main id="main"></main></div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
+const T=v=>v?new Date(v+'Z').toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'–';
+const money=v=>'$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const RULE={large_single:'Large single transfer',structuring:'Possible structuring',velocity:'Sending much more than expected',new_beneficiary_large:'Large first transfer to new beneficiary',
+ many_senders_one_beneficiary:'Many senders, one beneficiary',high_risk_country:'High-risk country',shared_device:'Device shared by several customers',amount_anomaly:'Amount far above usual',
+ rapid_new_beneficiaries:'Many new beneficiaries quickly',reversal_pattern:'Many reversals or cancellations'};
+const SEV={critical:'red',high:'red',medium:'draft',low:''};
+const VIEWS=[['overview','Overview'],['hits','Screening matches'],['media','Adverse media'],['aml','AML alerts'],['fraud','Fraud alerts'],['kyc','KYC reviews'],['lists','Watchlists & jobs'],['settings','Rules & thresholds'],['ailog','AI activity']];
+let view='overview',cust=null;
+const nav=()=>{$('#tabs').innerHTML=VIEWS.map(([k,l])=>`<a href="#${k}" class="${view===k?'on':''}">${l}</a>`).join('')+(cust?`<div class="navgrp">Customer</div><a href="#c-${esc(cust)}" class="${view==='customer'?'on':''}">${esc(cust)}</a>`:'')};
+const route=()=>{const h=location.hash.slice(1)||'overview';if(h.startsWith('c-')){view='customer';cust=h.slice(2)}else view=VIEWS.some(v=>v[0]===h)?h:'overview';nav();show()};
+const show=()=>({overview,hits,media,aml:()=>alerts('aml'),fraud:()=>alerts('fraud'),kyc,lists,settings,ailog,customer:()=>customer(cust)})[view]();
+const head=(t,c)=>{$('#title').textContent=t;$('#crumb').textContent=c||'Compliance';document.title=t+' · Compliance'};
+const load=async(url,opt)=>{try{return await ccFetch(url,opt)}catch(e){toast(e.message);throw e}};
+const post=(url,body)=>load(url,{method:'POST',body:JSON.stringify(body)});
+
+/* ---------- overview ---------- */
+async function overview(){head('Overview');const d=await load('/api/compliance/overview');
+ const tile=(l,v,href,w,sub='')=>`<a class="kpi" href="${href}"><span>${l}</span><b class="${w&&v?'warn':''}">${v}</b><i>${sub}</i></a>`;
+ $('#main').innerHTML=`<div class="kpis">${tile('Screening matches to review',d.hits_pending,'#hits',1,d.hits_awaiting_second?d.hits_awaiting_second+' need a second officer':'')}${tile('Adverse media to review',d.adverse_pending,'#media',1)}${tile('Open AML alerts',d.aml_open,'#aml',1)}${tile('Open fraud alerts',d.fraud_open,'#fraud',1)}
+  ${tile('KYC reviews open',d.kyc_reviews_open,'#kyc',0,d.edd_open+' enhanced due diligence')}${tile('High or critical risk customers',d.high_risk,'/manager#r-risk_high',0)}</div>
+  <section class="card"><h2>Watchlists loaded</h2><table><thead><tr><th>Source</th><th class="n">Active entries</th><th>Version</th></tr></thead><tbody>${Object.entries(d.watchlist).map(([s,n])=>`<tr><td><b>${esc(s)}</b></td><td class="n">${n}</td><td>${esc(d.list_versions[s]||'')}</td></tr>`).join('')}</tbody></table>
+  <p class="note">The sample lists are fictional. Import the real UN consolidated list and your own lists on <a href="#lists">Watchlists & jobs</a>.</p></section>`}
+
+/* ---------- screening matches ---------- */
+async function hits(){head('Screening matches');const rows=await load('/api/compliance/hits');
+ $('#main').innerHTML=`<p class="mute">Potential matches between customers and sanctions or PEP lists. Nothing is confirmed automatically. Clearing a match needs a reason; confirming needs two different compliance officers.</p>`+
+ (rows.length?rows.map(h=>`<section class="card"><div class="split"><div><h2><a href="#c-${esc(h.customer_id)}">${esc(h.customer_id)}</a> · ${esc(h.evidence.customer_name)} <span class="tag ${h.list_type==='sanctions'?'red':'draft'}">${h.list_type}</span> <span class="tag">${h.score}</span></h2>
+  <p class="mute">Matched <b>${esc(h.evidence.matched_name)}</b> on ${esc(h.entry.source)} list ${esc(h.entry.reference)}${h.entry.listed_on?' (listed '+esc(h.entry.listed_on)+')':''}</p></div>${h.status==='confirm_pending'?`<span class="tag red">Waiting for second officer · first: ${esc(h.reviewed_by)}</span>`:''}</div>
+  <div class="cmp"><div><h3>Customer</h3><dl class="kv"><dt>Name</dt><dd>${esc(h.evidence.customer_name)}</dd></dl></div><div><h3>List entry</h3><dl class="kv"><dt>Name</dt><dd>${esc(h.entry.name)}</dd><dt>Aliases</dt><dd>${esc((h.entry.aliases||[]).join('; ')||'–')}</dd><dt>Born</dt><dd>${esc(h.entry.date_of_birth||'–')}</dd><dt>Nationality</dt><dd>${esc(h.entry.nationality||'–')}</dd><dt>Remarks</dt><dd>${esc(h.entry.remarks||'–')}</dd></dl></div>
+  <div><h3>Why it matched</h3><dl class="kv"><dt>Name score</dt><dd>${h.evidence.name_score}</dd>${['date_of_birth','nationality','id_number'].filter(k=>h.evidence[k]).map(k=>`<dt>${k.replace(/_/g,' ')}</dt><dd>${esc(h.evidence[k])}</dd>`).join('')}<dt>Final score</dt><dd><b>${h.score}</b></dd></dl></div></div>
+  <div class="row"><input type="text" data-note="${h.id}" placeholder="Reason (kept as evidence)" style="flex:1;min-width:220px"><button class="ghost" data-hit="${h.id}" data-dec="false_positive">Not a match</button><button data-hit="${h.id}" data-dec="confirm">${h.status==='confirm_pending'?'Confirm (second officer)':'Propose confirm'}</button></div></section>`).join(''):'<section class="card"><p class="empty">No matches waiting.</p></section>')}
+
+
+/* ---------- adverse media ---------- */
+const AMCARD=(f,withCust)=>`<section class="card"><div class="split"><div><h2>${withCust?`<a href="#c-${esc(f.customer_id)}">${esc(f.customer_id)}</a> · ${esc(f.customer_name||'')} `:''}<span class="tag ${f.severity==='high'?'red':'draft'}">${esc(f.category_label)}</span></h2>
+  <p style="margin:4px 0"><b>${f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.headline)}</a>`:esc(f.headline)}</b></p>
+  <p class="mute">${esc([f.publisher,f.published_on].filter(Boolean).join(' · ')||'No publisher or date')} · ${f.source==='manual'?`recorded by ${esc(f.created_by)}`:`found by ${esc(f.source)}`}${f.subject_name?` · names “${esc(f.subject_name)}”${f.name_score!=null?` (name match ${Math.round(f.name_score)}%)`:''}`:''}</p>
+  ${f.summary?`<p>${esc(f.summary)}</p>`:''}</div>${f.status==='confirm_pending'?`<span class="tag red">Waiting for second officer · first: ${esc(f.reviewed_by)}</span>`:f.status==='confirmed'?'<span class="tag red">Confirmed</span>':f.status==='false_positive'?'<span class="tag">Cleared</span>':''}</div>
+  ${['pending_review','confirm_pending'].includes(f.status)?`<div class="row"><input type="text" data-amnote="${f.id}" placeholder="Reason (kept as evidence)" style="flex:1;min-width:220px"><button class="ghost" data-am="${f.id}" data-dec="false_positive">Not about this customer / not relevant</button><button data-am="${f.id}" data-dec="confirm">${f.status==='confirm_pending'?'Confirm (second officer)':'Propose confirm'}</button></div>`
+   :`<p class="note">${esc(f.review_note||'')}${f.second_reviewer?` · second officer ${esc(f.second_reviewer)}`:''}${f.case_id?` · case ${esc(f.case_id)}`:''}</p>`}</section>`;
+async function media(){head('Adverse media');const d=await load('/api/compliance/adverse-media');
+ $('#main').innerHTML=`<p class="mute">News, court records and regulator notices about customers. ${d.provider==='none'?'No screening provider is connected, so findings are recorded by hand from Customer 360.':`Provider: ${esc(d.provider)} (checked daily).`} Nothing is decided automatically: clearing needs a reason; confirming needs two different officers and opens an Enhanced Due Diligence case.</p>`+
+ (d.findings.length?d.findings.map(f=>AMCARD(f,true)).join(''):'<section class="card"><p class="empty">No findings waiting for review.</p></section>')}
+
+/* ---------- alerts ---------- */
+async function alerts(kind){head(kind==='aml'?'AML alerts':'Fraud alerts');const rows=await load(`/api/compliance/alerts?kind=${kind}`);
+ $('#main').innerHTML=`<p class="mute">${kind==='aml'?'Transaction monitoring rules on transfer data. Thresholds are set per sending country under Rules & thresholds.':'Fraud rules, unusual amounts against each customer\'s own history, and links through shared devices and beneficiaries.'} High and critical alerts open a case automatically.</p>`+
+ (rows.length?`<div class="tablewrap"><table class="stack"><thead><tr><th>Alert</th><th>Rule</th><th>Customer</th><th>Severity</th><th>What happened</th><th>Raised</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr>
+  <td><b>${esc(a.id)}</b>${a.case_id?`<div class="mute">${esc(a.case_id)}</div>`:''}</td><td>${esc(RULE[a.rule]||a.rule)}</td><td>${a.customer_id?`<a href="#c-${esc(a.customer_id)}">${esc(a.customer_id)}</a>`:(a.evidence.senders||a.evidence.customers||[]).slice(0,4).map(c=>`<a href="#c-${esc(c)}">${esc(c)}</a>`).join(' ')}</td>
+  <td><span class="tag ${SEV[a.severity]}">${a.severity}</span></td><td>${esc(a.summary)}</td><td>${T(a.created)}</td><td>${esc(a.status)}</td>
+  <td><select data-alert="${esc(a.id)}" aria-label="Decide ${esc(a.id)}"><option value="">Decide…</option><option value="investigating">Investigating</option><option value="escalated">Escalate to case</option><option value="closed_no_action">Close: no action</option><option value="closed_reported">Close: reported</option><option value="false_positive">False positive</option></select></td></tr>`).join('')}</tbody></table></div>`:'<section class="card"><p class="empty">No open alerts.</p></section>')}
+
+/* ---------- KYC reviews ---------- */
+async function kyc(){head('KYC reviews');const rows=await load('/api/kyc/reviews');const L={initial:'New customer',periodic:'Periodic review',edd:'Enhanced due diligence',document_expiry:'Document expired'};
+ const by={};rows.forEach(r=>(by[r.type]=by[r.type]||[]).push(r));
+ $('#main').innerHTML=`<p class="mute">Reviews opened by the daily KYC job and by risk changes. High and critical risk customers and every enhanced due diligence review need two different officers to approve.</p>`+
+ Object.entries(by).map(([t,rs])=>`<section class="card"><h2>${L[t]||t} <span class="tag">${rs.length}</span></h2><div class="tablewrap"><table class="stack"><thead><tr><th>Customer</th><th>Risk</th><th>Due</th><th>Checklist</th><th>Status</th></tr></thead><tbody>
+ ${rs.slice(0,150).map(r=>`<tr><td><a href="#c-${esc(r.customer_id)}"><b>${esc(r.customer_id)}</b></a><div class="mute">${esc(r.customer)}</div></td><td>${esc(r.risk)}</td><td>${esc(r.due||'')}</td><td>${r.checklist.filter(i=>i.done).length}/${r.checklist.length}</td><td>${esc(r.status.replace(/_/g,' '))}${r.first_by?' · first: '+esc(r.first_by):''}</td></tr>`).join('')}</tbody></table></div>${rs.length>150?'<p class="note">Showing 150. Open a customer to work on their review.</p>':''}</section>`).join('')}
+
+/* ---------- customer 360 ---------- */
+const idvLoad=async id=>{try{const r=await ccFetch(`/api/kyc/customers/${encodeURIComponent(id)}/idv`);const t=$('#idvTag');if(!t)return;t.textContent=r.connected?esc(r.provider):'not connected';t.className='tag '+(r.connected?'draft':'');
+ $('#idvStart').disabled=!r.connected;$('#idv').innerHTML=r.sessions.length?`<table class="stack"><thead><tr><th>Reference</th><th>Status</th><th>Link for the customer</th><th>Results</th><th>Case</th></tr></thead><tbody>${r.sessions.map(s=>`<tr><td data-l="Reference">${esc(s.reference)}<div class="mute">${esc(s.created_at.replace('T',' '))} · ${esc(s.created_by)}</div></td><td data-l="Status">${esc(s.status.replace(/_/g,' '))}</td><td data-l="Link">${s.link&&s.status==='link_ready'?`<code style="font-size:12px;word-break:break-all">${esc(s.link)}</code>`:'–'}</td><td data-l="Results">${s.results?Object.entries(s.results).map(([k,v])=>`${esc(k.replace(/_/g,' '))}: <b>${esc((v&&v.result)||'?')}</b>${v&&v.score!=null?' ('+esc(v.score)+')':''}`).join('<br>'):'–'}</td><td data-l="Case">${esc(s.case_id||'–')}</td></tr>`).join('')}</tbody></table>`
+  :`<p class="empty">${r.connected?'No verification yet.':'No identity-verification vendor connected: face match, liveness and document forensics show “not connected” on documents. Connect one in Platform settings › Identity verification.'}</p>`}catch(e){}};
+async function customer(id){head(id,'Compliance › Customer 360');$('#main').innerHTML='<p class="loading">Loading…</p>';const d=await load('/api/customers/'+encodeURIComponent(id));const p=d.profile;
+ const st=s=>({potential_match:'red',confirmed_match:'red',clear:'draft'}[s]||'');
+ $('#main').innerHTML=`<div class="grid3">
+ <section class="card"><h2>${esc(p.name)}</h2><dl class="kv"><dt>Customer</dt><dd>${esc(p.id)}</dd><dt>Phone</dt><dd>${esc(p.phone)}</dd><dt>Born</dt><dd>${esc(p.date_of_birth||'–')}</dd><dt>Nationality</dt><dd>${esc(p.nationality||'–')}</dd>
+  <dt>Sends from</dt><dd>${esc(p.country)}</dd><dt>Occupation</dt><dd>${esc(p.occupation||'–')}</dd><dt>ID</dt><dd>${esc((p.id_type||'')+' '+(p.id_number||''))}</dd><dt>Expected</dt><dd>${money(p.expected_monthly_usd)} / month</dd>
+  <dt>KYC</dt><dd>${esc(p.kyc)} · expires ${esc(p.kyc_expiry||'–')}</dd><dt>Next review</dt><dd>${esc(p.next_review_due||'–')}</dd><dt>Account</dt><dd><b>${esc(p.account)}</b>${p.account_reason?' · '+esc(p.account_reason):''}</dd>
+  <dt>Sanctions</dt><dd><span class="tag ${st(p.sanctions)}">${esc((p.sanctions||'').replace(/_/g,' '))}</span></dd><dt>PEP</dt><dd><span class="tag ${st(p.pep)}">${esc((p.pep||'').replace(/_/g,' '))}</span></dd></dl>
+  <details class="adv"><summary>Change account status</summary><div class="row" style="margin-top:8px"><select id="acSt"><option value="active">Active</option><option value="restricted">Restricted</option><option value="disabled">Disabled</option></select><input type="text" id="acWhy" placeholder="Reason (min 10 characters)" style="flex:1"><button id="acGo">Apply</button></div><p class="note">Also apply it in the FastPay customer system (no API for this yet).</p></details></section>
+ <section class="card"><h2>Risk <span class="tag ${['High','Critical'].includes(d.risk?.override||d.risk?.level)?'red':''}">${esc(d.risk?.override||d.risk?.level||'–')} · ${d.risk?.score??'–'}</span></h2>
+  ${d.risk?`<table><tbody>${d.risk.factors.map(f=>`<tr><td>${esc(f.factor)}<div class="mute">${esc(f.evidence)}</div></td><td class="n"><b>+${f.points}</b></td></tr>`).join('')||'<tr><td class="mute">No risk factors</td></tr>'}</tbody></table>
+  <p class="note">Model ${esc(d.risk.model)}, ${T(d.risk.at)}.${d.risk.override?` Overridden to ${esc(d.risk.override)} by ${esc(d.risk.override_by)}: ${esc(d.risk.override_reason)}`:''} The score sets the review frequency; it never blocks a customer by itself.</p>`:''}
+  <div class="row"><button class="ghost" id="rkRe">Reassess now</button><select id="rkLv"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select><input id="rkWhy" placeholder="Override reason" style="flex:1;min-width:140px"><button class="ghost" id="rkOv">Override</button></div></section>
+ <section class="card"><h2>AI investigation assistant</h2><p class="mute">Summarises the facts below and suggests what to check. Facts cite their source; hypotheses are possibilities, not conclusions.</p><div class="row"><button id="aiInv">Analyse customer</button><button class="ghost" id="aiStr">Draft suspicious activity report</button></div><div id="aiOut"></div></section></div>
+ <section class="card"><h2>Screening</h2>${d.screening.length?`<table class="stack"><thead><tr><th>List</th><th>Matched</th><th>Score</th><th>Status</th><th>Reviewed</th></tr></thead><tbody>${d.screening.map(h=>`<tr><td>${esc(h.entry.source)} ${esc(h.list_type)}</td><td>${esc(h.entry.name)} (${esc(h.entry.reference)})</td><td>${h.score}</td><td>${esc(h.status.replace(/_/g,' '))}</td><td>${esc([h.reviewed_by,h.second_reviewer].filter(Boolean).join(', ')||'–')}${h.review_note?'<div class="mute">'+esc(h.review_note)+'</div>':''}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No matches. Last screened '+T(p.last_screened)+'.</p>'}</section>
+ <section class="card"><h2>Adverse media <span class="tag ${(p.adverse_media||'').includes('match')?'red':''}">${esc((p.adverse_media||'not screened').replace(/_/g,' '))}</span></h2>
+  ${(d.adverse_media||[]).map(f=>AMCARD(f,false).replace('<section class="card">','<div class="doc">').replace(/<\/section>$/,'</div>')).join('')||'<p class="empty">No findings.</p>'}
+  <details style="margin-top:12px"><summary><b>Record a finding</b></summary><form id="amForm" class="row" style="margin-top:8px">
+   <label class="f" style="flex:2;min-width:240px">Headline or title<input name="headline" required minlength="5" maxlength="300"></label>
+   <label class="f">Category<select name="category">${Object.entries({financial_crime:'Money laundering / financial crime',fraud:'Fraud or scams',terrorism:'Terrorism or its financing',sanctions_evasion:'Sanctions evasion',corruption:'Bribery or corruption',organised_crime:'Organised crime / trafficking',tax:'Tax crime',regulatory:'Regulatory action',other:'Other'}).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+   <label class="f" style="flex:2;min-width:240px">Link<input name="url" type="url" placeholder="https://"></label>
+   <label class="f">Publisher<input name="publisher"></label><label class="f">Published<input name="published_on" type="date"></label>
+   <label class="f">Name in the article<input name="subject_name" placeholder="as written"></label>
+   <label class="f" style="flex-basis:100%">What it says<textarea name="summary" rows="2" style="width:100%"></textarea></label>
+   <button>Record finding</button></form></details>
+  <div class="row" style="margin-top:8px"><button class="ghost" id="amSearch" ${d.adverse_media_provider==='none'?'disabled title="No provider connected"':''}>Search ${d.adverse_media_provider==='none'?'(no provider connected)':'with '+esc(d.adverse_media_provider)}</button></div></section>
+ <section class="card"><h2>Alerts</h2>${d.alerts.length?`<table class="stack"><thead><tr><th>Alert</th><th>Rule</th><th>Severity</th><th>Summary</th><th>Status</th></tr></thead><tbody>${d.alerts.map(a=>`<tr><td>${esc(a.id)}</td><td>${esc(RULE[a.rule]||a.rule)}</td><td><span class="tag ${SEV[a.severity]}">${a.severity}</span></td><td>${esc(a.summary)}</td><td>${esc(a.status)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No alerts.</p>'}</section>
+ <section class="card"><h2>Linked customers</h2><div id="net"><p class="loading">Loading…</p></div></section>
+ <section class="card"><h2>Identity verification <span class="tag" id="idvTag">…</span></h2><div id="idv"><p class="loading">Loading…</p></div>
+  <div class="row" style="margin-top:8px"><button id="idvStart">Create verification link (selfie, liveness, document)</button></div>
+  <p class="note">The vendor's page asks the customer for a selfie and the document. Results arrive here and on the document's checks below; an officer still decides. Any failed check opens an Identity mismatches case.</p></section>
+ <section class="card"><h2>KYC documents</h2>${d.documents.map(doc=>`<div class="doc"><div class="split"><b>${esc(doc.type)} ${esc(doc.number||'')}</b><span class="tag ${doc.status==='accepted'?'draft':doc.status==='rejected'?'red':''}">${esc(doc.status)}</span></div><div class="mute">${esc(doc.file)} · ${T(doc.uploaded)} by ${esc(doc.by)}${doc.expiry?' · expires '+esc(doc.expiry):''}</div>
+  <ul class="checks">${doc.checks.map(c=>`<li class="${c.result}"><span>${c.result==='pass'?'✓':c.result==='fail'?'✕':c.result==='warn'?'!':'–'}</span><b>${esc(c.check)}</b> ${esc(c.detail)}</li>`).join('')}</ul>
+  ${doc.status==='checked'?`<div class="row"><input data-dnote="${doc.id}" placeholder="Note" style="flex:1"><button data-doc="${doc.id}" data-dd="accepted">Accept</button><button class="ghost" data-doc="${doc.id}" data-dd="rejected">Reject</button></div>`:''}</div>`).join('')||'<p class="empty">No documents yet.</p>'}
+  <form id="upForm" class="row" style="margin-top:12px"><select name="doc_type"><option value="passport">Passport</option><option value="national_id">National ID</option><option value="residence_permit">Residence permit</option><option value="driving_licence">Driving licence</option><option value="proof_of_address">Proof of address</option><option value="business_registration">Business registration</option></select>
+  <input type="file" name="file" accept="image/png,image/jpeg,image/tiff,application/pdf" required><textarea name="mrz_text" rows="2" placeholder="Optional: type the 2 or 3 MRZ lines if OCR can't read them" style="flex:1;min-width:260px;font-family:monospace"></textarea><button>Upload and check</button></form></section>
+ <section class="card"><h2>KYC reviews</h2>${d.reviews.map(r=>`<div class="doc"><div class="split"><b>${esc(r.type.replace(/_/g,' '))}</b><span class="tag">${esc(r.status.replace(/_/g,' '))}</span></div><div class="mute">Due ${esc(r.due||'')}${r.first_by?' · first approval: '+esc(r.first_by):''}${r.decided_by?' · decided by '+esc(r.decided_by):''}</div>
+  <ul class="checks">${r.checklist.map((i,ix)=>`<li><label><input type="checkbox" data-rv="${r.id}" data-ix="${ix}" ${i.done?'checked':''} ${['approved','rejected'].includes(r.status)?'disabled':''}> ${esc(i.item)}</label>${i.by?` <span class="mute">${esc(i.by)}</span>`:''}</li>`).join('')}</ul>
+  ${['approved','rejected'].includes(r.status)?'':`<div class="row"><input data-rnote="${r.id}" placeholder="Note" style="flex:1"><button data-rev="${r.id}" data-rd="approve">Approve</button><button class="ghost" data-rev="${r.id}" data-rd="reject">Reject</button></div>`}</div>`).join('')||'<p class="empty">No reviews.</p>'}</section>
+ <section class="card"><h2>Transfers</h2><table class="stack"><thead><tr><th>Transfer</th><th>Date</th><th class="n">USD</th><th>Payout</th><th>Beneficiary</th><th>Status</th></tr></thead><tbody>${d.transfers.map(t=>`<tr><td>${esc(t.ref)}</td><td>${T(t.at)}</td><td class="n">${money(t.amount_usd)}</td><td>${esc(t.payout)}</td><td>${esc(t.beneficiary||'')}</td><td>${esc(t.status)}</td></tr>`).join('')}</tbody></table></section>
+ <section class="card"><h2>Cases and calls</h2><table class="stack"><thead><tr><th>Case</th><th>Type</th><th>Priority</th><th>Status</th><th>Opened</th></tr></thead><tbody>${d.cases.map(k=>`<tr><td>${esc(k.id)}</td><td>${esc(k.category)}</td><td>${esc(k.priority)}</td><td>${esc(k.status)}</td><td>${T(k.opened)}</td></tr>`).join('')||'<tr><td class="mute">No cases</td></tr>'}</tbody></table>
+  <p class="note">${d.calls.length} recent call(s)${d.calls[0]?', last '+T(d.calls[0].at)+' about '+esc(d.calls[0].intent):''}.</p></section>`;
+ $('#acSt').value=p.account;
+ idvLoad(id);
+ load('/api/compliance/customers/'+encodeURIComponent(id)+'/network').then(n=>{$('#net').innerHTML=n.shared.length?`<p class="mute">Customers connected to ${esc(id)} through a shared device, IP address or beneficiary (two steps).</p><table class="stack"><thead><tr><th>Shared</th><th>Kind</th><th>Customers</th></tr></thead><tbody>${n.shared.map(s=>`<tr><td><b>${esc(s.label)}</b></td><td>${esc(s.kind)}</td><td>${s.customers.map(c=>`<a href="#c-${esc(c)}">${esc(c)}</a>`).join(', ')}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Not linked to other customers.</p>'})}
+const aiBox=(o,str)=>{const m=o._meta||{};return `<p class="ai-label">${esc(m.label||'')} · ${esc(m.model||'')} · ${esc(m.prompt_version||'')}${m.unsupported_items_dropped?' · '+m.unsupported_items_dropped+' unsupported item(s) removed':''}</p>`+
+ (str?`<textarea rows="8" style="width:100%">${esc(o.narrative)}</textarea><p class="note">${esc(o.submission)}</p>${o.gaps?.length?'<p><b>Still missing:</b> '+o.gaps.map(esc).join('; ')+'</p>':''}`:
+ `<h3>Facts (with sources)</h3><ul>${(o.facts||[]).map(f=>`<li>${esc(f.text)} <span class="tag">${esc(f.source)}</span></li>`).join('')}</ul><h3>Possibilities to check</h3><ul>${(o.hypotheses||[]).map(h=>`<li>${esc(h.text)} <span class="mute">supported by ${esc((h.supporting||[]).join(', '))}${h.against?.length?'; against '+esc(h.against.join(', ')):''}</span></li>`).join('')||'<li class="mute">None</li>'}</ul><h3>Suggested next steps</h3><ul>${(o.next_steps||[]).map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`)};
+
+/* ---------- watchlists & jobs ---------- */
+async function lists(){head('Watchlists & jobs');const d=await load('/api/compliance/overview');
+ $('#main').innerHTML=`<div class="grid2"><section class="card"><h2>Import a list</h2><p class="mute">After every import all customers are screened again. Entries missing from a new UN file are marked removed.</p>
+ <form id="wlForm"><label class="f">List type<select name="kind"><option value="un_xml">UN Security Council consolidated list (XML)</option><option value="csv">Own list (CSV)</option></select></label>
+ <label class="f" style="margin-top:10px">Source name for CSV lists<input name="source" value="INTERNAL" placeholder="e.g. INTERNAL, PEP_INTERNAL"></label><label class="f" style="margin-top:10px">File<input type="file" name="file" required accept=".xml,.csv,text/xml,text/csv"></label>
+ <div class="row" style="margin-top:12px"><button>Import and rescreen</button></div></form><div id="wlOut"></div>
+ <p class="note">Download the real UN list from the UN Security Council sanctions website (consolidated list, XML). CSV columns: reference, name, aliases, date_of_birth, nationality, id_numbers, list_type (sanctions, pep or internal), remarks.</p></section>
+ <section class="card"><h2>Run a job now</h2><p class="mute">These also run automatically in the background worker.</p>${[['screening','Rescreen all customers','daily'],['aml','AML transaction monitoring','hourly'],['fraud','Fraud detection','hourly'],['risk','Reassess all risk scores','daily'],['kyc_lifecycle','KYC expiry and periodic reviews','daily'],['escalations','SLA escalations','every 5 minutes']]
+  .map(([k,l,f])=>`<div class="split jobrow"><span><b>${l}</b><span class="mute"> · ${f}</span></span><button class="ghost" data-job="${k}">Run</button></div>`).join('')}<div id="jobOut" class="note"></div>
+ <h3 style="margin-top:16px">Loaded</h3><table><tbody>${Object.entries(d.watchlist).map(([s,n])=>`<tr><td>${esc(s)}</td><td class="n">${n}</td><td>${esc(d.list_versions[s]||'')}</td></tr>`).join('')}</tbody></table></section></div>`}
+
+/* ---------- settings ---------- */
+async function settings(){head('Rules & thresholds');const keys=['aml','screening','fraud','risk','kyc'];const all=await Promise.all(keys.map(k=>load('/api/settings/'+k)));
+ const field=(k,f,v)=>typeof v==='number'?`<label class="f">${esc(f.replace(/_/g,' '))}<input type="number" step="any" data-set="${k}" data-f="${f}" value="${v}"></label>`:typeof v==='boolean'?`<label class="f">${esc(f.replace(/_/g,' '))}<select data-set="${k}" data-f="${f}" data-bool="1"><option ${v?'selected':''}>true</option><option ${!v?'selected':''}>false</option></select></label>`:
+  (Array.isArray(v)||typeof v==='object')?`<label class="f" style="flex-basis:100%">${esc(f.replace(/_/g,' '))} (JSON)<textarea rows="${Array.isArray(v)?2:4}" data-set="${k}" data-f="${f}" data-json="1" style="font-family:monospace">${esc(JSON.stringify(v))}</textarea></label>`:'';
+ $('#main').innerHTML=`<p class="mute">Starting values only: set them for each country you operate in. Every change is recorded in the audit log.</p>`+all.map(s=>`<section class="card"><h2>${({aml:'AML monitoring',screening:'Screening',fraud:'Fraud detection',risk:'Risk scoring',kyc:'KYC'})[s.key]}</h2>${s.value.note?`<p class="mute">${esc(s.value.note)}</p>`:''}
+  <div class="row">${Object.entries(s.value).filter(([f])=>f!=='note').map(([f,v])=>field(s.key,f,v)).join('')}</div>${s.can_edit?`<button data-save="${s.key}">Save ${s.key}</button>`:''}</section>`).join('')}
+
+async function ailog(){head('AI activity');const d=await load('/api/ai/log');
+ $('#main').innerHTML=`<div class="kpis"><div class="kpi"><span>AI requests</span><b>${d.totals.calls}</b></div><div class="kpi"><span>Tokens</span><b>${(d.totals.input_tokens+d.totals.output_tokens).toLocaleString('en-US')}</b></div><div class="kpi"><span>Average time</span><b>${d.totals.avg_latency_ms} ms</b></div></div>
+ <section class="card"><p class="mute">Every AI request: who, what for, model, prompt version, size, time and outcome. No personal data is stored here.</p><div class="tablewrap"><table class="stack"><thead><tr><th>Time</th><th>User</th><th>Purpose</th><th>Provider</th><th>Prompt</th><th class="n">Tokens</th><th class="n">ms</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+ ${d.calls.map(c=>`<tr><td>${T(c.at)}</td><td>${esc(c.user)}</td><td>${esc(c.purpose)}</td><td>${esc(c.provider)} ${esc(c.model)}</td><td>${esc(c.prompt)}</td><td class="n">${c.tokens}</td><td class="n">${c.latency_ms}</td><td>${esc(c.status)}</td><td class="mute">${esc(c.detail||'')}</td></tr>`).join('')}</tbody></table></div></section>`}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.hit){b.disabled=true;try{const r=await post(`/api/compliance/hits/${b.dataset.hit}/review`,{decision:b.dataset.dec,note:($(`[data-note="${b.dataset.hit}"]`)||{}).value||''});toast('Match '+r.status.replace(/_/g,' '));hits()}catch{b.disabled=false}}
+ if(b.dataset.job){b.disabled=true;$('#jobOut').textContent='Running…';try{const r=await post('/api/jobs/'+b.dataset.job,{});$('#jobOut').textContent=b.dataset.job+': '+JSON.stringify(r)}finally{b.disabled=false}}
+ if(b.dataset.save){const k=b.dataset.save,val={};try{document.querySelectorAll(`[data-set="${k}"]`).forEach(el=>{const f=el.dataset.f;val[f]=el.dataset.json?JSON.parse(el.value):el.dataset.bool?el.value==='true':el.type==='number'?Number(el.value):el.value})}catch{toast('One of the JSON fields is not valid');return}
+  try{await post('/api/settings/'+k,{value:val});toast('Saved '+k)}catch{}}
+ if(b.dataset.doc){try{await post(`/api/kyc/documents/${b.dataset.doc}/decision`,{decision:b.dataset.dd,note:($(`[data-dnote="${b.dataset.doc}"]`)||{}).value||''});toast('Document '+b.dataset.dd);customer(cust)}catch{}}
+ if(b.dataset.rev){try{const r=await post(`/api/kyc/reviews/${b.dataset.rev}/decision`,{decision:b.dataset.rd,note:($(`[data-rnote="${b.dataset.rev}"]`)||{}).value||''});toast('Review '+r.status.replace(/_/g,' '));customer(cust)}catch{}}
+ if(b.id==='acGo'){try{const r=await post(`/api/customers/${encodeURIComponent(cust)}/account-status`,{status:$('#acSt').value,reason:$('#acWhy').value});toast(r.note);customer(cust)}catch{}}
+ if(b.dataset.am){b.disabled=true;try{const r=await post(`/api/compliance/adverse-media/${b.dataset.am}/review`,{decision:b.dataset.dec,note:($(`[data-amnote="${b.dataset.am}"]`)||{}).value||''});toast('Finding '+r.status.replace(/_/g,' '));view==='customer'?customer(cust):media()}catch{b.disabled=false}}
+ if(b.id==='amSearch'){b.disabled=true;try{const r=await post(`/api/compliance/customers/${encodeURIComponent(cust)}/adverse-media/search`,{});toast(`${r.new} new finding(s) from ${r.results} result(s)`);customer(cust)}catch{b.disabled=false}}
+ if(b.id==='idvStart'){b.disabled=true;try{const r=await post(`/api/kyc/customers/${encodeURIComponent(cust)}/idv`,{});toast('Verification link created: send it to the customer');idvLoad(cust)}catch{}b.disabled=false}
+ if(b.id==='rkRe'){await post(`/api/compliance/customers/${encodeURIComponent(cust)}/risk`,{action:'reassess'});toast('Reassessed');customer(cust)}
+ if(b.id==='rkOv'){try{await post(`/api/compliance/customers/${encodeURIComponent(cust)}/risk`,{action:'override',level:$('#rkLv').value,reason:$('#rkWhy').value});toast('Risk level overridden');customer(cust)}catch{}}
+ if(b.id==='aiInv'||b.id==='aiStr'){b.disabled=true;$('#aiOut').innerHTML='<p class="loading">Working…</p>';try{const o=await post(`/api/ai/${b.id==='aiInv'?'investigate':'str-draft'}/${encodeURIComponent(cust)}`,{});$('#aiOut').innerHTML=aiBox(o,b.id==='aiStr')}catch{$('#aiOut').innerHTML=''}finally{b.disabled=false}}});
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.dataset.alert&&t.value){const st=t.value;if(st==='investigating'){try{await post(`/api/compliance/alerts/${t.dataset.alert}/status`,{status:st,note:''});toast('Alert updated');show()}catch{t.value=''}return}noteRow(t,st)}
+ if(t.dataset.rv){try{await post(`/api/kyc/reviews/${t.dataset.rv}/checklist`,{index:+t.dataset.ix,done:t.checked})}catch{t.checked=!t.checked}}});
+const noteRow=(t,st)=>{const cell=t.closest('td');cell.querySelector('.nrow')?.remove();cell.insertAdjacentHTML('beforeend','<div class="row nrow" style="margin-top:6px"><input class="inline-note" placeholder="Reason (min 10 characters)" aria-label="Reason"><button class="ghost inline-go">Save</button></div>');
+ const inp=cell.querySelector('.inline-note');inp.focus();cell.querySelector('.inline-go').onclick=async()=>{try{await post(`/api/compliance/alerts/${t.dataset.alert}/status`,{status:st,note:inp.value});toast('Alert updated');show()}catch{}}};
+document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault();
+ if(f.id==='amForm'){const d=Object.fromEntries(new FormData(f));Object.keys(d).forEach(k=>{if(!d[k])delete d[k]});try{await post(`/api/compliance/customers/${encodeURIComponent(cust)}/adverse-media`,d);toast('Finding recorded: waiting for review');customer(cust)}catch{}return}
+ if(f.id==='findForm'){const q=$('#findQ').value.trim();if(q.length<2)return;const rs=await load('/api/customers?q='+encodeURIComponent(q));if(rs.length===1){location.hash='c-'+rs[0].id;return}
+  head('Search: '+q);$('#main').innerHTML=rs.length?`<section class="card"><table class="stack"><thead><tr><th>Customer</th><th>Name</th><th>Phone</th><th>KYC</th><th>Account</th></tr></thead><tbody>${rs.map(c=>`<tr><td><a href="#c-${esc(c.id)}">${esc(c.id)}</a></td><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.kyc)}</td><td>${esc(c.account)}</td></tr>`).join('')}</tbody></table></section>`:'<section class="card"><p class="empty">No customer found.</p></section>'}
+ if(f.id==='upForm'){const fd=new FormData(f);const r=await fetch(`/api/kyc/customers/${encodeURIComponent(cust)}/documents`,{method:'POST',body:fd,headers:{'X-Requested-With':'cc-web'}});const j=await r.json();if(!r.ok){toast(j.error||'Upload failed');return}toast('Document checked');customer(cust)}
+ if(f.id==='wlForm'){const fd=new FormData(f);$('#wlOut').innerHTML='<p class="loading">Importing and rescreening…</p>';const r=await fetch('/api/compliance/watchlists/upload',{method:'POST',body:fd,headers:{'X-Requested-With':'cc-web'}});const j=await r.json();
+  $('#wlOut').innerHTML=r.ok?`<p class="ok-note">${esc(j.source)}: ${j.added} added, ${j.updated} updated${j.removed!=null?', '+j.removed+' removed':''}. Rescreened ${j.rescreen.customers} customers: ${j.rescreen.new_potential_matches} new potential match(es).</p>`:`<p class="warn">${esc(j.error)}</p>`}});
+addEventListener('hashchange',route);
+const start=()=>route();window.ccFetch?start():addEventListener('load',start);
+}
+</script>
+</body>
+</html>

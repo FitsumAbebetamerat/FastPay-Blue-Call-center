@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IVR · FastPay Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/*CSS*/
+/*EXTRA*/
+.ivr{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.nodes{display:flex;flex-direction:column;gap:4px;max-height:70vh;overflow:auto}
+.nodes button{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-weight:500;min-height:40px}
+.nodes button.on{border-color:var(--brand);background:var(--tint)}
+.nodes button small{font-size:11.5px;color:var(--mute);font-weight:600}
+.tt{font-size:11.5px;padding:2px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tt.input{background:var(--tint);color:var(--brand);border-color:transparent}.tt.end{background:color-mix(in srgb,var(--danger) 10%,transparent);color:var(--danger);border-color:transparent}
+.opt{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center;margin-top:6px}
+.map{font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.7;white-space:pre;overflow-x:auto;background:var(--soft);border-radius:10px;padding:12px}
+.map a{color:var(--brand);text-decoration:none}
+.phone{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.pad button{min-height:52px;font-size:20px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.pad button:active{background:var(--tint)}
+.say{border-left:3px solid var(--brand);background:var(--soft);padding:8px 12px;margin:8px 0;border-radius:0 8px 8px 0}.say small{display:block;color:var(--mute);font-size:12px;font-family:ui-monospace,monospace}
+.say.missing{border-color:light-dark(#b54708,#fdb022)}.say.num{border-color:var(--mute)}
+.you{text-align:right;margin:8px 0;color:var(--brand);font-weight:600}
+.final{border:2px solid var(--brand);border-radius:10px;padding:12px;margin-top:10px}
+.status{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media(max-width:900px){.ivr,.phone{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox"><div class="wm">FastPAY</div><small>IVR</small></div>
+  <nav id="tabs" aria-label="IVR sections"></nav>
+</aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Contact center › IVR</div><h1 id="title">Call flow</h1></div><div class="status" id="status"></div></div>
+  <div class="content"><main id="main"></main></div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
+const T=v=>v?new Date(v+'Z').toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–';
+const INPUT=['language','menu','collect','verify_dob'],END=['route','hangup'];
+const TYPE_HELP={language:'Caller picks a language',menu:'Caller presses one key',collect:'Caller types several digits',verify_dob:'Caller types date of birth (DDMMYYYY)',say:'Play a message',condition:'Branch: business hours, caller known, verified',action:'Look something up in FastPay',route:'Hand the call to people or the AI agent',hangup:'Play a message and end the call'};
+const ACT_HELP={latest_transfer_status:'Latest transfer of a verified caller',transfer_status_by_reference:'Transfer by the reference digits the caller typed',exchange_rates:"Today's USD to ETB rates"};
+let D=null,def=null,editing=false,sel=null,view='designer',dirty=false,sim=null,simLog=[];
+
+const VIEWS=[['designer','Call flow'],['phone','Test phone'],['agent','AI agent test'],['prompts','Prompts & recordings'],['versions','Versions'],['calls','Recent calls']];
+const nav=()=>{$('#tabs').innerHTML=VIEWS.map(([k,l])=>`<a href="#${k}" class="${view===k?'on':''}">${l}</a>`).join('')};
+const status=()=>{const v=(editing?D.draft:D.published);$('#status').innerHTML=editing?`<span class="tag draft">Editing draft v${D.draft?D.draft.version:'new'}${dirty?' · unsaved':''}</span>`:`<span class="tag">Published v${D.published.version} · ${esc(D.published.published_by)}</span>`};
+const load=async()=>{D=await ccFetch('/api/ivr/flow');editing=!!D.draft&&D.can_edit;def=structuredClone((editing?D.draft:D.published).definition);dirty=false;sel=sel&&def.nodes[sel]?sel:def.start;status()};
+const route=()=>{view=(location.hash.slice(1)||'designer');if(!VIEWS.some(v=>v[0]===view))view='designer';nav();({designer,phone,agent:agentTest,prompts,versions,calls})[view]()};
+
+/* ---------- designer ---------- */
+function order(){const out=[],seen=new Set(),q=[def.start];while(q.length){const id=q.shift();if(seen.has(id)||!def.nodes[id])continue;seen.add(id);out.push(id);const n=def.nodes[id];
+ ['true','false','next'].forEach(k=>n[k]&&q.push(n[k]));if(n.type==='menu')Object.values(n.options||{}).forEach(o=>q.push(o.next||o));['fail_next','error_next'].forEach(k=>n[k]&&q.push(n[k]))}
+ Object.keys(def.nodes).forEach(id=>{if(!seen.has(id))out.push(id)});return out}
+function flowMap(){const lines=[],seen=new Set();const walk=(id,ind,label)=>{const n=def.nodes[id];const pre='  '.repeat(ind)+(label?label+' → ':'');
+ if(!n){lines.push(pre+`<span class="warn">${esc(id)} (missing)</span>`);return}
+ if(seen.has(id)){lines.push(pre+`<a href="#designer" data-pick="${id}">${esc(id)}</a> ↺`);return}seen.add(id);
+ lines.push(pre+`<a href="#designer" data-pick="${id}"><b>${esc(id)}</b></a> <span style="color:var(--mute)">${n.type}${n.type==='action'?' '+n.action:n.type==='route'?' '+(n.intent||''):''}</span>`);
+ if(n.type==='menu')Object.entries(n.options||{}).forEach(([k,o])=>walk(o.next||o,ind+1,'key '+k));
+ if(n.type==='language')walk(n.next,ind+1,'any language');
+ if(n.type==='condition'){walk(n.true,ind+1,n.test+' yes');walk(n.false,ind+1,n.test+' no')}
+ if(['say','collect','verify_dob','action'].includes(n.type))walk(n.next,ind+1,n.type==='action'?'ok':'');
+ if(n.error_next)walk(n.error_next,ind+1,'if it fails');if(n.fail_next)walk(n.fail_next,ind+1,'too many tries')};walk(def.start,0,'');return lines.join('\n')}
+const nodeOpts=(v,allowEmpty)=>(allowEmpty?'<option value="">–</option>':'')+Object.keys(def.nodes).sort().map(k=>`<option ${k===v?'selected':''}>${esc(k)}</option>`).join('');
+const promptOpts=v=>'<option value="">–</option>'+Object.keys(def.prompts).sort().map(k=>`<option ${k===v?'selected':''}>${esc(k)}</option>`).join('');
+const fld=(label,html)=>`<label class="f">${label}${html}</label>`;
+const inp=(k,v,type='text',extra='')=>`<input type="${type}" data-k="${k}" value="${esc(v??'')}" ${editing?'':'disabled'} ${extra}>`;
+const selx=(k,html)=>`<select data-k="${k}" ${editing?'':'disabled'}>${html}</select>`;
+function editor(){const n=def.nodes[sel];if(!n)return'<p class="empty">Pick a node.</p>';const t=n.type;let h=`<div class="split"><h2>${esc(sel)} <span class="tt ${INPUT.includes(t)?'input':END.includes(t)?'end':''}">${t}</span></h2>${editing&&sel!==def.start?'<button class="ghost" id="delNode">Delete node</button>':''}</div><p class="mute">${TYPE_HELP[t]}${sel===def.start?' · <b>Start of the call</b>':''}</p><div class="row">`;
+ if(n.prompt!==undefined||INPUT.includes(t)||['say','hangup','route'].includes(t))h+=fld('Message played',selx('prompt',promptOpts(n.prompt)));
+ if(t==='language'){h+=fld('If no key',selx('default',D.languages.map(l=>`<option ${l===n.default?'selected':''}>${l}</option>`).join('')))+fld('Then go to',selx('next',nodeOpts(n.next)))}
+ if(t==='menu'){h+=fld('Tries before giving up',inp('retries',n.retries??2,'number','min="0" max="5"'))+fld('After too many tries',selx('fail_next',nodeOpts(n.fail_next)))}
+ if(t==='collect'){h+=fld('Save as',inp('var',n.var))+fld('Min digits',inp('min',n.min??1,'number','min="1" max="20"'))+fld('Max digits',inp('max',n.max??10,'number','min="1" max="20"'))+fld('Tries',inp('attempts',n.attempts??2,'number','min="1" max="5"'))+
+  fld('If wrong',selx('invalid_prompt',promptOpts(n.invalid_prompt)))+fld('Then go to',selx('next',nodeOpts(n.next)))+fld('After too many tries',selx('fail_next',nodeOpts(n.fail_next)))}
+ if(t==='verify_dob'){h+=fld('Tries',inp('attempts',n.attempts??2,'number','min="1" max="5"'))+fld('If wrong',selx('fail_prompt',promptOpts(n.fail_prompt)))+fld('If correct',selx('next',nodeOpts(n.next)))+fld('After too many tries',selx('fail_next',nodeOpts(n.fail_next)))}
+ if(t==='say')h+=fld('Then go to',selx('next',nodeOpts(n.next)));
+ if(t==='condition')h+=fld('Check',selx('test',['business_hours','caller_known','verified'].map(c=>`<option ${c===n.test?'selected':''}>${c}</option>`).join('')))+fld('If yes',selx('true',nodeOpts(n.true)))+fld('If no',selx('false',nodeOpts(n.false)));
+ if(t==='action')h+=fld('Look up',selx('action',D.actions.map(a=>`<option value="${a}" ${a===n.action?'selected':''}>${ACT_HELP[a]}</option>`).join('')))+fld('Then go to',selx('next',nodeOpts(n.next)))+fld('If FastPay can\'t answer',selx('error_next',nodeOpts(n.error_next)));
+ if(t==='route')h+=fld('Reason for the call',inp('intent',n.intent))+fld('Priority (1-10)',inp('priority',n.priority??1,'number','min="1" max="10"'));
+ h+='</div>';
+ if(n.prompt&&def.prompts[n.prompt])h+=`<div class="say"><small>${esc(n.prompt)} · English</small>${esc(def.prompts[n.prompt].English||'')}</div>`;
+ if(t==='language')h+=`<h3>Keys</h3>${Object.entries(n.options).map(([k,l])=>`<div class="opt"><b>Key ${esc(k)}</b><select data-lopt="${esc(k)}" ${editing?'':'disabled'}>${D.languages.map(x=>`<option ${x===l?'selected':''}>${x}</option>`).join('')}</select><span></span>${editing?`<button class="x" data-delopt="${esc(k)}" aria-label="Remove key ${esc(k)}">✕</button>`:''}</div>`).join('')}`;
+ if(t==='menu')h+=`<h3>Keys</h3><div class="opt mute"><span>Key</span><span>Goes to</span><span>Reason for the call (for reports and routing)</span><span></span></div>${Object.entries(n.options).map(([k,o])=>`<div class="opt"><b>Key ${esc(k)}</b><select data-onext="${esc(k)}" ${editing?'':'disabled'}>${nodeOpts(o.next||o)}</select><input data-ointent="${esc(k)}" value="${esc(o.intent||'')}" ${editing?'':'disabled'} placeholder="e.g. Transaction status"><button class="x" data-delopt="${esc(k)}" ${editing?'':'hidden'} aria-label="Remove key ${esc(k)}">✕</button></div>`).join('')}`;
+ if(editing&&['menu','language'].includes(t))h+=`<div class="row" style="margin-top:8px"><select id="newKey">${'0123456789*#'.split('').filter(k=>!(k in n.options)).map(k=>`<option>${k}</option>`).join('')}</select><button class="ghost" id="addOpt">Add key</button></div>`;
+ return h}
+async function designer(){$('#title').textContent='Call flow';if(!D)await load();const v=D.draft&&editing?D.draft.validation:null;
+ $('#main').innerHTML=`<section class="card"><div class="split"><p class="mute" style="margin:0">${editing?'You are editing a draft. Callers keep hearing the published version until someone other than the last editor publishes this draft.':D.can_edit?'This is the published flow. Start a draft to change it.':'Read-only: managers and administrators can edit.'}</p>
+ <div class="row" style="margin:0">${D.can_edit&&!editing?'<button id="startDraft">Start a draft</button>':''}${editing?`<input id="note" placeholder="What changed?" value="${esc(D.draft?.note||'')}"><button class="ghost" id="validate">Check</button><button id="save">Save draft</button>${D.draft?`<button class="ghost" id="publish">Publish</button><button class="x" id="discard">Discard draft</button>`:''}`:''}</div></div><div id="val">${valHtml(v)}</div></section>
+ <div class="ivr" style="margin-top:16px"><section class="card"><h2>Nodes</h2><div class="nodes">${order().map(id=>{const n=def.nodes[id];return `<button data-pick="${id}" class="${id===sel?'on':''}"><span>${esc(id)}</span><span class="tt ${INPUT.includes(n.type)?'input':END.includes(n.type)?'end':''}">${n.type}</span></button>`}).join('')}</div>
+ ${editing?`<h3>Add a node</h3><div class="row"><input id="newId" placeholder="name, e.g. promo_menu" pattern="[a-z0-9_]+"><select id="newType">${D.types.map(t=>`<option>${t}</option>`).join('')}</select><button class="ghost" id="addNode">Add</button></div>`:''}</section>
+ <div><section class="card" id="ed">${editor()}</section><section class="card"><h2>Flow map</h2><div class="map">${flowMap()}</div></section></div></div>`}
+const valHtml=v=>!v?'':`${v.errors.length?`<div class="alert" style="margin-top:12px">${v.errors.map(esc).join('<br>')}</div>`:'<p class="ok-note" style="margin-top:10px">No errors.</p>'}${v.warnings.length?`<p class="mute">${v.warnings.map(esc).join('<br>')}</p>`:''}`;
+const touch=()=>{dirty=true;status()};
+
+/* ---------- AI voice agent: text test ---------- */
+let VA=null;
+function agentTest(){$('#title').textContent='AI agent test';
+ $('#main').innerHTML=`<div class="phone"><section class="card"><h2>Conversation settings</h2>
+  <label class="f">Language<select id="vaLang">${['English','Amharic','Afaan Oromo','Tigrinya','Arabic','French'].map(l=>`<option>${l}</option>`).join('')}</select></label>
+  <label class="f" style="margin-top:8px">Caller's customer ID<input type="text" id="vaCust" placeholder="optional, e.g. C-100050"></label>
+  <p class="note">Like a phone call matched to that customer by number. Use one of the sample customers to test the date-of-birth check and transfer status.</p>
+  <div class="row" style="margin-top:8px"><button id="vaStart">Start conversation</button></div>
+  <div id="vaInfo"></div></section>
+  <section class="card"><h2>What the caller hears <span class="tag" id="vaState">–</span></h2>
+  <p class="mute">Type what the caller says. This tests the conversation itself (rules, verification, answers, handover) without a phone line or speech; test calls stay out of reports.</p>
+  <div id="vaLog" style="display:flex;flex-direction:column;gap:8px;max-height:460px;overflow-y:auto;margin:10px 0"></div>
+  <form id="vaForm" class="row"><input type="text" id="vaText" placeholder="Caller says…" style="flex:1;min-width:200px" autocomplete="off" disabled><button disabled id="vaSend">Say</button></form></section></div>`;
+ VA=null}
+const vaDraw=r=>{const log=$('#vaLog');log.innerHTML=(r.transcript||[]).map(x=>`<div style="align-self:${x.who==='caller'?'flex-end':x.who==='system'?'center':'flex-start'};max-width:85%;padding:8px 12px;border-radius:12px;${x.who==='caller'?'background:var(--tint)':x.who==='system'?'color:var(--mute);font-size:13px':'background:var(--soft);border:1px solid var(--line)'}"><small style="display:block;font-size:12px;font-weight:600;color:var(--mute)">${x.who==='caller'?'Caller':x.who==='agent'?'AI voice agent':'System'}</small>${esc(x.text)}</div>`).join('');log.scrollTop=1e6;
+ const st=r.status==='active'?'Talking':r.status==='handover'?`Handed to a person · ${esc(r.queue||'')}${r.priority>=10?' · priority':''}`:`Ended · ${esc(r.outcome||'')}`;$('#vaState').textContent=st;$('#vaState').className='tag '+(r.status==='handover'?'red':r.status==='active'?'draft':'');
+ const live=r.status==='active';$('#vaText').disabled=!live;$('#vaSend').disabled=!live;if(live)$('#vaText').focus();
+ if(r.handover_reason)$('#vaInfo').innerHTML=`<p class="note"><b>Why:</b> ${esc(r.handover_reason)}</p>`+($('#vaInfo').dataset.live||'');};
+/* ---------- test phone ---------- */
+function phone(){$('#title').textContent='Test phone';$('#main').innerHTML=`<div class="phone"><section class="card"><h2>Call settings</h2>
+ <label class="f">Caller number<input id="simCaller" placeholder="leave empty for unknown caller"></label><p class="note">Use a sample customer's number to test identification and date-of-birth checks.</p>
+ <label class="f" style="margin-top:8px">Business hours<select id="simHours"><option value="">Real clock</option><option value="true">Open</option><option value="false">Closed</option></select></label>
+ <label class="f" style="margin-top:8px">Agents free<input type="number" id="simFree" value="1" min="0" max="50"></label>
+ <label class="f" style="margin-top:8px">Flow<select id="simWhich"><option value="published">Published</option>${D?.draft?'<option value="draft">Draft (not live)</option>':''}</select></label>
+ <div class="row" style="margin-top:12px"><button id="call">Call</button><button class="ghost" id="hang">Hang up</button></div>
+ <div class="pad" id="pad">${'123456789*0#'.split('').map(k=>`<button data-key="${k}" aria-label="Key ${k}">${k}</button>`).join('')}</div>
+ <div class="row" style="margin-top:8px"><input id="multi" placeholder="Type several digits" inputmode="numeric" style="flex:1"><button class="ghost" id="sendMulti">Send</button></div><button class="ghost" id="timeout" style="margin-top:8px;width:100%">Say nothing (time out)</button></section>
+ <section class="card"><h2>What the caller hears</h2><p class="mute">Test calls run the real engine and real FastPay lookups but are kept out of reports. Text in orange has no translation yet and plays in English.</p><div id="log"><p class="empty">Press Call.</p></div></section></div>`}
+const renderSim=()=>{$('#log').innerHTML=simLog.map(e=>e.you?`<div class="you">${esc(e.you)}</div>`:e.final?`<div class="final">${e.final}</div>`:e.say.map(s=>s.number!==undefined?`<div class="say num"><small>SAY NUMBER</small>${esc(s.text)}</div>`:`<div class="say ${s.missing_translation?'missing':''}"><small>${esc(s.audio)}.wav${s.missing_translation?' · translation missing':''}</small>${esc(s.text)}</div>`).join('')+(e.collect?`<p class="mute">Waiting for ${e.collect.min===e.collect.max?e.collect.max:e.collect.min+'-'+e.collect.max} key(s)${e.collect.mask?' (hidden)':''} at <b>${esc(e.node)}</b></p>`:'')).join('');$('#log').lastElementChild?.scrollIntoView({block:'nearest'})};
+const simShow=r=>{simLog.push({say:r.say,collect:r.collect,node:r.node});if(r.action==='transfer'){const t=r.transfer;simLog.push({final:`<b>Call handed over:</b> ${esc(t.route.replace(/_/g,' '))} · queue ${esc(t.queue)} · reason <b>${esc(t.intent)}</b> · priority ${t.priority}${t.verified?' · caller verified':''}<div class="mute">${esc(t.reason)}</div>`});sim=null}
+ if(r.action==='hangup'){simLog.push({final:'<b>Call ended by the IVR.</b>'});sim=null}renderSim()};
+const press=async(digits,timeout=false)=>{if(!sim){toast('Press Call first');return}simLog.push({you:timeout?'(silence)':digits.replace(/./g,c=>/\d/.test(c)&&sim.mask?'•':c)});
+ try{const r=await ccFetch(`/api/ivr/simulate/${sim.id}/input`,{method:'POST',body:JSON.stringify({digits,timeout,agents_free:+$('#simFree').value||0})});sim.mask=!!r.collect?.mask;simShow(r)}catch(e){toast(e.message)}};
+
+/* ---------- prompts ---------- */
+let plang='Amharic';
+function prompts(){$('#title').textContent='Prompts & recordings';const langs=D.languages;const keys=Object.keys(def.prompts).sort();
+ const missing=l=>keys.filter(k=>!(def.prompts[k][l]||'').trim()).length;
+ $('#main').innerHTML=`<section class="card"><div class="split"><div><p class="mute" style="margin:0">Every message the IVR plays, in every language. Recordings go on the phone server as <code>sounds/fastpay/&lt;language code&gt;/&lt;prompt&gt;.wav</code>. Translations should come from native speakers and be approved before recording.</p></div>
+ <div class="row" style="margin:0"><a class="btn ghost" href="/api/ivr/prompts.csv${editing&&D.draft?'?which=draft':''}">Download list for translators and studio (CSV)</a></div></div>
+ <div class="chips">${langs.map(l=>`<button class="chip ${l===plang?'on':''}" data-plang="${l}" style="cursor:pointer;color:var(--ink)"><span>${l}</span><b>${keys.length-missing(l)}/${keys.length}</b></button>`).join('')}</div>
+ ${editing?'':'<p class="note">Start a draft on the Call flow page to edit text.</p>'}
+ <div class="tablewrap"><table class="stack"><thead><tr><th>Prompt</th><th>English</th><th>${esc(plang)}</th><th>Recording file</th></tr></thead><tbody>
+ ${keys.map(k=>`<tr><td><b>${esc(k)}</b></td><td><textarea rows="2" data-pk="${esc(k)}" data-pl="English" ${editing?'':'disabled'} style="width:100%">${esc(def.prompts[k].English||'')}</textarea></td>
+ <td><textarea rows="2" data-pk="${esc(k)}" data-pl="${esc(plang)}" ${editing?'':'disabled'} style="width:100%" placeholder="Needs translation">${esc(def.prompts[k][plang]||'')}</textarea></td><td><code>fastpay/${({English:'en',Amharic:'am','Afaan Oromo':'om',Tigrinya:'ti',Arabic:'ar',French:'fr'})[plang]}/${esc(k)}.wav</code></td></tr>`).join('')}</tbody></table></div>
+ ${editing?`<h3>Add a prompt</h3><div class="row"><input id="newPk" placeholder="key, e.g. holiday_notice"><input id="newPt" placeholder="English text" style="flex:1"><button class="ghost" id="addPrompt">Add</button></div><p class="note">Save the draft on the Call flow page to keep text changes.</p>`:''}</section>`}
+
+/* ---------- versions and calls ---------- */
+function versions(){$('#title').textContent='Versions';$('#main').innerHTML=`<section class="card"><table class="stack"><thead><tr><th>Version</th><th>Status</th><th>Edited by</th><th>Published by</th><th>When</th><th>Note</th></tr></thead><tbody>${D.history.map(h=>`<tr><td>v${h.version}</td><td><span class="tag ${h.status==='published'?'draft':''}">${h.status}</span></td><td>${esc(h.edited_by)}</td><td>${esc(h.published_by||'–')}</td><td>${T(h.published_at)}</td><td>${esc(h.note||'')}</td></tr>`).join('')}</tbody></table></section>`}
+async function calls(){$('#title').textContent='Recent calls';const ss=await ccFetch('/api/ivr/sessions?limit=60');
+ $('#main').innerHTML=`<section class="card"><p class="mute">Real calls through the IVR (test calls are not listed). See the IVR reports on the Reports page for trends.</p><div class="tablewrap"><table class="stack"><thead><tr><th>Started</th><th>Language</th><th>Reason</th><th>Outcome</th><th>Customer</th><th>Path</th></tr></thead><tbody>
+ ${ss.map(s=>`<tr><td>${T(s.started)}</td><td>${esc(s.language)}</td><td>${esc(s.intent||'–')}</td><td>${esc((s.outcome||s.status).replace(/_/g,' '))}</td><td>${esc(s.customer_id||'')}</td><td class="mute">${(s.path||[]).map(p=>esc(p.node)+(p.input?' ['+esc(p.input)+']':'')).join(' → ')}</td></tr>`).join('')}</tbody></table></div></section>`}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.id!=='vaStart')return;
+ try{const r=await ccFetch('/api/ivr/agent-test/start',{method:'POST',body:JSON.stringify({language:$('#vaLang').value,customer_id:$('#vaCust').value.trim()||null})});VA=r.id;
+  const live=`<p class="note">${r.live_ready?'':'<b>On a real call:</b> '}${esc(r.live_note)}</p>`;$('#vaInfo').dataset.live=live;$('#vaInfo').innerHTML=live;vaDraw(r)}catch(err){toast(err.message)}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='vaForm')return;e.preventDefault();const t=$('#vaText').value.trim();if(!t||!VA)return;$('#vaText').value='';
+ try{vaDraw(await ccFetch(`/api/ivr/agent-test/${VA}/say`,{method:'POST',body:JSON.stringify({text:t})}))}catch(err){toast(err.message)}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button,a[data-pick]');if(!b)return;
+ if(b.dataset.pick){e.preventDefault();sel=b.dataset.pick;if(view!=='designer')location.hash='designer';else designer();return}
+ if(b.id==='startDraft'){editing=true;def=structuredClone(D.published.definition);dirty=true;status();designer();return}
+ if(b.id==='validate'){const v=await ccFetch('/api/ivr/flow/validate',{method:'POST',body:JSON.stringify({definition:def})});$('#val').innerHTML=valHtml(v);return}
+ if(b.id==='save'){try{const f=await ccFetch('/api/ivr/flow/draft',{method:'POST',body:JSON.stringify({definition:def,note:$('#note').value})});await load();toast(f.validation.ok?'Draft saved. Ask a colleague to publish it.':'Draft saved, but it has errors');designer()}catch(err){toast(err.message)}return}
+ if(b.id==='publish'){if(dirty){toast('Save the draft first');return}try{await ccFetch(`/api/ivr/flow/${D.draft.id}/publish`,{method:'POST'});await load();toast('Published. New calls use it now.');designer()}catch(err){toast(err.message)}return}
+ if(b.id==='discard'){try{await ccFetch(`/api/ivr/flow/${D.draft.id}/discard`,{method:'POST'});await load();designer()}catch(err){toast(err.message)}return}
+ if(b.id==='addNode'){const id=$('#newId').value.trim(),t=$('#newType').value;if(!/^[a-z0-9_]{1,60}$/.test(id)||def.nodes[id]){toast('Use a new name with lowercase letters, digits and _');return}
+  const base={type:t};if(INPUT.includes(t)||['say','hangup'].includes(t))base.prompt=Object.keys(def.prompts)[0];if(t==='menu'){base.options={'0':{next:'agent'}};base.retries=2;base.fail_next='agent'}if(t==='language'){base.options={'1':'English'};base.default='English';base.next=def.start}
+  if(['say','collect','verify_dob','action'].includes(t))base.next=def.start;if(t==='collect')Object.assign(base,{var:'digits',min:1,max:10,attempts:2,fail_next:'agent'});if(t==='verify_dob')Object.assign(base,{attempts:2,fail_next:'agent'});
+  if(t==='condition')Object.assign(base,{test:'business_hours',true:def.start,false:def.start});if(t==='action')Object.assign(base,{action:'exchange_rates',error_next:'agent'});if(t==='route')Object.assign(base,{intent:'Agent request',priority:1});
+  def.nodes[id]=base;sel=id;touch();designer();return}
+ if(b.id==='delNode'){const refs=Object.entries(def.nodes).filter(([k,n])=>k!==sel&&JSON.stringify(n).includes(`"${sel}"`)).map(([k])=>k);if(refs.length){toast('Still used by: '+refs.join(', '));return}delete def.nodes[sel];sel=def.start;touch();designer();return}
+ if(b.id==='addOpt'){const n=def.nodes[sel],k=$('#newKey').value;n.options[k]=n.type==='menu'?{next:'agent'}:'English';touch();$('#ed').innerHTML=editor();return}
+ if(b.dataset.delopt){delete def.nodes[sel].options[b.dataset.delopt];touch();$('#ed').innerHTML=editor();return}
+ if(b.dataset.plang){plang=b.dataset.plang;prompts();return}
+ if(b.id==='addPrompt'){const k=$('#newPk').value.trim();if(!/^[a-z0-9_]{2,60}$/.test(k)||def.prompts[k]){toast('Use a new key with lowercase letters, digits and _');return}def.prompts[k]={English:$('#newPt').value};touch();prompts();return}
+ if(b.id==='call'){simLog=[];const h=$('#simHours').value;try{const r=await ccFetch('/api/ivr/simulate/start',{method:'POST',body:JSON.stringify({caller:$('#simCaller').value,which:$('#simWhich').value,business_hours:h===''?null:h==='true'})});
+  sim={id:r.session,mask:false};simLog.push({final:`<b>Call started</b> · ${r.customer_id?'caller recognised as '+esc(r.customer_id):'unknown caller'}`});simShow(r)}catch(err){toast(err.message)}return}
+ if(b.id==='hang'){sim=null;simLog.push({final:'<b>You hung up.</b>'});renderSim();return}
+ if(b.dataset.key){press(b.dataset.key);return}
+ if(b.id==='sendMulti'){const v=$('#multi').value.replace(/[^0-9*#]/g,'');if(v){press(v);$('#multi').value=''}return}
+ if(b.id==='timeout'){press('',true)}});
+document.addEventListener('change',e=>{const t=e.target;if(!editing)return;const n=def.nodes[sel];
+ if(t.dataset.k){const k=t.dataset.k;let v=t.value;if(t.type==='number')v=+v;if(v===''&&['prompt','invalid_prompt','fail_prompt'].includes(k))delete n[k];else n[k]=v;touch();if(k==='prompt')$('#ed').innerHTML=editor();return}
+ if(t.dataset.onext){const o=n.options[t.dataset.onext];n.options[t.dataset.onext]={...(typeof o==='object'?o:{}),next:t.value};touch();return}
+ if(t.dataset.ointent!==undefined){const k=t.dataset.ointent;const o=n.options[k];n.options[k]={...(typeof o==='object'?o:{next:o}),intent:t.value||undefined};if(!t.value)delete n.options[k].intent;touch();return}
+ if(t.dataset.lopt){n.options[t.dataset.lopt]=t.value;touch();return}
+ if(t.dataset.pk){def.prompts[t.dataset.pk][t.dataset.pl]=t.value;touch()}});
+addEventListener('beforeunload',e=>{if(dirty&&editing){e.preventDefault();e.returnValue=''}});
+addEventListener('hashchange',route);
+const start=async()=>{await load();route()};window.ccFetch?start():addEventListener('load',start);
+}
+</script>
+</body>
+</html>

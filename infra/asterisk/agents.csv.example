@@ -1,0 +1,4 @@
+extension,name,role,queues,password,phone
+1001,Agent Demo,agent,CS-English;CS-Amharic,,browser
+1002,Supervisor Demo,supervisor,SUPERVISORS,,browser
+1006,Abel Mohammed,agent,CS-English;CS-Amharic,,desk

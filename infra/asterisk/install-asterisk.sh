@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# FastPay Blue: build, install and configure Asterisk 24 LTS for the FastPay contact center.
+#
+#   sudo ./install-asterisk.sh --build                 compile and install Asterisk 24.0.0 from the bundled source (about 20-40 min)
+#   sudo ./install-asterisk.sh --config                write /etc/asterisk from this folder + /etc/fastpay-blue/pbx.env, then reload
+#   sudo ./install-asterisk.sh --agents agents.csv     write staff phones, queue members and mailboxes from a CSV
+#   sudo ./install-asterisk.sh --sync                  apply the platform's phone system settings (cron runs this every minute)
+#   sudo ./install-asterisk.sh --check                 show what is running: version, carriers, phones, queues
+#   sudo ./install-asterisk.sh --all agents.csv        all of the above, in order
+#
+# Tested on Ubuntu 24.04 (build, config, agents, check). Debian 12/13 should work the same way. Run as root.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION="24.0.0"
+SRC_TGZ="$HERE/source/asterisk-$VERSION.tar.gz"
+EXTERNALS="$HERE/source/third-party"
+ENV_FILE="${PBX_ENV:-/etc/fastpay-blue/pbx.env}"
+ETC=/etc/asterisk
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+need_root() { [ "$(id -u)" = 0 ] || die "run as root (sudo)"; }
+running() { pidof asterisk >/dev/null 2>&1; }
+start_asterisk() {
+  if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then systemctl start asterisk
+  else /usr/sbin/asterisk -U asterisk -G asterisk; fi   # containers without systemd
+}
+
+verify_source() {
+  [ -f "$SRC_TGZ" ] || die "missing $SRC_TGZ"
+  (cd "$HERE/source" && sha256sum -c --quiet SHA256SUMS) || die "source checksum mismatch: the bundled files were changed"
+}
+
+build() {
+  need_root; verify_source
+  say "Installing build tools and libraries"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq build-essential pkg-config autoconf libedit-dev uuid-dev libxml2-dev libsqlite3-dev libssl-dev \
+    libcurl4-openssl-dev libsrtp2-dev libspeexdsp-dev libogg-dev libvorbis-dev bzip2 patch xmlstarlet sox
+  local work; work="$(mktemp -d)"
+  tar -xzf "$SRC_TGZ" -C "$work"
+  cd "$work/asterisk-$VERSION"
+  say "Configuring (bundled pjproject $(grep PJPROJECT_VERSION third-party/versions.mak | cut -d= -f2), jansson, libjwt; no downloads needed)"
+  ./configure --with-pjproject-bundled --with-jansson-bundled --with-externals-cache="$EXTERNALS" \
+      --prefix=/usr --sysconfdir=/etc --localstatedir=/var > "$work/configure.log" 2>&1 || { tail -30 "$work/configure.log"; die "configure failed"; }
+  make menuselect.makeopts > /dev/null
+  # Sounds come from the distribution or asterisk.org below, not from the build
+  menuselect/menuselect --disable CORE-SOUNDS-EN-GSM --disable MOH-OPSOUND-WAV --disable EXTRA-SOUNDS-EN-GSM \
+      --enable app_queue --enable app_mixmonitor --enable app_chanspy --enable app_confbridge --enable app_voicemail \
+      --enable app_audiosocket --enable res_audiosocket --enable chan_audiosocket --enable res_ari --enable res_agi \
+      --enable res_pjsip --enable res_srtp --enable codec_g722 menuselect.makeopts > /dev/null
+  say "Compiling with $(nproc) cores"
+  make -j"$(nproc)" > "$work/make.log" 2>&1 || { tail -40 "$work/make.log"; die "build failed (log: $work/make.log)"; }
+  make install > "$work/install.log" 2>&1 || { tail -40 "$work/install.log"; die "install failed"; }
+  ldconfig
+  getent group asterisk >/dev/null || groupadd --system asterisk
+  id asterisk >/dev/null 2>&1 || useradd --system --gid asterisk --home-dir /var/lib/asterisk --shell /usr/sbin/nologin asterisk
+  install -m 0644 contrib/systemd/asterisk.service /etc/systemd/system/asterisk.service
+  sounds
+  mkdir -p /var/spool/asterisk/monitor /var/lib/asterisk/moh/fastpay /var/lib/asterisk/sounds/fastpay "$ETC/keys"
+  mkdir -p /var/run/asterisk /var/log/asterisk /var/cache/asterisk
+  chown -R asterisk:asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/cache/asterisk /var/run/asterisk "$ETC" 2>/dev/null || true
+  if [ -d /run/systemd/system ]; then systemctl daemon-reload; systemctl enable asterisk >/dev/null; fi
+  say "Built and installed: $(/usr/sbin/asterisk -V). Next: --config"
+  rm -rf "$work"
+}
+
+sounds() {
+  # English prompts ("all agents are busy", "you are caller number...") and open-source hold music.
+  if apt-get install -y -qq asterisk-core-sounds-en-wav asterisk-moh-opsound-wav >/dev/null 2>&1; then
+    mkdir -p /var/lib/asterisk/sounds /var/lib/asterisk/moh
+    ln -sfn /usr/share/asterisk/sounds/en_US_f_Allison /var/lib/asterisk/sounds/en
+    for f in /usr/share/asterisk/moh/*.wav; do ln -sf "$f" /var/lib/asterisk/moh/; done
+    say "Prompts and hold music installed from the distribution packages"
+  else
+    local base=https://downloads.asterisk.org/pub/telephony/sounds
+    mkdir -p /var/lib/asterisk/sounds/en /var/lib/asterisk/moh
+    curl -fsSL "$base/asterisk-core-sounds-en-wav-current.tar.gz" | tar -xz -C /var/lib/asterisk/sounds/en
+    curl -fsSL "$base/asterisk-moh-opsound-wav-current.tar.gz" | tar -xz -C /var/lib/asterisk/moh
+    say "Prompts and hold music downloaded from asterisk.org"
+  fi
+}
+
+render() {
+  # Copy every .conf from this folder to $ETC, filling @@KEY@@ from pbx.env. Refuses to leave any value unfilled.
+  [ -f "$ENV_FILE" ] || die "missing $ENV_FILE (copy pbx.env.example there, chmod 600, fill it in)"
+  [ "$(stat -c %a "$ENV_FILE")" = 600 ] || die "$ENV_FILE must be chmod 600 (it holds passwords)"
+  local tmp; tmp="$(mktemp -d)"
+  cp "$HERE"/*.conf "$tmp"/
+  local key val
+  while IFS='=' read -r key val; do
+    [[ "$key" =~ ^[A-Z0-9_]+$ ]] || continue
+    val="$(printf '%s' "$val" | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"   # drop "  # comment"
+    val="${val%\"}"; val="${val#\"}"
+    [[ "$val" == *CHANGE-ME* ]] && die "$key in $ENV_FILE still says CHANGE-ME"
+    [[ "$val" =~ [\|\&\\] ]] && die "$key contains | & or \\ which this script cannot write safely; choose another value"
+    sed -i "s|@@${key}@@|${val}|g" "$tmp"/*.conf
+  done < "$ENV_FILE"
+  if grep -l '@@[A-Z0-9_]*@@' "$tmp"/*.conf >/dev/null 2>&1; then
+    grep -o '@@[A-Z0-9_]*@@' "$tmp"/*.conf | sort -u
+    die "the values above are missing from $ENV_FILE"
+  fi
+  echo "$tmp"
+}
+
+config() {
+  need_root
+  local tmp; tmp="$(render)"
+  mkdir -p "$ETC/keys"
+  if [ ! -f "$ETC/keys/pbx.crt" ]; then
+    # Replace with a certificate from a public CA for your PBX host name: carriers check it.
+    say "No TLS certificate yet: creating a temporary self-signed one in $ETC/keys"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj "/CN=$(hostname -f)" \
+      -keyout "$ETC/keys/pbx.key" -out "$ETC/keys/pbx.crt" 2>/dev/null
+  fi
+  [ -d "$ETC" ] && cp -a "$ETC" "/var/backups/asterisk-etc-$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+  install -m 0640 -o asterisk -g asterisk "$tmp"/*.conf "$ETC"/
+  chown -R asterisk:asterisk "$ETC"; chmod 0600 "$ETC/keys/"*
+  rm -rf "$tmp"
+  if [ -n "$(env_get CC_PLATFORM_URL)" ]; then install_cron; say "Phone system settings from the platform: applied every minute"; fi
+  if running; then
+    asterisk -rx "core reload" >/dev/null; say "Configuration loaded (core reload)"
+  else
+    start_asterisk; say "Asterisk started"
+  fi
+}
+
+env_get() {  # value of KEY from pbx.env (without the "# comment")
+  sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -1 | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^"//; s/"$//'
+}
+
+derived_password() {  # same formula as the platform (app/phone.py: sip_password)
+  printf 'fastpay-phone:%s' "$1" | openssl dgst -sha256 -hmac "$2" -binary | base64 | tr -dc 'A-Za-z0-9' | head -c 24
+}
+
+agents() {
+  # CSV columns: extension,name,role,queues,password,phone
+  #   role: agent | supervisor   queues: separated by ; e.g. CS-English;CS-Amharic
+  #   password: empty = derived from PHONE_SECRET (what the platform's phones use) or, without it, a new random one
+  #   phone: browser (phone in the agent page) | desk (desk phone or softphone app); default desk
+  need_root
+  local csv="${1:-}" quiet="${2:-}"; [ -f "$csv" ] || die "give the staff list: --agents agents.csv"
+  local secret; secret="$(env_get PHONE_SECRET)"
+  local p="$ETC/pjsip_agents.conf" q="$ETC/queues_members.conf" v="$ETC/voicemail_agents.conf"
+  : > "$p.new"; : > "$q.new"; : > "$v.new"
+  declare -A members=()
+  local ext name role queues pw ptype line=0 count=0
+  [ -n "$quiet" ] || echo "Phone sign-ins (give each person theirs privately; they are not shown again):"
+  while IFS=',' read -r ext name role queues pw ptype; do
+    line=$((line+1)); ext="${ext//[[:space:]]/}"; ptype="${ptype//[[:space:]]/}"; ptype="${ptype:-desk}"
+    [ "$line" = 1 ] && [[ "$ext" == extension* ]] && continue
+    [ -z "$ext" ] && continue
+    [[ "$ext" =~ ^1[0-9]{3}$ ]] || die "line $line: extension must be 1000-1999 (got '$ext')"
+    [[ "$name" =~ ^[A-Za-z0-9\ .\'-]{1,40}$ ]] || die "line $line: name may only use letters, digits, spaces and . ' -"
+    role="${role//[[:space:]]/}"; [[ "$role" =~ ^(agent|supervisor)$ ]] || die "line $line: role must be agent or supervisor"
+    [[ "$ptype" =~ ^(browser|desk)$ ]] || die "line $line: phone must be browser or desk"
+    if [ -z "${pw// /}" ]; then
+      if [ -n "$secret" ] && [[ "$secret" != *CHANGE-ME* ]]; then pw="$(derived_password "$ext" "$secret")"
+      else pw="$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 20)"; fi
+    fi
+    [[ "$pw" =~ ^[A-Za-z0-9]{16,}$ ]] || die "line $line: password must be 16+ letters and digits"
+    local tpl
+    case "$ptype/$role" in
+      browser/agent) tpl=browser-template ;;
+      browser/supervisor) tpl=browser-supervisor-template ;;
+      desk/supervisor) tpl=supervisor-template ;;
+      *) tpl=agent-template ;;
+    esac
+    {
+      echo "[$ext]($tpl)"; echo "auth = $ext"; echo "aors = $ext"; echo "callerid = \"$name\" <$ext>"; echo "mailboxes = $ext@fastpay"
+      echo "[$ext](agent-auth-template)"; echo "username = $ext"; echo "password = $pw"
+      echo "[$ext](agent-aor-template)"; echo
+    } >> "$p.new"
+    # keep an existing voicemail PIN; new mailboxes get a random one
+    local pin=""; [ -f "$v" ] && pin="$(sed -n "s/^$ext => \([0-9]*\),.*/\1/p" "$v" | head -1)"
+    echo "$ext => ${pin:-$(shuf -i 1000-9999 -n1)},$name" >> "$v.new"
+    local qn
+    for qn in ${queues//;/ }; do
+      [[ "$qn" =~ ^[A-Za-z-]+$ ]] || die "line $line: bad queue name '$qn'"
+      grep -q "^\[$qn\]" "$HERE/queues.conf" || die "line $line: no queue called $qn in queues.conf"
+      members[$qn]+="member => PJSIP/$ext,0,$name,PJSIP/$ext"$'\n'
+    done
+    [ -n "$quiet" ] || printf '  %-6s %-28s %-8s %s\n' "$ext" "$name" "$ptype" "$pw"
+    count=$((count+1))
+  done < "$csv"
+  for qn in "${!members[@]}"; do printf '[%s](+)\n%s\n' "$qn" "${members[$qn]}" >> "$q.new"; done
+  for f in "$p" "$q" "$v"; do install -m 0640 -o asterisk -g asterisk "$f.new" "$f"; rm -f "$f.new"; done
+  [ -n "$quiet" ] || echo "(voicemail PINs are in $v)"
+  if running; then
+    asterisk -rx "pjsip reload" >/dev/null; asterisk -rx "queue reload all" >/dev/null; asterisk -rx "voicemail reload" >/dev/null
+    [ -n "$quiet" ] || say "$count phones, their queues and mailboxes reloaded"
+  fi
+}
+
+derived_pin() {  # same formula as the platform (app/pbx.py: voicemail_pin)
+  local h; h="$(printf 'fastpay-vm:%s' "$1" | openssl dgst -sha256 -hmac "$2" -hex | sed 's/^.*= //' | cut -c1-12)"
+  python3 -c "print(int('$h', 16) % 900000 + 100000)"
+}
+
+GENERATED="fastpay_pjsip.conf fastpay_globals.conf fastpay_queues.conf fastpay_dialplan.conf fastpay_voicemail.conf res_parking.conf"
+
+sync() {
+  # Fetch the configuration the platform generated (Phone system page), fill in passwords and PINs here (they are never
+  # sent), write it and reload. If Asterisk doesn't accept it, the previous files come back.
+  need_root
+  local url token secret plat host out
+  url="$(env_get CC_PLATFORM_URL)"; token="$(env_get CC_TELEPHONY_TOKEN)"; secret="$(env_get PHONE_SECRET)"; plat="$(env_get CC_PLATFORM_HOST)"
+  [ -n "$url" ] && [ -n "$token" ] && [ -n "$secret" ] || die "set CC_PLATFORM_URL, CC_TELEPHONY_TOKEN and PHONE_SECRET in $ENV_FILE"
+  host="$(printf '%s' "$url" | sed -E 's#^https?://([^/:]+).*#\1#')"
+  out="$(mktemp)"
+  local resolve=()
+  if [[ "$url" == https://* ]] && [ -n "$plat" ]; then resolve=(--resolve "$host:443:$plat"); fi   # reach nginx over the private network
+  curl -fsS --max-time 20 "${resolve[@]}" -H "X-Telephony-Token: $token" "$url/api/telephony/pbx-config" -o "$out" \
+    || { rm -f "$out"; die "could not fetch the phone system configuration from $url"; }
+  mkdir -p /etc/fastpay-blue
+  local version; version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$out")" || { rm -f "$out"; die "bad answer from the platform"; }
+  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; return 0; fi
+  local stage; stage="$(mktemp -d)"
+  PHONE_SECRET_VALUE="$secret" python3 - "$out" "$stage" <<'PY' || { rm -rf "$stage" "$out"; die "could not write the configuration"; }
+import base64, hashlib, hmac, json, os, re, sys
+bundle = json.load(open(sys.argv[1])); stage = sys.argv[2]; secret = os.environ["PHONE_SECRET_VALUE"].encode()
+allowed = {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf"}
+def pw(ext):
+    mac = hmac.new(secret, f"fastpay-phone:{ext}".encode(), hashlib.sha256).digest()
+    return "".join(c for c in base64.b64encode(mac).decode() if c.isalnum())[:24]
+def pin(ext):
+    return str(int(hmac.new(secret, f"fastpay-vm:{ext}".encode(), hashlib.sha256).hexdigest()[:12], 16) % 900000 + 100000)
+for name, text in bundle["files"].items():
+    if name not in allowed:
+        sys.exit(f"unexpected file {name}")
+    if re.search(r"^\s*#(exec|include|tryinclude)", text, re.M):
+        sys.exit(f"{name}: includes are not allowed in generated files")
+    text = re.sub(r"@@PW:(\d{4})@@", lambda m: pw(m.group(1)), text)
+    text = re.sub(r"@@PIN:(\d{4})@@", lambda m: pin(m.group(1)), text)
+    if "@@" in text:
+        sys.exit(f"{name}: unfilled placeholder")
+    open(os.path.join(stage, name), "w").write(text)
+PY
+  local backup; backup="$(mktemp -d)"
+  local f; for f in $GENERATED; do [ -f "$ETC/$f" ] && cp -a "$ETC/$f" "$backup/"; done
+  install -m 0640 -o asterisk -g asterisk "$stage"/* "$ETC"/
+  rm -f "$ETC/pjsip_agents.conf" "$ETC/queues_members.conf" "$ETC/voicemail_agents.conf"   # the CSV method is replaced by the platform's files
+  if running; then
+    asterisk -rx "module reload res_pjsip.so" >/dev/null; asterisk -rx "dialplan reload" >/dev/null; asterisk -rx "queue reload all" >/dev/null
+    asterisk -rx "module reload app_voicemail.so" >/dev/null; asterisk -rx "module reload res_parking.so" >/dev/null
+    # check that Asterisk took it: this version's marker must appear (reloads finish in the background, so wait for it)
+    local live="" i; for i in $(seq 1 15); do
+      asterisk -rx "dialplan show cc-version" | grep -q "fastpay-config-$version" && { live=1; break; }; sleep 1
+    done
+    if [ -z "$live" ]; then
+      say "Asterisk refused the new configuration: putting the previous one back"
+      for f in $GENERATED; do rm -f "$ETC/$f"; done
+      cp -a "$backup"/. "$ETC"/ 2>/dev/null || true
+      asterisk -rx "module reload res_pjsip.so" >/dev/null; asterisk -rx "dialplan reload" >/dev/null; asterisk -rx "queue reload all" >/dev/null
+      rm -rf "$stage" "$backup" "$out"; die "configuration $version rejected; previous version kept"
+    fi
+  fi
+  echo "$version" > /etc/fastpay-blue/pbx-version
+  rm -rf "$stage" "$backup" "$out"
+  logger -t fastpay-blue "phone system configuration $version applied" 2>/dev/null || true
+  say "Phone system configuration $version applied"
+}
+
+install_cron() {
+  cat > /etc/cron.d/fastpay-blue-sync <<CRON
+# FastPay Blue: apply the phone system settings from the platform (install-asterisk.sh --sync)
+* * * * * root $HERE/install-asterisk.sh --sync >/dev/null 2>&1
+CRON
+  chmod 644 /etc/cron.d/fastpay-blue-sync
+}
+
+check() {
+  asterisk -rx "core show version"
+  echo; asterisk -rx "pjsip show endpoints" | grep -E "Endpoint:|Contact:" | head -60
+  echo; asterisk -rx "queue show" | grep -E "has [0-9]+ calls|PJSIP/" | head -60
+  echo; asterisk -rx "module show like audiosocket"; asterisk -rx "ari show users"
+}
+
+case "${1:-}" in
+  --build) build ;;
+  --config) config ;;
+  --agents) agents "${2:-}" ;;
+  --sync) sync ;;
+  --check) check ;;
+  --sounds) need_root; sounds ;;
+  --render) render ;;    # for testing: prints the folder with the filled-in files
+  --all) build; config; if [ -n "${2:-}" ]; then agents "$2"; else sync; fi; check ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
+esac

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge base · FastPay</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
+   IDEA: a bank's back-office control panel: left rail, breadcrumb, KPI tiles, ruled tables
+   PICTURE: the working console itself — module board, SLA clock, phase timeline
+   COLOUR and TYPE: cool grey ground, white panels, one brand accent set from the client's own logo colour; Inter
+   LAYOUT: fixed sidebar with logo, sticky top bar, KPI row, one card per section; rail becomes top strip on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:inherit;text-decoration:none;display:block}.kpi span{font-size:13px;color:var(--mute)}
+.kpi b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}.kpi b.warn{color:var(--danger)}.kpi i{font-style:normal;font-size:12.5px;color:var(--mute)}a.kpi:hover{border-color:var(--brand)}
+.card+.card,.grid2+.card,.grid3+.card,.card+.grid2{margin-top:16px}
+.split{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:10px 0;padding:12px;background:var(--soft);border-radius:10px}.cmp h3{font-size:13px;color:var(--mute);margin:0 0 6px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px;margin:0}.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
+.navgrp{font-size:12px;font-weight:700;color:var(--mute);margin:14px 12px 4px}
+.tablewrap{max-height:640px;overflow:auto;border:1px solid var(--line);border-radius:10px}.tablewrap thead th{position:sticky;top:0;z-index:1}
+.doc{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px}
+.checks{list-style:none;padding:0;margin:8px 0;font-size:13.5px}.checks li{padding:3px 0;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.checks li>span{width:16px;text-align:center;font-weight:800}
+.checks li.pass>span{color:light-dark(#067647,#47cd89)}.checks li.fail>span,.checks li.fail b{color:var(--danger)}.checks li.warn>span{color:light-dark(#b54708,#fdb022)}.checks li.not_connected{color:var(--mute)}
+.ai-label{font-size:12.5px;color:var(--mute);border-left:3px solid var(--brand);padding-left:8px;margin:10px 0}
+.jobrow{padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.loading,.empty{color:var(--mute)}.ok-note{color:light-dark(#067647,#47cd89);font-weight:600}.warn{color:var(--danger)}
+h3{font-size:15px;margin:14px 0 6px}
+.adv summary{cursor:pointer;font-weight:600;color:var(--brand)}
+@media(max-width:1100px){.grid3{grid-template-columns:minmax(0,1fr)}.cmp{grid-template-columns:minmax(0,1fr)}}
+
+.ans{font-size:16px;line-height:1.6;margin:10px 0}.src{border-left:3px solid var(--line);padding:6px 12px;margin:8px 0;font-size:14px}.src b{display:block}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox"><div class="wm">FastPAY</div><small>Knowledge base</small></div>
+</aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Knowledge base</div><h1>Ask the approved procedures</h1></div></div>
+  <div class="content"><main>
+    <section class="card"><form id="ask" class="row" style="margin:0"><input id="q" style="flex:1;min-width:260px" placeholder="e.g. What do I tell a customer whose transfer is under review?" aria-label="Question" required minlength="3"><button>Ask</button></form>
+      <p class="note">Answers come only from approved company documents and show their sources. If no approved document covers the question, it says so.</p><div id="out"></div></section>
+    <section class="card" id="manage" hidden><div class="split"><h2>Documents</h2><span class="mute">A document is used only after someone other than its author approves it. A new version replaces the old one when approved.</span></div>
+      <div id="docs"></div>
+      <h3>Add a document or a new version</h3>
+      <form id="newdoc"><div class="row"><label class="f" style="flex:2">Title<input name="title" required minlength="3"></label><label class="f">Category<input name="category" required value="Customer service"></label>
+        <label class="f">Who can see it<select name="audience"><option value="staff">All staff</option><option value="compliance">Compliance only</option></select></label><label class="f">Expires<input type="date" name="expires_on"></label>
+        <label class="f">Replaces (document key)<input name="doc_key" placeholder="optional"></label></div>
+        <label class="f">Text (use # for headings)<textarea name="body" rows="8" style="width:100%"></textarea></label><label class="f" style="margin-top:8px">Or upload a .md / .txt file<input type="file" name="file" accept=".md,.txt,text/plain,text/markdown"></label>
+        <div class="row" style="margin-top:10px"><button>Save as draft</button></div></form></section>
+  </main></div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
+const canManage=['supervisor','manager','compliance','admin'].includes(CC.user.role),canApprove=['manager','compliance'].includes(CC.user.role);
+const docs=async()=>{const ds=await ccFetch('/api/kb/docs');$('#docs').innerHTML=`<table class="stack"><thead><tr><th>Title</th><th>Version</th><th>Status</th><th>Audience</th><th>Author</th><th>Approved by</th><th></th></tr></thead><tbody>${ds.map(d=>`<tr><td><b>${esc(d.title)}</b><div class="mute">${esc(d.category)} · key ${esc(d.key)}</div></td><td>v${d.version}</td><td><span class="tag ${d.status==='approved'?'draft':''}">${esc(d.status)}</span></td><td>${esc(d.audience)}</td><td>${esc(d.created_by)}</td><td>${esc(d.approved_by||'–')}</td>
+ <td>${d.status==='draft'&&canApprove&&d.created_by!==CC.user.username?`<button class="ghost" data-approve="${d.id}">Approve</button>`:''}</td></tr>`).join('')}</tbody></table>`};
+const init=()=>{if(canManage){$('#manage').hidden=false;docs()}};window.ccFetch?init():addEventListener('load',init);
+$('#ask').addEventListener('submit',async e=>{e.preventDefault();$('#out').innerHTML='<p class="loading">Searching approved documents…</p>';
+ try{const r=await ccFetch('/api/kb/ask',{method:'POST',body:JSON.stringify({question:$('#q').value})});
+  if(r.not_found){$('#out').innerHTML=`<p class="empty">${esc(r.message||'No approved document answers this. Ask your supervisor.')}</p>`;return}
+  $('#out').innerHTML=`<p class="ai-label">${esc(r._meta.label)} · ${esc(r._meta.model)}</p><div class="ans">${esc(r.answer)}</div><h3>Sources</h3>${r.sources.map(s=>`<div class="src"><b>${esc(s.doc)} v${s.version}${s.heading?' › '+esc(s.heading):''}</b>${esc(s.text)}<div class="mute">Approved by ${esc(s.approved_by)}</div></div>`).join('')}
+  <div class="row"><span class="mute">Was this right?</span><button class="ghost" data-fb="accepted" data-log="${r._meta.log_id}">Yes</button><button class="ghost" data-fb="rejected" data-log="${r._meta.log_id}">No</button></div>`}catch(err){$('#out').innerHTML=`<p class="warn">${esc(err.message)}</p>`}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.approve){try{await ccFetch(`/api/kb/docs/${b.dataset.approve}/approve`,{method:'POST'});toast('Approved');docs()}catch(err){toast(err.message)}}
+ if(b.dataset.fb){try{await ccFetch(`/api/ai/log/${b.dataset.log}/feedback`,{method:'POST',body:JSON.stringify({feedback:b.dataset.fb})});toast('Thanks, recorded')}catch(err){toast(err.message)}}});
+$('#newdoc').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/kb/docs',{method:'POST',body:new FormData(e.target),headers:{'X-Requested-With':'cc-web'}});const j=await r.json();
+ if(!r.ok){toast(j.error||'Could not save');return}toast(`Saved as draft v${j.version}. Someone else must approve it.`);e.target.reset();docs()});
+}
+</script>
+</body>
+</html>

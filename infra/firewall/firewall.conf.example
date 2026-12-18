@@ -1,0 +1,46 @@
+# FastPay contact center firewall settings. Copy to firewall.conf on EACH server and fill in.
+# Addresses are IPv4 addresses or ranges (CIDR), separated by spaces. Ask your network team for the carrier ranges:
+# carriers publish them (Twilio and Telnyx list their SIP signalling and media IP ranges in their docs) and change them
+# from time to time, so review these lists every quarter.
+
+# Which server this file is for: "app" (platform, Docker, nginx) or "pbx" (FastPay Blue / Asterisk)
+ROLE=app
+
+# Network interfaces: public (internet) and private (between the app server and the PBX). Can be the same interface.
+WAN_IF=eth0
+LAN_IF=eth1
+
+# Who may SSH in: office, VPN or jump host only. Never 0.0.0.0/0.
+ADMIN_CIDRS="203.0.113.10/32"
+
+# The two servers' private addresses
+APP_IP=10.0.0.10
+PBX_IP=10.0.0.20
+
+# ---------------- app server ----------------
+# Who may open the web app (ports 80/443). Office and VPN ranges are best; 0.0.0.0/0 means anywhere (staff still need
+# password + two-step sign-in, and admin accounts are limited separately in Staff & access > Security policy).
+STAFF_CIDRS="0.0.0.0/0"
+# Vendors that call the app back over HTTPS (identity-verification results). Only needed when STAFF_CIDRS isn't 0.0.0.0/0.
+# Callbacks are also signed (HMAC), so a request from elsewhere is refused anyway.
+VENDOR_CIDRS=""
+
+# ---------------- PBX (FastPay Blue) ----------------
+# SIP carriers' signalling ranges (primary and backup). Only these may send SIP to the PBX from the internet.
+CARRIER_SIGNALLING="198.51.100.0/24 192.0.2.0/24"
+# Carriers' media (RTP) ranges. Often different from signalling.
+CARRIER_MEDIA="198.51.100.0/24 192.0.2.0/24"
+# Agents' desk phones and softphones: the office LAN and/or the VPN pool.
+AGENT_CIDRS="10.20.0.0/16"
+SIP_TLS_PORT=5061
+RTP_START=10000
+RTP_END=20000
+# New SIP connections per address per minute before the address is blocked for an hour (stops SIP scanners)
+SIP_FLOOD_PER_MINUTE=30
+
+# ---------------- both ----------------
+# yes = outbound traffic limited to what the system needs (HTTPS, DNS, NTP, SIP/RTP to carriers, app<->PBX).
+# Turn on once the system works, then watch the "fw-egress-drop" log lines for anything legitimate you missed.
+EGRESS_STRICT=no
+# Extra outbound TCP ports, e.g. "587" once scheduled report e-mail (SMTP) is connected
+EXTRA_EGRESS_TCP=""

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff & access · Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+
+[hidden]{display:none!important}
+input[type=password],input[type=tel],input:not([type]){background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ok{color:light-dark(#067647,#47cd89);font-weight:600}.bad{color:var(--danger);font-weight:600}
+.tag.on{background:color-mix(in srgb,#12b76a 14%,transparent);color:light-dark(#067647,#47cd89);border-color:transparent}
+.tag.warn{background:color-mix(in srgb,#f79009 16%,transparent);color:light-dark(#b54708,#fdb022);border-color:transparent}
+form.stack{display:flex;flex-direction:column;gap:10px;max-width:420px}form.stack input,form.stack select{width:100%}
+.msg{font-size:14px;margin-top:10px}.msg.err{color:var(--danger)}.msg.good{color:light-dark(#067647,#47cd89)}
+.qr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:12px 0}.qr svg{width:180px;height:180px;border:1px solid var(--line);border-radius:8px;background:#fff}
+code.secret{font:600 15px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 10px;display:inline-block;word-break:break-all}
+input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.25em;text-align:center;width:180px}
+.banner{background:color-mix(in srgb,#f79009 12%,var(--panel));border:1px solid color-mix(in srgb,#f79009 40%,transparent);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.acts{display:flex;gap:4px;flex-wrap:wrap}.acts button{min-height:34px;padding:4px 10px;font-size:13px}
+td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
+.temp{border:1px solid color-mix(in srgb,var(--brand) 40%,transparent);background:var(--tint);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.temp code{font:700 20px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+.pol{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.pol label.f input,.pol label.f textarea{width:100%}
+.roles{display:flex;gap:12px;flex-wrap:wrap;font-size:14px}.roles label{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastPAY</div><small>Staff &amp; access</small></div></aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Administration › Staff &amp; access</div><h1>Staff &amp; access</h1></div>
+    <div class="tools"><button id="bAdd">Add staff</button></div></div>
+  <div class="content">
+    <div class="temp" id="temp" role="status" hidden></div>
+    <div class="stats" id="kpi"></div>
+    <section class="card" id="addCard" hidden style="margin-bottom:16px"><h2>Add staff</h2>
+      <form id="addForm" class="row" autocomplete="off">
+        <label class="f">Username<input name="username" required pattern="[A-Za-z0-9._-]{3,40}" placeholder="e.g. hanna.t"></label>
+        <label class="f">Full name<input name="full_name" required minlength="2"></label>
+        <label class="f">Role<select name="role" id="addRole"></select></label>
+        <label class="f">Languages<input name="languages" placeholder="English,Amharic"></label>
+        <label class="f">Team<input name="team" placeholder="Customer Service"></label>
+        <button>Create account</button><button type="button" class="ghost" id="bAddX">Cancel</button>
+      </form>
+      <p class="note">The system makes a temporary password. You see it once; the person must change it at first sign-in<span id="mfaNote"></span>.</p>
+      <div class="msg" id="addMsg" role="status"></div>
+    </section>
+    <section class="card"><h2>Staff <input type="text" id="q" placeholder="Search name, username, role" aria-label="Search staff" style="max-width:280px"></h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>Person</th><th>Role</th><th>Ext.</th><th>Phone</th><th>Last sign-in (UTC)</th><th>Two-step</th><th>Password</th><th>Actions</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="mute">Loading…</td></tr></tbody></table></div>
+      <div class="msg" id="rowMsg" role="status"></div>
+    </section>
+    <section class="card" style="margin-top:16px"><h2>Security policy</h2>
+      <form id="polForm">
+        <div class="pol">
+          <label class="f">Sign out after inactivity (minutes)<input type="number" name="idle_minutes" min="5" max="240"></label>
+          <label class="f">Longest session (hours)<input type="number" name="absolute_hours" min="1" max="24"></label>
+          <label class="f">Lock after wrong passwords<input type="number" name="lockout_attempts" min="3" max="20"></label>
+          <label class="f">Lock for (minutes)<input type="number" name="lockout_minutes" min="5" max="1440"></label>
+          <label class="f">Minimum password length<input type="number" name="password_min_length" min="10" max="64"></label>
+          <label class="f">Password expires after (days, 0 = never)<input type="number" name="password_expiry_days" min="0" max="365"></label>
+          <label class="f">Can't reuse last (passwords)<input type="number" name="password_history" min="1" max="24"></label>
+        </div>
+        <fieldset style="border:0;padding:0;margin:14px 0 0"><legend class="mute" style="font-size:13px;font-weight:500">Roles that must use two-step sign-in</legend><div class="roles" id="mfaRoles"></div></fieldset>
+        <label class="f" style="margin-top:14px">Administrators may only sign in from these office or VPN ranges (one per line; empty = anywhere)
+          <textarea name="admin_ip_allowlist" rows="3" style="width:100%;font-family:ui-monospace,monospace" placeholder="196.188.120.0/24"></textarea></label>
+        <p class="note" id="myIp"></p>
+        <div class="row" style="margin-top:12px"><button>Save policy</button></div>
+        <div class="msg" id="polMsg" role="status"></div>
+      </form>
+    </section>
+  </div>
+</div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(url,opt={})=>fetch(url,{...opt,credentials:'same-origin',headers:{'X-Requested-With':'cc-web',...(opt.body?{'Content-Type':'application/json'}:{})}})
+ .then(async r=>{if(r.status===401){location.href='/login?next=/staff';throw new Error('signed out')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));return j});
+const say=(id,t,ok)=>{const m=$(id);m.textContent=t;m.className='msg '+(ok?'good':'err')};
+const ROLE={agent:'Agent',supervisor:'Supervisor',manager:'Manager',compliance:'Compliance officer',admin:'Administrator',office:'Office'};
+let D=null,P=null;
+const showTemp=(u,pw)=>{const t=$('#temp');t.hidden=false;t.innerHTML=`<b>Temporary password for ${esc(u.name)} (${esc(u.username)})</b><div style="margin:6px 0"><code id="tempPw">${esc(pw)}</code> <button class="ghost" id="bCopy">Copy</button> <button class="ghost" id="bTempX">Done</button></div><div class="mute">Shown once. Give it to them privately (not by email). They choose their own password at first sign-in.</div>`;t.scrollIntoView({block:'nearest'})};
+const render=()=>{if(!D)return;const q=$('#q').value.trim().toLowerCase();const us=D.users;
+ const act=us.filter(u=>u.active);
+ $('#kpi').innerHTML=[['Active staff',act.length],['Administrators',act.filter(u=>u.role==='admin').length],['Two-step on',`${act.filter(u=>u.mfa).length} / ${act.length}`],
+  ['Two-step missing (required)',act.filter(u=>u.mfa_required&&!u.mfa).length,1],['Locked now',act.filter(u=>u.locked).length,1],['Password to change',act.filter(u=>u.must_change_password||u.password_expired).length,1]]
+  .map(([l,v,w])=>`<div class="stat"><span>${l}</span><b class="${w&&+String(v).split(' ')[0]>0?'red':''}">${v}</b></div>`).join('');
+ const xs=us.filter(u=>!q||[u.name,u.username,u.role,ROLE[u.role]].join(' ').toLowerCase().includes(q));
+ $('#rows').innerHTML=xs.map(u=>{const me=u.id===D.me;
+  const role=me?esc(ROLE[u.role]):`<select data-role="${u.id}" aria-label="Role for ${esc(u.name)}">${D.roles.map(r=>`<option value="${r}" ${r===u.role?'selected':''}>${ROLE[r]}</option>`).join('')}</select>`;
+  const pw=u.must_change_password?'<span class="tag warn">Temporary</span>':u.password_expired?'<span class="tag warn">Expired</span>':`<span class="mute">${u.password_age_days??'–'} days old</span>`;
+  const mfa=u.mfa?'<span class="tag on">On</span>':u.mfa_required?'<span class="tag warn">Missing</span>':'<span class="tag">Off</span>';
+  const acts=me?'<span class="mute">You · use My account</span>':[`<button class="ghost" data-act="reset-password" data-id="${u.id}">Reset password</button>`,
+   u.locked?`<button data-act="unlock" data-id="${u.id}">Unlock</button>`:'',u.mfa?`<button class="ghost" data-act="reset-mfa" data-id="${u.id}">Reset two-step</button>`:'',
+   `<button class="ghost" data-act="signout" data-id="${u.id}">Sign out</button>`,
+   `<button class="ghost" data-act="${u.active?'disable':'enable'}" data-id="${u.id}">${u.active?'Disable':'Enable'}</button>`].join('');
+  return `<tr class="${u.active?'':'off'}"><td data-l="Person"><b>${esc(u.name)}</b><small>${esc(u.username)}${u.team?' · '+esc(u.team):''}${u.active?'':' · disabled'}${u.locked?` · <span class="bad">locked until ${esc(u.locked_until.slice(11))}</span>`:''}</small></td>
+   <td data-l="Role">${role}</td><td data-l="Ext.">${esc(u.extension)}</td><td data-l="Phone">${phoneCell(u)}</td><td data-l="Last sign-in">${esc(u.last_login?u.last_login.replace('T',' '):'never')}</td><td data-l="Two-step">${mfa}</td><td data-l="Password">${pw}</td><td data-l="Actions"><div class="acts">${acts}</div></td></tr>`}).join('')||'<tr><td colspan="8" class="mute">Nobody matches.</td></tr>'};
+const PHONE={browser:'In the page',desk:'Desk phone / app',none:'None'};
+const phoneCell=u=>u.phone==null?'<span class="mute">–</span>':`<select data-phone="${u.id}" aria-label="Phone for ${esc(u.name)}">${Object.entries(PHONE).map(([k,l])=>`<option value="${k}" ${k===u.phone?'selected':''}>${l}</option>`).join('')}</select>`+(u.phone==='desk'?` <button class="ghost" data-signin="${u.id}">Phone sign-in</button>`:'');
+const load=()=>api('/api/admin/users').then(d=>{D=d;$('#addRole').innerHTML=d.roles.map(r=>`<option value="${r}">${ROLE[r]}</option>`).join('');render()}).catch(e=>say('#rowMsg',e.message));
+const loadPol=()=>api('/api/admin/security').then(r=>{P=r.value;const f=$('#polForm');
+ ['idle_minutes','absolute_hours','lockout_attempts','lockout_minutes','password_min_length','password_expiry_days','password_history'].forEach(k=>f[k].value=P[k]);
+ f.admin_ip_allowlist.value=(P.admin_ip_allowlist||[]).join('\n');
+ $('#mfaRoles').innerHTML=Object.keys(ROLE).map(r=>`<label><input type="checkbox" value="${r}" ${P.mfa_required_roles.includes(r)?'checked':''} ${r==='admin'?'disabled checked':''}>${ROLE[r]}</label>`).join('');
+ $('#myIp').textContent=`Your address right now: ${r.your_ip}. It must be inside one of the ranges, or saving is refused.`;
+ $('#mfaNote').textContent=P.mfa_required_roles.length?` and set up two-step sign-in if their role needs it (${P.mfa_required_roles.map(x=>ROLE[x]).join(', ')})`:''}).catch(e=>say('#polMsg',e.message));
+const LABEL={'reset-password':'Reset password',unlock:'Unlock','reset-mfa':'Reset two-step',signout:'Sign out',disable:'Disable',enable:'Enable'};
+const CONFIRM=new Set(['reset-password','reset-mfa','disable','signout']);let armed=null;
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id==='bAdd'){$('#addCard').hidden=false;$('#addForm').username.focus()}
+ if(b.id==='bAddX'){$('#addCard').hidden=true}
+ if(b.id==='bTempX'){$('#temp').hidden=true;$('#temp').innerHTML=''}
+ if(b.id==='bCopy'){navigator.clipboard&&navigator.clipboard.writeText($('#tempPw').textContent).then(()=>b.textContent='Copied',()=>{})}
+ const a=b.dataset.act,id=b.dataset.id;if(!a||!id)return;
+ if(CONFIRM.has(a)&&armed!==b){if(armed)armed.textContent=LABEL[armed.dataset.act];armed=b;b.textContent='Click again to confirm';setTimeout(()=>{if(armed===b){b.textContent=LABEL[a];armed=null}},4000);return}
+ armed=null;
+ const call=a==='disable'||a==='enable'?api(`/api/admin/users/${id}/active`,{method:'POST',body:JSON.stringify({active:a==='enable'})}):api(`/api/admin/users/${id}/${a}`,{method:'POST'});
+ call.then(r=>{if(r.temporary_password)showTemp(r.user,r.temporary_password);const u=r.user||r;say('#rowMsg',`${LABEL[a]}: done for ${u.name}.`,true);load()}).catch(err=>{say('#rowMsg',err.message);load()})});
+document.addEventListener('change',e=>{const p=e.target.closest('select[data-phone]');if(!p)return;
+ api(`/api/admin/users/${p.dataset.phone}/phone`,{method:'POST',body:JSON.stringify({phone_type:p.value})}).then(u=>{say('#rowMsg',`${u.name}: phone set to "${PHONE[u.phone]}". FastPay Blue picks this up within 5 minutes.`,true);load()}).catch(err=>{say('#rowMsg',err.message);load()})});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-signin]');if(!b)return;
+ api(`/api/admin/users/${b.dataset.signin}/phone-signin`,{method:'POST'}).then(r=>{$('#temp').hidden=false;
+  $('#temp').innerHTML=`<b>Desk phone / softphone sign-in for extension ${esc(r.extension)}</b><p>Server <code>${esc(r.server)}</code> · port ${r.port} · ${esc(r.transport)} · voice ${esc(r.media_encryption)} · codecs ${esc(r.codecs)}</p><p>User name <code>${esc(r.username)}</code> · password <code id="tempPw">${esc(r.password)}</code> <button id="bCopy" type="button">Copy</button> <button id="bTempX" class="ghost" type="button">Close</button></p><p class="mute">Type it into the phone yourself or give it to the person privately. Switch off any cloud transcription or AI features in the app.</p>`}).catch(err=>say('#rowMsg',err.message))});
+document.addEventListener('change',e=>{const s=e.target.closest('select[data-role]');if(!s)return;
+ api(`/api/admin/users/${s.dataset.role}/role`,{method:'POST',body:JSON.stringify({role:s.value})}).then(u=>{say('#rowMsg',`${u.name} is now ${ROLE[u.role]}. It takes effect at their next sign-in.`,true);load()}).catch(err=>{say('#rowMsg',err.message);load()})});
+$('#q').addEventListener('input',render);
+$('#addForm').addEventListener('submit',e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
+ api('/api/admin/users',{method:'POST',body:JSON.stringify(d)}).then(r=>{showTemp(r.user,r.temporary_password);e.target.reset();$('#addCard').hidden=true;say('#addMsg','',true);load()}).catch(err=>say('#addMsg',err.message))});
+$('#polForm').addEventListener('submit',e=>{e.preventDefault();const f=e.target,v={};
+ ['idle_minutes','absolute_hours','lockout_attempts','lockout_minutes','password_min_length','password_expiry_days','password_history'].forEach(k=>v[k]=+f[k].value);
+ v.mfa_required_roles=[...document.querySelectorAll('#mfaRoles input:checked')].map(i=>i.value);
+ v.admin_ip_allowlist=f.admin_ip_allowlist.value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
+ api('/api/admin/security',{method:'POST',body:JSON.stringify({value:v})}).then(()=>{say('#polMsg','Policy saved. New limits apply from each person\'s next request.',true);loadPol();load()}).catch(err=>say('#polMsg',err.message))});
+load();loadPol();
+}
+</script>
+</body>
+</html>

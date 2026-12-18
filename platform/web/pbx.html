@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone system · Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+
+[hidden]{display:none!important}
+input[type=password],input[type=tel],input:not([type]){background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ok{color:light-dark(#067647,#47cd89);font-weight:600}.bad{color:var(--danger);font-weight:600}
+.tag.on{background:color-mix(in srgb,#12b76a 14%,transparent);color:light-dark(#067647,#47cd89);border-color:transparent}
+.tag.warn{background:color-mix(in srgb,#f79009 16%,transparent);color:light-dark(#b54708,#fdb022);border-color:transparent}
+form.stack{display:flex;flex-direction:column;gap:10px;max-width:420px}form.stack input,form.stack select{width:100%}
+.msg{font-size:14px;margin-top:10px}.msg.err{color:var(--danger)}.msg.good{color:light-dark(#067647,#47cd89)}
+.qr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:12px 0}.qr svg{width:180px;height:180px;border:1px solid var(--line);border-radius:8px;background:#fff}
+code.secret{font:600 15px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 10px;display:inline-block;word-break:break-all}
+input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.25em;text-align:center;width:180px}
+.banner{background:color-mix(in srgb,#f79009 12%,var(--panel));border:1px solid color-mix(in srgb,#f79009 40%,transparent);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.acts{display:flex;gap:4px;flex-wrap:wrap}.acts button{min-height:34px;padding:4px 10px;font-size:13px}
+td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
+.temp{border:1px solid color-mix(in srgb,var(--brand) 40%,transparent);background:var(--tint);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.temp code{font:700 20px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+.pol{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.pol label.f input,.pol label.f textarea{width:100%}
+.roles{display:flex;gap:12px;flex-wrap:wrap;font-size:14px}.roles label{display:flex;gap:6px;align-items:center}
+#tabs a.on{background:var(--tint);color:var(--brand);font-weight:600}
+.sec[hidden]{display:none}.sec{display:grid;gap:16px}
+.mute{color:var(--mute)}.small{font-size:13px}.note{font-size:13px;color:var(--mute);margin:4px 0 12px}
+.msgline{min-height:22px;font-size:14px;margin-top:10px}.msgline.ok{color:#067647}.msgline.bad{color:var(--danger)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px}
+.item{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--soft)}
+.item h3{margin:0 0 8px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dest{display:flex;gap:6px;flex-wrap:wrap}.dest select,.dest input{min-width:130px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 10px;background:var(--panel);font-size:13px}
+.chip select{min-height:28px;padding:2px 4px;font-size:13px}.chip button{min-height:24px;padding:0 6px;font-size:13px}
+.ed{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;margin:6px 0}
+td .tag.on{color:#067647;border-color:#75e0a7}td .tag.warn{color:#b54708;border-color:#fec84b}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+input[type=email]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
+.ro input,.ro select,.ro button.edit{pointer-events:none;opacity:.6}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastPAY</div><small>Phone system</small></div>
+  <nav id="tabs" aria-label="Sections">
+    <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
+    <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist &amp; speed dials</a>
+  </nav>
+</aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Administration › FastPay Blue</div><h1>Phone system</h1></div>
+    <div class="tools"><span class="tag" id="conn"></span></div></div>
+  <div class="content">
+    <p class="note" id="who"></p>
+
+    <section class="sec" id="s-ext">
+      <div class="card"><h2>Extensions</h2><p class="note">Everyone with a phone has an extension (1000 + their user id). Do not disturb, forwarding and follow-me take effect at once; everything else within a minute. Phone type (in the page, desk phone/app, none) is on Staff &amp; access.</p>
+        <div class="row"><label class="f">Find<input id="q" placeholder="Name, extension, team"></label></div>
+        <div class="scroll"><table><thead><tr><th>Person</th><th>Ext.</th><th>Phone</th><th>Do not disturb</th><th>Forwarding</th><th>Follow-me</th><th>Voicemail</th><th></th></tr></thead><tbody id="extRows"></tbody></table></div>
+        <div class="msgline" id="extMsg" role="status"></div></div>
+    </section>
+
+    <section class="sec" id="s-numbers" hidden>
+      <div class="card"><h2>Numbers</h2><p class="note">Each FastPay phone number from your carriers, and where its calls go when you're open and when you're closed (hours on the Hours tab). Numbers not listed go to the IVR.</p>
+        <div id="numList"></div><div class="row"><button class="ghost" id="numAdd">Add a number</button><button id="numSave">Save numbers</button></div><div class="msgline" id="numMsg" role="status"></div></div>
+    </section>
+
+    <section class="sec" id="s-queues" hidden>
+      <div class="card"><h2>Queues (automatic call distribution)</h2><p class="note">How waiting callers are shared out. <b>Skill level</b> decides who is offered a call first: 0 before 1 before 2 … Agents join their language queues automatically (first language = 0, second = 1); change anyone here, or switch them off for a queue.</p>
+        <div id="qList"></div><div class="row"><button class="ghost" id="qAdd">Add a queue</button><button id="qSave">Save queue settings</button></div><div class="msgline" id="qMsg" role="status"></div></div>
+    </section>
+
+    <section class="sec" id="s-groups" hidden>
+      <div class="card"><h2>Ring &amp; hunt groups</h2><p class="note">A number (2000-6999) that rings several people: everyone at once, or one after another (hunt). Anyone on do not disturb is skipped. If nobody answers, the call overflows. Members can be extensions or US/Canada mobiles.</p>
+        <div id="gList"></div><div class="row"><button class="ghost" id="gAdd">Add a ring group</button><button id="gSave">Save ring groups</button></div><div class="msgline" id="gMsg" role="status"></div></div>
+    </section>
+
+    <section class="sec" id="s-hours" hidden>
+      <div class="card"><h2>Hours &amp; holidays</h2><p class="note">When FastPay is open. Outside these hours and on holidays, each number uses its "closed" destination (Numbers tab). The same calendar is used for case deadlines (SLA).</p>
+        <form id="hForm"><div class="grid">
+          <label class="f">Time zone<input name="timezone" required></label><label class="f">Opens<input type="time" name="start" required></label><label class="f">Closes<input type="time" name="end" required></label></div>
+          <p class="small" style="margin:14px 0 6px">Open on</p><div class="chips" id="hDays"></div>
+          <label class="f" style="margin-top:14px">Holidays (one date per line, YYYY-MM-DD)<textarea name="holidays" rows="6" style="max-width:260px"></textarea></label>
+          <div class="row" style="margin-top:12px"><button>Save hours</button></div><div class="msgline" id="hMsg" role="status"></div></form></div>
+    </section>
+
+    <section class="sec" id="s-features" hidden>
+      <div class="card"><h2>Features</h2><p class="note">Codes staff dial on their phone (in the page or desk). Administrators only.</p>
+        <form id="fForm"><div class="grid">
+          <label class="f">Pick up a ringing phone in my team<input name="pickup_code" required></label>
+          <label class="f">Intercom: prefix + extension<input name="intercom_prefix" required></label>
+          <label class="f">My voicemail<input name="voicemail_code" required></label>
+          <label class="f">Park: prefix + slot (01…)<input name="park_prefix" required></label>
+          <label class="f">Park slots<input type="number" name="park_slots" min="1" max="50" required></label>
+          <label class="f">Park time before it rings back (s)<input type="number" name="park_timeout_seconds" min="30" max="900" required></label></div>
+          <p class="small" style="margin:16px 0 4px"><label><input type="checkbox" name="staff_self_service"> Staff may change their own do not disturb and forwarding (My phone page, *78 / *79)</label></p>
+          <p class="small" style="margin:4px 0"><label><input type="checkbox" name="vm_email"> Send voicemail by email (each person's address on Extensions; the PBX needs the email server in pbx.env)</label></p>
+          <h3 style="margin:18px 0 6px;font-size:15px">Paging groups</h3><p class="note">A code that speaks through every phone in the group at once (phones answer by themselves).</p>
+          <div id="pgList"></div><div class="row"><button type="button" class="ghost" id="pgAdd">Add a paging group</button><button>Save features</button></div><div class="msgline" id="fMsg" role="status"></div></form>
+        <h3 style="margin:18px 0 6px;font-size:15px">Always available</h3>
+        <p class="small mute">Directed pickup <span class="code">**</span> + extension · Retrieve a parked call: dial its slot <span class="code">701…</span> · Conference rooms <span class="code">3000-3099</span> · Supervisors: listen <span class="code">*221</span>, coach <span class="code">*222</span>, join <span class="code">*223</span> + extension, call-back messages <span class="code">*98</span> · Headset test <span class="code">600</span> · Transfer during a call: the phone's Transfer button, or <span class="code">##</span> (blind) / <span class="code">*2</span> (attended) on desk phones</p></div>
+    </section>
+
+    <section class="sec" id="s-lists" hidden>
+      <div class="card"><h2>Blocklist</h2><p class="note">Callers who are refused straight away (abuse, fraud attempts). US/Canada numbers.</p>
+        <div id="bList"></div><div class="row"><button class="ghost" id="bAdd">Block a number</button><button id="bSave">Save blocklist</button></div><div class="msgline" id="bMsg" role="status"></div></div>
+      <div class="card"><h2>Speed dials</h2><p class="note">Company short codes <span class="code">*000</span>-<span class="code">*099</span> for numbers people call often.</p>
+        <div id="sList"></div><div class="row"><button class="ghost" id="sAdd">Add a speed dial</button><button id="sSave">Save speed dials</button></div><div class="msgline" id="sMsg" role="status"></div></div>
+    </section>
+  </div>
+</div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(u,o={})=>ccFetch(u,o);
+const say=(id,t,ok)=>{const m=$(id);m.textContent=t;m.className='msgline '+(ok?'ok':'bad')};
+let D=null,C=null,editing=null;
+const ROLE={agent:'Agent',supervisor:'Supervisor',manager:'Manager',compliance:'Compliance',office:'Office',admin:'Admin'};
+const PHONE={browser:'In the page',desk:'Desk phone / app',none:'None'};
+const DTYPE={ivr:'The IVR',queue:'A queue',ring_group:'A ring group',extension:'A person',voicemail:'Voicemail',external:'An outside number',message:'A message, then hang up'};
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const staffOpt=(sel,extra='')=>extra+D.staff.map(s=>`<option value="${s.ext}" ${s.ext===sel?'selected':''}>${esc(s.name)} · ${s.ext}</option>`).join('');
+const destTargets=(t,v)=>{
+  if(t==='queue')return `<select data-k="target">${C.queues.map(q=>`<option value="${esc(q.name)}" ${q.name===v?'selected':''}>${esc(q.label||q.name)}</option>`).join('')}</select>`;
+  if(t==='ring_group')return C.ring_groups.length?`<select data-k="target">${C.ring_groups.map(g=>`<option value="${g.number}" ${g.number===v?'selected':''}>${esc(g.name)} · ${g.number}</option>`).join('')}</select>`:'<span class="mute small">No ring groups yet</span>';
+  if(t==='extension')return `<select data-k="target">${staffOpt(v)}</select>`;
+  if(t==='voicemail')return `<select data-k="target">${staffOpt(v,`<option value="9000" ${v==='9000'?'selected':''}>Customer call-backs · 9000</option>`)}${C.ring_groups.map(g=>`<option value="${g.number}" ${g.number===v?'selected':''}>${esc(g.name)} · ${g.number}</option>`).join('')}</select>`;
+  if(t==='external')return `<input data-k="target" type="tel" value="${esc(v||'')}" placeholder="+1 …">`;
+  if(t==='message')return `<select data-k="target">${Object.entries(D.options.messages).map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  return '';};
+const destEd=(d,label)=>`<div class="dest" data-dest><select data-k="type" aria-label="${esc(label)}">${D.options.destinations.map(t=>`<option value="${t}" ${t===d.type?'selected':''}>${DTYPE[t]}</option>`).join('')}</select><span data-t>${destTargets(d.type,d.target)}</span></div>`;
+const readDest=el=>{const t=el.querySelector('[data-k=type]').value,x=el.querySelector('[data-k=target]');return t==='ivr'?{type:'ivr'}:{type:t,target:x?x.value.trim():''}};
+document.addEventListener('change',e=>{const s=e.target.closest('[data-dest] [data-k=type]');if(s){s.closest('[data-dest]').querySelector('[data-t]').innerHTML=destTargets(s.value,'')}});
+const destText=d=>d.type==='ivr'?'IVR':`${DTYPE[d.type]}: ${d.target}`;
+
+/* ---------------- extensions */
+const fwdText=s=>[s.forward_always&&`always → ${s.forward_always}`,s.forward_busy&&`busy → ${s.forward_busy}`,s.forward_noanswer&&`no answer → ${s.forward_noanswer}`].filter(Boolean).join(' · ')||'<span class="mute">–</span>';
+const renderExt=()=>{const q=($('#q').value||'').toLowerCase();
+ $('#extRows').innerHTML=D.staff.filter(s=>!q||[s.name,s.ext,s.team,ROLE[s.role]].join(' ').toLowerCase().includes(q)).map(s=>{const p=s.settings;
+  return `<tr><td><b>${esc(s.name)}</b><br><small class="mute">${ROLE[s.role]||s.role}${s.team?' · '+esc(s.team):''}</small></td><td>${s.ext}</td><td><small>${PHONE[s.phone]}</small></td>
+  <td>${p.dnd?'<span class="tag warn">On</span>':'<span class="tag">Off</span>'}</td><td><small>${fwdText(p)}</small></td><td><small>${p.follow_me.length?esc(p.follow_me.join(', '))+` after ${p.follow_me_after}s`:'<span class="mute">–</span>'}</small></td>
+  <td><small>${p.voicemail?'On':'Off'}${p.voicemail_email?'<br>'+esc(p.voicemail_email):''}</small></td><td>${s.can_edit?`<button class="ghost" data-edit="${s.id}">Change</button>`:''}</td></tr>`+(editing===s.id?`<tr><td colspan="8">${extEditor(s)}</td></tr>`:'')}).join('')};
+const extEditor=s=>{const p=s.settings,opt=v=>`<option value="">Nobody</option>`+staffOpt(v);
+ return `<form class="ed" data-uid="${s.id}"><div class="grid">
+  <label class="f"><span><input type="checkbox" name="dnd" ${p.dnd?'checked':''}> Do not disturb</span></label>
+  <label class="f">Forward all calls to<input name="forward_always" value="${esc(p.forward_always)}" placeholder="ext. or +1 number"></label>
+  <label class="f">When busy, forward to<input name="forward_busy" value="${esc(p.forward_busy)}" placeholder="ext. or +1 number"></label>
+  <label class="f">When not answered, forward to<input name="forward_noanswer" value="${esc(p.forward_noanswer)}" placeholder="ext. or +1 number"></label>
+  <label class="f">Ring for (seconds)<input type="number" name="ring_seconds" min="5" max="120" value="${p.ring_seconds}"></label>
+  <label class="f">Follow-me numbers (up to 3, comma)<input name="follow_me" value="${esc(p.follow_me.join(', '))}" placeholder="+1 mobile"></label>
+  <label class="f">Ring follow-me after (s, 0 = together)<input type="number" name="follow_me_after" min="0" max="60" value="${p.follow_me_after}"></label>
+  <label class="f"><span><input type="checkbox" name="voicemail" ${p.voicemail?'checked':''}> Voicemail</span></label>
+  <label class="f">Voicemail by email to<input name="voicemail_email" type="email" value="${esc(p.voicemail_email)}"></label></div>
+  <div class="row" style="margin-top:10px"><button>Save</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>`};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){editing=+b.dataset.edit;renderExt()}if(e.target.closest('[data-cancel]')){editing=null;renderExt()}});
+document.addEventListener('submit',e=>{const f=e.target.closest('form.ed');if(!f)return;e.preventDefault();
+ const v={dnd:f.dnd.checked,voicemail:f.voicemail.checked,ring_seconds:+f.ring_seconds.value,follow_me_after:+f.follow_me_after.value,
+  follow_me:f.follow_me.value.split(',').map(x=>x.trim()).filter(Boolean)};['forward_always','forward_busy','forward_noanswer','voicemail_email'].forEach(k=>v[k]=f[k].value.trim());
+ api(`/api/pbx/phones/${f.dataset.uid}`,{method:'POST',body:JSON.stringify({value:v})}).then(r=>{const s=D.staff.find(x=>x.id===+f.dataset.uid);s.settings=r.settings;editing=null;renderExt();
+  say('#extMsg',`Saved for ${s.name} (ext ${r.ext}). ${r.applied_now?'Already in effect.':'In effect within a minute.'}`,true)}).catch(err=>say('#extMsg',err.message))});
+$('#q').addEventListener('input',renderExt);
+
+/* ---------------- numbers */
+const renderNums=()=>{$('#numList').innerHTML=C.numbers.map((n,i)=>`<div class="item" data-i="${i}" style="margin-bottom:10px"><div class="grid">
+ <label class="f">Phone number<input data-f="number" value="${esc(n.number)}" placeholder="+1 800 …"></label><label class="f">Name<input data-f="name" value="${esc(n.name||'')}"></label></div>
+ <div class="grid" style="margin-top:8px"><label class="f">When open, calls go to${destEd(n.open,'When open')}</label><label class="f">When closed, calls go to${destEd(n.closed,'When closed')}</label></div>
+ <div class="row" style="margin:8px 0 0"><button class="x" data-del="numbers" data-i="${i}">Remove</button></div></div>`).join('')||'<p class="mute">No numbers yet: every call goes to the IVR.</p>'};
+const readNums=()=>$$('#numList .item').map(el=>{const ds=el.querySelectorAll('[data-dest]');return {number:el.querySelector('[data-f=number]').value.trim(),name:el.querySelector('[data-f=name]').value.trim(),open:readDest(ds[0]),closed:readDest(ds[1])}});
+$('#numAdd').onclick=()=>{C.numbers=readNums();C.numbers.push({number:'',name:'',open:{type:'ivr'},closed:{type:'ivr'}});renderNums()};
+$('#numSave').onclick=()=>save('numbers',readNums(),'#numMsg',renderNums);
+
+/* ---------------- queues */
+const renderQueues=()=>{$('#qList').innerHTML=C.queues.map((q,i)=>{const m=D.members[q.name]||{};
+ return `<div class="item" data-i="${i}" style="margin-bottom:12px"><h3>${esc(q.label||q.name)} <span class="tag">${esc(q.name)}</span>${q.number?`<span class="tag">dial ${q.number}</span>`:''}<span class="tag">${Object.keys(m).length} people</span></h3>
+ <div class="grid"><label class="f">Label<input data-f="label" value="${esc(q.label||'')}"></label><label class="f">Name (for the IVR)<input data-f="name" value="${esc(q.name)}" ${q._new?'':'readonly'}></label>
+ <label class="f">Staff can dial (2000-6999)<input data-f="number" value="${esc(q.number||'')}" placeholder="optional"></label>
+ <label class="f">Who gets the next call<select data-f="strategy">${Object.entries(D.options.queue_strategies).map(([k,l])=>`<option value="${k}" ${k===q.strategy?'selected':''}>${l}</option>`).join('')}</select></label>
+ <label class="f">Ring each agent (s)<input type="number" data-f="ring_seconds" min="5" max="120" value="${q.ring_seconds}"></label><label class="f">Wrap-up after a call (s)<input type="number" data-f="wrapup_seconds" min="0" max="300" value="${q.wrapup_seconds}"></label>
+ <label class="f">Longest wait (s)<input type="number" data-f="max_wait_seconds" min="30" max="3600" value="${q.max_wait_seconds}"></label><label class="f">Repeat message every (s, 0 = never)<input type="number" data-f="periodic_seconds" min="0" max="600" value="${q.periodic_seconds}"></label>
+ <label class="f"><span><input type="checkbox" data-f="announce_position" ${q.announce_position?'checked':''}> Tell callers their place</span></label><label class="f"><span><input type="checkbox" data-f="announce_holdtime" ${q.announce_holdtime?'checked':''}> Tell callers the wait</span></label></div>
+ <label class="f" style="margin-top:8px">After the longest wait, calls go to${destEd(q.timeout_destination||{type:'voicemail',target:'9000'},'After the longest wait')}</label>
+ <p class="small" style="margin:12px 0 6px"><b>People and skill levels</b> <span class="mute">(0 is offered calls first)</span></p>
+ <div class="chips">${Object.entries(m).sort((a,b)=>a[1]-b[1]).map(([e,p])=>{const s=D.staff.find(x=>x.ext===e);return `<span class="chip">${esc(s?s.name:e)} <select data-qm="${esc(q.name)}" data-ext="${e}" ${s&&s.can_edit?'':'disabled'}>${[...Array(10).keys()].map(k=>`<option value="${k}" ${k===p?'selected':''}>level ${k}</option>`).join('')}<option value="off">remove</option></select></span>`}).join('')||'<span class="mute small">Nobody yet</span>'}
+ <span class="chip"><select data-qadd="${esc(q.name)}"><option value="">+ add a person…</option>${D.staff.filter(s=>s.can_edit&&!(s.ext in m)).map(s=>`<option value="${s.ext}">${esc(s.name)} · ${s.ext}</option>`).join('')}</select></span></div></div>`}).join('')};
+const readQueues=()=>$$('#qList .item').map((el,i)=>{const g=k=>el.querySelector(`[data-f=${k}]`),q={...C.queues[i]};
+ ['label','name','number','strategy'].forEach(k=>q[k]=g(k).value.trim());['ring_seconds','wrapup_seconds','max_wait_seconds','periodic_seconds'].forEach(k=>q[k]=+g(k).value);
+ q.announce_position=g('announce_position').checked;q.announce_holdtime=g('announce_holdtime').checked;q.timeout_destination=readDest(el.querySelector('[data-dest]'));delete q._new;return q});
+$('#qAdd').onclick=()=>{C.queues=readQueues();C.queues.push({name:'',label:'',number:'',strategy:'rrmemory',ring_seconds:15,wrapup_seconds:20,max_wait_seconds:300,announce_position:true,announce_holdtime:true,periodic_seconds:90,music:'default',team:'',timeout_destination:{type:'voicemail',target:'9000'},_new:true});renderQueues()};
+$('#qSave').onclick=()=>save('queues',readQueues(),'#qMsg',renderQueues);
+document.addEventListener('change',e=>{const s=e.target.closest('select[data-qm],select[data-qadd]');if(!s||!s.value&&s.dataset.qadd!==undefined)return;
+ const q=s.dataset.qm||s.dataset.qadd,ext=s.dataset.ext||s.value,v=s.dataset.qadd!==undefined?0:(s.value==='off'?'off':+s.value);
+ api(`/api/pbx/queues/${encodeURIComponent(q)}/members`,{method:'POST',body:JSON.stringify({members:{[ext]:v}})}).then(r=>{D.members[q]=r.members;renderQueues();say('#qMsg',`${q}: saved. In effect within a minute.`,true)}).catch(err=>{say('#qMsg',err.message);renderQueues()})});
+
+/* ---------------- ring groups */
+const renderGroups=()=>{$('#gList').innerHTML=C.ring_groups.map((g,i)=>`<div class="item" data-i="${i}" style="margin-bottom:12px"><h3>${esc(g.name||'New ring group')} ${g.number?`<span class="tag">dial ${g.number}</span>`:''}${g.team?`<span class="tag">team ${esc(g.team)}</span>`:''}</h3>
+ <div class="grid"><label class="f">Number (2000-6999)<input data-f="number" value="${esc(g.number||'')}"></label><label class="f">Name<input data-f="name" value="${esc(g.name||'')}"></label>
+ <label class="f">How it rings<select data-f="strategy">${Object.entries(D.options.ring_strategies).map(([k,l])=>`<option value="${k}" ${k===g.strategy?'selected':''}>${l}</option>`).join('')}</select></label>
+ <label class="f">Ring for (s, each person when hunting)<input type="number" data-f="ring_seconds" min="5" max="120" value="${g.ring_seconds||20}"></label><label class="f">Team (supervisor may change members)<input data-f="team" value="${esc(g.team||'')}"></label></div>
+ <label class="f" style="margin-top:8px">Members, in order (extensions or +1 numbers, comma)<input data-f="members" value="${esc((g.members||[]).join(', '))}" placeholder="1012, 1013, +1 415 555 0100"></label>
+ <label class="f" style="margin-top:8px">If nobody answers${destEd(g.overflow||{type:'voicemail',target:g.number},'If nobody answers')}</label>
+ <div class="row" style="margin:8px 0 0"><button class="ghost" data-gmem="${i}">Save members only</button><button class="x" data-del="ring_groups" data-i="${i}">Remove</button></div></div>`).join('')||'<p class="mute">No ring groups yet.</p>'};
+const readGroups=()=>$$('#gList .item').map(el=>{const g=k=>el.querySelector(`[data-f=${k}]`);
+ return {number:g('number').value.trim(),name:g('name').value.trim(),strategy:g('strategy').value,ring_seconds:+g('ring_seconds').value,team:g('team').value.trim(),
+  members:g('members').value.split(',').map(x=>x.trim()).filter(Boolean),overflow:readDest(el.querySelector('[data-dest]'))}});
+$('#gAdd').onclick=()=>{C.ring_groups=readGroups();C.ring_groups.push({number:'',name:'',strategy:'ringall',ring_seconds:20,team:'',members:[],overflow:{type:'ivr'}});renderGroups()};
+$('#gSave').onclick=()=>save('ring_groups',readGroups(),'#gMsg',renderGroups);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-gmem]');if(!b)return;const g=readGroups()[+b.dataset.gmem];
+ api(`/api/pbx/ring_groups/${g.number}/members`,{method:'POST',body:JSON.stringify({members:g.members})}).then(r=>{C.ring_groups[+b.dataset.gmem]=r;renderGroups();say('#gMsg',`${r.name}: members saved.`,true)}).catch(err=>say('#gMsg',err.message))});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const k=b.dataset.del,i=+b.dataset.i;
+ if(k==='numbers'){C.numbers=readNums();C.numbers.splice(i,1);renderNums()}if(k==='ring_groups'){C.ring_groups=readGroups();C.ring_groups.splice(i,1);renderGroups()}
+ if(k==='blocklist'){C.blocklist=readList('#bList',['number','note']);C.blocklist.splice(i,1);renderLists()}if(k==='speed_dials'){C.speed_dials=readList('#sList',['code','name','number']);C.speed_dials.splice(i,1);renderLists()}
+ if(k==='paging'){readPaging();C.features.paging_groups.splice(i,1);renderFeatures()}});
+
+/* ---------------- hours */
+const renderHours=()=>{const c=D.calendar,f=$('#hForm');f.timezone.value=c.timezone;f.start.value=c.start;f.end.value=c.end;f.holidays.value=(c.holidays||[]).join('\n');
+ $('#hDays').innerHTML=DAYS.map((d,i)=>`<label class="chip"><input type="checkbox" data-day="${i}" ${c.workdays[i]?'checked':''}> ${d}</label>`).join('')};
+$('#hForm').addEventListener('submit',e=>{e.preventDefault();const f=e.target;
+ const cal={timezone:f.timezone.value.trim(),start:f.start.value,end:f.end.value,workdays:$$('[data-day]').map(x=>x.checked?1:0),holidays:f.holidays.value.split(/\s+/).filter(Boolean)};
+ api('/api/settings/sla',{method:'POST',body:JSON.stringify({value:{calendar:cal}})}).then(()=>{D.calendar=cal;say('#hMsg','Hours saved. FastPay Blue uses them within a minute.',true)}).catch(err=>say('#hMsg',err.message))});
+
+/* ---------------- features */
+const renderFeatures=()=>{const f=C.features,F=$('#fForm');['pickup_code','intercom_prefix','voicemail_code','park_prefix','park_slots','park_timeout_seconds'].forEach(k=>F[k].value=f[k]);
+ F.staff_self_service.checked=!!f.staff_self_service;F.vm_email.checked=!!C.voicemail_email.enabled;
+ $('#pgList').innerHTML=(f.paging_groups||[]).map((p,i)=>`<div class="row" data-pg="${i}"><label class="f">Code<input data-f="code" value="${esc(p.code)}" style="width:90px"></label><label class="f">Name<input data-f="name" value="${esc(p.name||'')}"></label><label class="f" style="flex:1">Extensions (comma)<input data-f="members" value="${esc((p.members||[]).join(', '))}"></label><button type="button" class="x" data-del="paging" data-i="${i}">Remove</button></div>`).join('')};
+const readPaging=()=>{C.features.paging_groups=$$('[data-pg]').map(el=>({code:el.querySelector('[data-f=code]').value.trim(),name:el.querySelector('[data-f=name]').value.trim(),members:el.querySelector('[data-f=members]').value.split(',').map(x=>x.trim()).filter(Boolean)}))};
+$('#pgAdd').onclick=()=>{readPaging();C.features.paging_groups.push({code:'*81',name:'',members:[]});renderFeatures()};
+$('#fForm').addEventListener('submit',e=>{e.preventDefault();const F=e.target;readPaging();
+ const v={...C.features,paging_groups:C.features.paging_groups,staff_self_service:F.staff_self_service.checked};['pickup_code','intercom_prefix','voicemail_code','park_prefix'].forEach(k=>v[k]=F[k].value.trim());['park_slots','park_timeout_seconds'].forEach(k=>v[k]=+F[k].value);
+ save('features',v,'#fMsg',renderFeatures).then(()=>api('/api/pbx/voicemail_email',{method:'POST',body:JSON.stringify({value:{enabled:F.vm_email.checked}})})).catch(()=>{})});
+
+/* ---------------- blocklist & speed dials */
+const listEd=(rows,cols,kind)=>rows.map((r,i)=>`<div class="row" data-row>${cols.map(([k,l,w])=>`<label class="f" style="${w||''}">${l}<input data-f="${k}" value="${esc(r[k]||'')}"></label>`).join('')}<button class="x" data-del="${kind}" data-i="${i}">Remove</button></div>`).join('')||'<p class="mute">None.</p>';
+const readList=(sel,keys)=>$$(sel+' [data-row]').map(el=>Object.fromEntries(keys.map(k=>[k,el.querySelector(`[data-f=${k}]`).value.trim()])));
+const renderLists=()=>{$('#bList').innerHTML=listEd(C.blocklist,[['number','Number'],['note','Why','flex:1']],'blocklist');$('#sList').innerHTML=listEd(C.speed_dials,[['code','Code (*000-*099)','width:150px'],['name','Name'],['number','Number or extension']],'speed_dials')};
+$('#bAdd').onclick=()=>{C.blocklist=readList('#bList',['number','note']);C.blocklist.push({number:'',note:''});renderLists()};
+$('#sAdd').onclick=()=>{C.speed_dials=readList('#sList',['code','name','number']);C.speed_dials.push({code:'',name:'',number:''});renderLists()};
+$('#bSave').onclick=()=>save('blocklist',readList('#bList',['number','note']),'#bMsg',renderLists);
+$('#sSave').onclick=()=>save('speed_dials',readList('#sList',['code','name','number']),'#sMsg',renderLists);
+
+/* ---------------- common */
+const save=(section,value,msg,again)=>api(`/api/pbx/${section}`,{method:'POST',body:JSON.stringify({value})}).then(r=>{C[section]=r.value;again();say(msg,'Saved. '+r.applies,true);return load(true)}).catch(err=>{say(msg,err.message);throw err});
+const perms=()=>{const can=D.can;
+ $$('#s-numbers .card,#s-groups .card,#s-lists .card,#s-hours .card,#s-queues #qAdd,#s-queues #qSave').forEach(el=>el.classList.toggle('ro',!can.routing));
+ if(!can.routing)$$('#s-groups [data-gmem]').forEach(b=>b.style.pointerEvents='auto');
+ $('#s-features .card').classList.toggle('ro',!can.features);
+ $('#who').textContent=can.routing?(can.features?'You can change everything here.':'You can change routing, queues, ring groups, hours, blocklist and speed dials. Features are for administrators.')
+  :`You can change phone settings, queue skill levels and ring group members for ${can.team?'your team ('+can.team+')':'agents'}. Other settings are shown read-only.`};
+const renderAll=()=>{renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
+const load=quiet=>api('/api/pbx').then(d=>{D=d;C=JSON.parse(JSON.stringify(d.config));if(!quiet)renderAll();else{renderQueues();renderExt()}
+ $('#conn').textContent=d.connected?'FastPay Blue connected':'FastPay Blue not connected yet (practice)';});
+const show=h=>{const id=(h||'#ext').slice(1);$$('.sec').forEach(s=>s.hidden=s.id!=='s-'+id);$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))};
+window.addEventListener('hashchange',()=>show(location.hash));
+document.addEventListener('DOMContentLoaded',()=>load().then(()=>show(location.hash)).catch(e=>say('#extMsg',e.message)));   // after nav.js (ccFetch)
+}
+</script>
+</body>
+</html>

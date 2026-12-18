@@ -1,0 +1,603 @@
+"""AI Remittance Contact Center platform: role pages, reports, supervisor actions, FastPay proxy.
+
+URLs
+  /login                 sign in
+  /agent                 agent desktop                (agent, supervisor)
+  /supervisor            live team view and approvals (supervisor, manager)
+  /manager               analytics and reports        (manager, compliance, supervisor, admin)
+  /admin                 configuration and API setup  (admin)
+  /api/...               JSON APIs used by the pages
+  /healthz, /metrics     for the load balancer and monitoring (block /metrics at the proxy)
+"""
+from __future__ import annotations
+
+import json
+import time
+from html import escape as html_escape
+from urllib.parse import quote
+
+import jwt
+import logging
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import httpx
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from sqlalchemy import case, func, select, text
+from sqlalchemy.orm import Session
+
+from . import db as dbm
+from .config import Settings, get_settings
+from .db import Base, get_db
+from .models import Call, Case, Customer, ServiceRequest, TransferSnapshot, User
+from .reports import FACE, FINAL, REPORTS, pct, to_csv
+from . import access
+from . import telephony
+from .phone import PHONE_ROLES, SUPERVISE
+from .security import (COOKIE, HOME, PAGES, audit, clear_failures, current_user, find_user, make_session, record_failure, require, too_many_attempts,
+                       verify_password)
+from .seed import seed
+from .seed_v2 import seed_ivr, seed_v2
+from .api_v2 import router as api_v2
+from .api_ivr import router as api_ivr
+from .api_access import router as api_access
+from .api_phone import router as api_phone
+from .api_pbx import router as api_pbx
+
+log = logging.getLogger("cc_platform")
+WEB = Path(__file__).resolve().parent.parent / "web"
+SCOPES = {  # what each role may ask the FastPay adapter for
+    "agent": "transactions:read rates:read payout:read beneficiary:verify",
+    "supervisor": "transactions:read rates:read payout:read beneficiary:verify operations:read",
+    "manager": "transactions:read rates:read payout:read",
+    "compliance": "transactions:read rates:read payout:read beneficiary:verify compliance:read",
+    "admin": "transactions:read rates:read payout:read beneficiary:verify operations:read",
+}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    s = get_settings()
+    if s.is_production and s.secret_key.get_secret_value().startswith("dev-only"):
+        raise RuntimeError("Set CC_SECRET_KEY before running in production")
+    eng = dbm.engine()
+    if s.database_url.startswith("sqlite"):
+        Base.metadata.create_all(eng)  # Postgres uses Alembic migrations (see migrations/)
+    if s.seed_demo_data:
+        if s.is_production:
+            log.warning("CC_SEED_DEMO_DATA ignored in production")
+        else:
+            with dbm._Session() as db:
+                if seed(db, s.demo_password.get_secret_value()):
+                    log.warning("Demo data created. Demo users: agent, supervisor, manager, compliance, admin")
+                    # Demo only: the shared demo accounts can't each have an authenticator, so two-step sign-in starts off.
+                    # Turn it on in Staff & access > Security policy. Production never seeds demo data.
+                    from . import settings_store as _ss
+                    _ss.put(db, "security", {"mfa_required_roles": []}, "demo-seed")
+                    db.commit()
+                if seed_v2(db):
+                    log.warning("Sample compliance, KYC, fraud and knowledge data created (fictional)")
+                if seed_ivr(db):
+                    log.warning("Sample IVR history created (fictional)")
+    yield
+
+
+app = FastAPI(title="Contact Center Platform", version="2.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app.include_router(api_v2)
+app.include_router(api_ivr)
+app.include_router(api_access)
+app.include_router(api_phone)
+app.include_router(api_pbx)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    data = getattr(request.state, "session", None)
+    # Sliding idle timeout: real activity renews the session; background polling (X-CC-Background) does not.
+    if data and resp.status_code < 400 and not request.headers.get("x-cc-background") and request.url.path != "/logout":
+        s = get_settings()
+        now = int(time.time())
+        if now - int(data.get("la", 0)) > 30:
+            exp = int(data["exp"])
+            tok = jwt.encode({**data, "la": now}, s.secret_key.get_secret_value(), algorithm="HS256")
+            resp.set_cookie(COOKIE, tok, httponly=True, samesite="strict", secure=s.cookie_secure or s.environment != "development", max_age=max(0, exp - now), path="/")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")  # microphone: the browser phone
+    if request.url.path.startswith("/api/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp
+
+
+@app.exception_handler(HTTPException)
+async def http_errors(request: Request, exc: HTTPException):
+    wants_html = "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/")
+    if wants_html and exc.status_code == 401:
+        return RedirectResponse(f"/login?next={request.url.path}&why={quote(str(exc.detail))}", 303)
+    if exc.status_code == 428:
+        return RedirectResponse("/account", 303) if wants_html else JSONResponse({"error": exc.detail, "fix": "/account"}, 428)
+    if wants_html and exc.status_code == 403:
+        return HTMLResponse(page_shell("No access", f"<h1>You don't have access to this page</h1><p>{exc.detail}</p><p><a href='/'>Go to your home page</a></p>"), 403)
+    return JSONResponse({"error": exc.detail}, exc.status_code)
+
+
+# ------------------------------------------------------------------ health
+@app.get("/healthz", include_in_schema=False)
+def healthz(db: Session = Depends(get_db)):
+    db.execute(text("select 1"))
+    return {"status": "ok"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics(db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    vals = {
+        "cc_open_cases": db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.is_(None))),
+        "cc_overdue_cases": db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.is_(None), Case.due_at < now)),
+        "cc_pending_approvals": db.scalar(select(func.count()).select_from(ServiceRequest).where(ServiceRequest.status == "pending")),
+        "cc_kyc_blocked_accounts": db.scalar(select(func.count()).select_from(Customer).where(Customer.account_status.in_(["disabled", "restricted"]))),
+        "cc_calls_last_hour": db.scalar(select(func.count()).select_from(Call).where(Call.started_at > now - timedelta(hours=1))),
+    }
+    return PlainTextResponse("".join(f"# TYPE {k} gauge\n{k} {v or 0}\n" for k, v in vals.items()))
+
+
+# ------------------------------------------------------------------ sign-in and pages
+def page_shell(title: str, body: str) -> str:
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>body{{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f4f6f9;color:#111827}}main{{background:#fff;border:1px solid #e2e6ec;border-radius:12px;padding:32px;max-width:440px}}a{{color:#1d4ed8}}</style></head><body><main>{body}</main></body></html>"""
+
+
+@app.get("/", include_in_schema=False)
+def root(request: Request, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
+    try:
+        user = current_user(request, db, s)
+    except HTTPException as e:
+        return RedirectResponse("/account" if e.status_code == 428 else "/login", 303)
+    return RedirectResponse(HOME[user.role], 303)
+
+
+@app.get("/login", include_in_schema=False)
+def login_page(s: Settings = Depends(get_settings)):
+    html = (WEB / "login.html").read_text()
+    demo = "" if s.is_production or not s.seed_demo_data else '<p class="demo">Demo sign-ins: <b>agent</b>, <b>supervisor</b>, <b>manager</b>, <b>compliance</b>, <b>admin</b>. Password: ask your administrator (set by CC_DEMO_PASSWORD).</p>'
+    return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", s.company_name))
+
+
+def _session_cookie(resp, token: str, s: Settings, db: Session):
+    resp.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=s.cookie_secure or s.environment != "development",
+                    max_age=int(access.cfg(db)["absolute_hours"]) * 3600, path="/")
+
+
+def _dest(next_: str, user: User) -> str:
+    return next_ if next_ in PAGES and user.role in PAGES[next_] else HOME[user.role]
+
+
+@app.post("/login", include_in_schema=False)
+def login(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/"), db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
+    ip = request.client.host if request.client else None
+    key = f"{ip or '-'}:{username.lower()}"
+    if too_many_attempts(key):  # also slows guessing of usernames that don't exist
+        return RedirectResponse("/login?error=locked", 303)
+    user = find_user(db, username)
+    if user and user.active and access.is_locked(user):
+        audit(db, user, "login_refused_locked", ip=ip)
+        db.commit()
+        return RedirectResponse("/login?error=locked", 303)
+    if not user or not user.active or not verify_password(password, user.password_hash):
+        record_failure(key)
+        if user and user.active and access.register_failure(db, user):
+            audit(db, user, "account_locked", detail=f"{access.cfg(db)['lockout_attempts']} wrong passwords", ip=ip)
+        audit(db, None, "login_failed", username[:80], ip=ip)
+        db.commit()
+        return RedirectResponse("/login?error=1", 303)
+    if not access.admin_ip_ok(db, user, ip):
+        audit(db, user, "login_refused_ip", detail=ip, ip=ip)
+        db.commit()
+        return RedirectResponse("/login?error=ip", 303)
+    clear_failures(key)
+    if user.mfa_enabled:  # step 2: short-lived ticket, then the authenticator code
+        ticket = jwt.encode({"sub": str(user.id), "sv": user.session_version or 0, "p": "mfa", "exp": datetime.utcnow() + timedelta(minutes=5)},
+                            s.secret_key.get_secret_value(), algorithm="HS256")
+        resp = RedirectResponse(f"/login/mfa?next={quote(_dest(next, user))}", 303)
+        resp.set_cookie("cc_mfa", ticket, httponly=True, samesite="strict", secure=s.cookie_secure or s.environment != "development", max_age=300, path="/login")
+        db.commit()
+        return resp
+    access.register_success(user)
+    audit(db, user, "login", ip=ip)
+    db.commit()
+    resp = RedirectResponse(_dest(next, user), 303)
+    _session_cookie(resp, make_session(user, s, db), s, db)
+    return resp
+
+
+MFA_PAGE = """<h1 style="font-size:22px;margin:0 0 6px">Two-step sign-in</h1><p style="color:#5d6573;margin:0 0 16px">Enter the 6-digit code from your authenticator app.</p>
+{err}<form method="post" action="/login/mfa" autocomplete="off"><input type="hidden" name="next" value="{next}">
+<label style="display:block;font-weight:600;font-size:14px">Code<input name="code" inputmode="numeric" pattern="[0-9 ]{{6,7}}" maxlength="7" required autofocus autocomplete="one-time-code"
+ style="display:block;width:100%;box-sizing:border-box;font:600 24px/1 ui-monospace,monospace;letter-spacing:.3em;text-align:center;padding:12px;margin-top:6px;border:1px solid #d0d5dd;border-radius:8px"></label>
+<button style="margin-top:16px;width:100%;min-height:46px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font:inherit;font-weight:700;cursor:pointer">Verify</button></form>
+<p style="font-size:13px;color:#5d6573;margin-top:16px">Lost your phone? Ask an administrator to reset your two-step sign-in. <a href="/login">Start again</a></p>"""
+
+
+def _mfa_user(request: Request, db: Session, s: Settings) -> User | None:
+    try:
+        t = jwt.decode(request.cookies.get("cc_mfa", ""), s.secret_key.get_secret_value(), algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    u = db.get(User, int(t["sub"])) if t.get("p") == "mfa" else None
+    return u if u and u.active and u.mfa_enabled and int(t.get("sv", 0)) == (u.session_version or 0) else None
+
+
+@app.get("/login/mfa", include_in_schema=False)
+def mfa_page(request: Request, next: str = "/", error: str = "", db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
+    if not _mfa_user(request, db, s):
+        return RedirectResponse("/login", 303)
+    err = ('<p role="alert" style="background:#fdecea;color:#b42318;border-radius:8px;padding:10px 12px">'
+           "That code didn't work. Wait for the next one and try again.</p>") if error else ""
+    return HTMLResponse(page_shell("Two-step sign-in", MFA_PAGE.format(err=err, next=html_escape(next))))
+
+
+@app.post("/login/mfa", include_in_schema=False)
+def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
+    ip = request.client.host if request.client else None
+    user = _mfa_user(request, db, s)
+    if not user or access.is_locked(user):
+        return RedirectResponse("/login?error=locked" if user else "/login", 303)
+    step = access.check_totp(access.unseal(user.mfa_secret, s.secret_key.get_secret_value()), code, user.mfa_last_step)
+    if step is None:
+        locked = access.register_failure(db, user)
+        audit(db, user, "mfa_failed", ip=ip)
+        db.commit()
+        return RedirectResponse("/login?error=locked" if locked else f"/login/mfa?error=1&next={quote(next)}", 303)
+    user.mfa_last_step = step
+    access.register_success(user)
+    audit(db, user, "login", detail="password + two-step code", ip=ip)
+    db.commit()
+    resp = RedirectResponse(_dest(next, user), 303)
+    resp.delete_cookie("cc_mfa", path="/login")
+    _session_cookie(resp, make_session(user, s, db, mfa=True), s, db)
+    return resp
+
+
+@app.get("/logout", include_in_schema=False)
+def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
+    try:
+        data = jwt.decode(request.cookies.get(COOKIE, ""), s.secret_key.get_secret_value(), algorithms=["HS256"], options={"verify_exp": False})
+        u = db.get(User, int(data["sub"]))
+        if u:
+            audit(db, u, "logout", ip=request.client.host if request.client else None)
+            db.commit()
+    except (jwt.PyJWTError, KeyError, ValueError):
+        pass
+    resp = RedirectResponse("/login?out=1", 303)
+    resp.delete_cookie(COOKIE, path="/")
+    return resp
+
+
+PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
+               "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system"}
+
+
+def serve_page(name: str, path: str, user: User) -> HTMLResponse:
+    if user.role not in PAGES[path]:
+        raise HTTPException(403, f"This page is for: {', '.join(sorted(PAGES[path]))}.")
+    html = (WEB / name).read_text()
+    links = [{"href": p, "label": PAGE_LABELS[p]} for p, roles in PAGES.items() if user.role in roles and p != "/account"]
+    boot = {"user": {"name": user.full_name, "username": user.username, "role": user.role}, "links": links, "current": path}
+    inject = f"<script>window.CC={json.dumps(boot)};window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
+    if path in PHONE_PAGES and user.role in PHONE_ROLES:   # FastPay Blue phone in the page
+        inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
+    if path == "/supervisor" and user.role in SUPERVISE:   # live monitor
+        inject += "<script src='/static/live.js' defer></script>"
+    return HTMLResponse(html.replace("</head>", inject + "</head>", 1))
+
+
+@app.get("/account", include_in_schema=False)
+def account_page(user: User = Depends(current_user)):
+    return serve_page("account.html", "/account", user)
+
+
+@app.get("/staff", include_in_schema=False)
+def staff_page(user: User = Depends(current_user)):
+    return serve_page("staff.html", "/staff", user)
+
+
+@app.get("/agent", include_in_schema=False)
+def agent_page(user: User = Depends(current_user)):
+    return serve_page("agent.html", "/agent", user)
+
+
+@app.get("/supervisor", include_in_schema=False)
+def supervisor_page(user: User = Depends(current_user)):
+    return serve_page("supervisor.html", "/supervisor", user)
+
+
+@app.get("/manager", include_in_schema=False)
+def manager_page(user: User = Depends(current_user)):
+    return serve_page("manager.html", "/manager", user)
+
+
+@app.get("/compliance", include_in_schema=False)
+def compliance_page(user: User = Depends(current_user)):
+    return serve_page("compliance.html", "/compliance", user)
+
+
+@app.get("/ivr", include_in_schema=False)
+def ivr_page(user: User = Depends(current_user)):
+    return serve_page("ivr.html", "/ivr", user)
+
+
+@app.get("/knowledge", include_in_schema=False)
+def knowledge_page(user: User = Depends(current_user)):
+    return serve_page("knowledge.html", "/knowledge", user)
+
+
+@app.get("/phone", include_in_schema=False)
+def my_phone_page(user: User = Depends(current_user)):
+    return serve_page("phone.html", "/phone", user)
+
+
+@app.get("/pbx", include_in_schema=False)
+def pbx_page(user: User = Depends(current_user)):
+    return serve_page("pbx.html", "/pbx", user)
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page(user: User = Depends(current_user)):
+    return serve_page("admin.html", "/admin", user)
+
+
+@app.get("/static/nav.js", include_in_schema=False)
+def nav_js():
+    return Response((WEB / "nav.js").read_text(), media_type="application/javascript", headers={"Cache-Control": "max-age=300"})
+
+
+PHONE_PAGES = {"/agent", "/supervisor", "/manager", "/compliance", "/phone", "/pbx"}
+STATIC_JS = {"phone.js", "live.js", "jssip.min.js"}
+
+
+@app.get("/static/{name}", include_in_schema=False)
+def static_js(name: str):
+    if name not in STATIC_JS:
+        raise HTTPException(404, "Not found")
+    return Response((WEB / name).read_text(), media_type="application/javascript", headers={"Cache-Control": "max-age=300"})
+
+
+@app.get("/api/me")
+def me(user: User = Depends(current_user)):
+    return {"name": user.full_name, "username": user.username, "role": user.role, "home": HOME[user.role]}
+
+
+# ------------------------------------------------------------------ reports
+def _params(request: Request) -> dict:
+    p = dict(request.query_params)
+    for k in ("from", "to"):
+        if p.get(k):
+            try:
+                p[k] = date.fromisoformat(p[k])
+            except ValueError:
+                raise HTTPException(422, f"{k} must be a date like 2026-11-30")
+    for k in ("days", "hours", "min_days"):
+        if p.get(k) and not str(p[k]).isdigit():
+            raise HTTPException(422, f"{k} must be a whole number")
+    return p
+
+
+@app.get("/api/reports")
+def list_reports(user: User = Depends(current_user)):
+    return [{"id": r.id, "title": r.title, "group": r.group, "description": r.description, "params": r.params} for r in REPORTS.values() if user.role in r.roles]
+
+
+def _run(report_id: str, request: Request, user: User, db: Session):
+    r = REPORTS.get(report_id)
+    if not r:
+        raise HTTPException(404, "No such report")
+    if user.role not in r.roles:
+        raise HTTPException(403, "Your role can't run this report")
+    result = r.run(db, _params(request), user)
+    result.setdefault("params", r.params)
+    return r, result
+
+
+@app.get("/api/reports/{report_id}.csv")
+def export_report(report_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    r, result = _run(report_id, request, user, db)
+    audit(db, user, "report_exported", report_id, f"{len(result['rows'])} rows")
+    db.commit()
+    name = f"{r.id}_{date.today().isoformat()}.csv"
+    return Response("﻿" + to_csv(result), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/api/reports/{report_id}")
+def run_report(report_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    r, result = _run(report_id, request, user, db)
+    audit(db, user, "report_viewed", report_id, f"{len(result['rows'])} rows")
+    db.commit()
+    return {"id": r.id, "title": r.title, "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z", **result}
+
+
+@app.get("/api/dashboard")
+def dashboard(request: Request, user: User = Depends(require("manager", "compliance", "supervisor", "admin")), db: Session = Depends(get_db)):
+    p = _params(request)
+    to = p.get("to") or date.today()
+    fr = p.get("from") or to - timedelta(days=29)
+    a, b = datetime.combine(fr, datetime.min.time()), datetime.combine(to, datetime.max.time())
+    span = b - a
+    pa, pb = a - span - timedelta(microseconds=1), a - timedelta(microseconds=1)
+    now = datetime.utcnow()
+
+    def call_kpis(x, y):
+        n = db.scalar(select(func.count()).select_from(Call).where(Call.started_at.between(x, y))) or 0
+        ab = db.scalar(select(func.count()).select_from(Call).where(Call.started_at.between(x, y), Call.handled_by == "abandoned")) or 0
+        ai = db.scalar(select(func.count()).select_from(Call).where(Call.started_at.between(x, y), Call.handled_by == "ai")) or 0
+        csat = db.scalar(select(func.avg(Call.csat)).where(Call.started_at.between(x, y)))
+        wait = db.scalar(select(func.avg(Call.wait_s)).where(Call.started_at.between(x, y), Call.handled_by == "human"))
+        fcr = db.scalar(select(func.avg(case((Call.first_contact_resolved.is_(True), 1.0), else_=0.0))).where(Call.started_at.between(x, y), Call.handled_by != "abandoned"))
+        return {"calls": n, "containment": pct(ai, n - ab), "abandon": pct(ab, n), "csat": round(csat, 2) if csat else None, "wait": round(wait or 0), "fcr": round(100 * (fcr or 0), 1)}
+
+    cur, prev = call_kpis(a, b), call_kpis(pa, pb)
+    resolved = db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.between(a, b))) or 0
+    met = db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.between(a, b), Case.resolved_at <= Case.due_at)) or 0
+    kpi = {
+        **cur, "prev": prev,
+        "open_cases": db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.is_(None))),
+        "overdue_cases": db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.is_(None), Case.due_at < now)),
+        "sla_met": pct(met, resolved),
+        "kyc_blocked": db.scalar(select(func.count()).select_from(Customer).where(Customer.account_status.in_(["disabled", "restricted"]))),
+        "kyc_expiring_30": db.scalar(select(func.count()).select_from(Customer).where(Customer.kyc_expiry.between(date.today(), date.today() + timedelta(days=30)), Customer.account_status == "active")),
+        "transfers_stuck": db.scalar(select(func.count()).select_from(TransferSnapshot).where(TransferSnapshot.status.not_in(FINAL), TransferSnapshot.created_at < now - timedelta(hours=24))),
+        "pending_approvals": db.scalar(select(func.count()).select_from(ServiceRequest).where(ServiceRequest.status == "pending")),
+    }
+    daily = REPORTS["cc_daily"].run(db, {"from": fr, "to": to}, user)["rows"]
+    intents = REPORTS["cc_intents"].run(db, {"from": fr, "to": to}, user)["rows"][:8]
+    return {"from": fr.isoformat(), "to": to.isoformat(), "kpi": kpi, "daily": daily, "intents": intents}
+
+
+# ------------------------------------------------------------------ supervisor
+@app.get("/api/supervisor/overview")
+def supervisor_overview(user: User = Depends(require("supervisor", "manager")), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    today = datetime.combine(now.date(), datetime.min.time())
+    agents = []
+    for u in db.scalars(select(User).where(User.role == "agent", User.active.is_(True)).order_by(User.full_name)):
+        n, aht, csat = db.execute(select(func.count(Call.id), func.avg(Call.handle_s), func.avg(Call.csat)).where(Call.agent_id == u.id, Call.started_at >= today)).one()
+        agents.append({"id": u.id, "name": u.full_name, "status": u.status, "languages": u.languages, "calls_today": n, "aht_s": round(aht or 0), "csat": round(csat, 2) if csat else None})
+    hour = db.execute(select(Call.language, func.count(), func.sum(case((Call.handled_by == "abandoned", 1), else_=0)), func.avg(Call.wait_s))
+                      .where(Call.started_at > now - timedelta(hours=1)).group_by(Call.language)).all()
+    queues = [{"language": l, "calls_last_hour": n, "abandoned": ab or 0, "avg_wait_s": round(w or 0),
+               "agents_free": sum(1 for a in agents if a["status"] == "available" and l in (a["languages"] or ""))} for l, n, ab, w in hour]
+    at_risk = []
+    for c in db.scalars(select(Case).where(Case.resolved_at.is_(None), Case.due_at < now + timedelta(hours=24)).order_by(Case.due_at).limit(40)):
+        at_risk.append({"id": c.id, "category": c.category, "priority": c.priority, "department": c.department, "due": c.due_at.isoformat(timespec="minutes"),
+                        "overdue": c.due_at < now, "assignee_id": c.assignee_id})
+    names = {u.id: u.full_name for u in db.scalars(select(User))}
+    approvals = [{"id": r.id, "type": r.type, "transfer": r.transfer_ref, "amount_usd": r.amount_usd, "reason": r.reason, "requested_by": names.get(r.requested_by),
+                  "requested_at": r.requested_at.isoformat(timespec="minutes"), "needs_manager": r.amount_usd > 1000 or r.type == "hold"}
+                 for r in db.scalars(select(ServiceRequest).where(ServiceRequest.status == "pending").order_by(ServiceRequest.requested_at))]
+    review = [{"id": c.id, "time": c.started_at.isoformat(timespec="minutes"), "language": c.language, "intent": c.intent, "handled_by": c.handled_by,
+               "outcome": (c.disposition or "").replace("_", " "), "csat": c.csat}
+              for c in db.scalars(select(Call).where(Call.handled_by.in_(["ai", "ai_then_human"]), Call.ai_reviewed.is_(False)).order_by(Call.started_at.desc()).limit(15))]
+    to_review = db.scalar(select(func.count()).select_from(Call).where(Call.handled_by.in_(["ai", "ai_then_human"]), Call.ai_reviewed.is_(False)))
+    staff = [{"id": u.id, "name": u.full_name} for u in db.scalars(select(User).where(User.role.in_(["agent", "supervisor"]), User.active.is_(True)).order_by(User.full_name))]
+    today_calls = db.execute(select(func.count(), func.sum(case((Call.handled_by == "ai", 1), else_=0)), func.sum(case((Call.handled_by == "abandoned", 1), else_=0)))
+                             .where(Call.started_at >= today)).one()
+    return {"now": now.isoformat(timespec="seconds") + "Z", "agents": agents, "queues": queues, "at_risk": at_risk, "approvals": approvals,
+            "review": review, "to_review": to_review, "staff": staff, "names": names,
+            "today": {"calls": today_calls[0], "ai": today_calls[1] or 0, "abandoned": today_calls[2] or 0,
+                      "available": sum(a["status"] == "available" for a in agents), "on_call": sum(a["status"] == "on_call" for a in agents)}}
+
+
+@app.post("/api/requests/{req_id}/decision")
+def decide(req_id: str, request: Request, decision: str = Body(..., embed=True), note: str = Body("", embed=True),
+           user: User = Depends(require("supervisor", "manager", "compliance")), db: Session = Depends(get_db)):
+    r = db.get(ServiceRequest, req_id)
+    if not r:
+        raise HTTPException(404, "No such request")
+    if r.status != "pending":
+        raise HTTPException(409, "This request has already been decided")
+    if decision not in ("approved", "rejected"):
+        raise HTTPException(422, "decision must be approved or rejected")
+    if r.requested_by == user.id:
+        raise HTTPException(403, "You can't approve your own request (four-eyes rule)")
+    if (r.amount_usd > 1000 or r.type == "hold") and user.role == "supervisor" and decision == "approved":
+        raise HTTPException(403, "Holds and amounts over 1,000 USD need a manager or compliance officer")
+    r.status, r.decided_by, r.decided_at, r.decision_note = decision, user.id, datetime.utcnow(), note[:200]
+    audit(db, user, f"request_{decision}", r.id, f"{r.type} {r.transfer_ref} {r.amount_usd} USD. {note[:200]}", request.client.host if request.client else None)
+    db.commit()
+    return {"id": r.id, "status": r.status}
+
+
+@app.post("/api/cases/{case_id}/assign")
+def assign(case_id: str, request: Request, assignee_id: int = Body(..., embed=True), user: User = Depends(require("supervisor", "manager")), db: Session = Depends(get_db)):
+    c = db.get(Case, case_id)
+    target = db.get(User, assignee_id)
+    if not c or not target or target.role not in ("agent", "supervisor"):
+        raise HTTPException(404, "Case or person not found")
+    old = c.assignee_id
+    c.assignee_id = assignee_id
+    audit(db, user, "case_assigned", c.id, f"{old} -> {assignee_id}", request.client.host if request.client else None)
+    db.commit()
+    return {"id": c.id, "assignee_id": assignee_id}
+
+
+@app.post("/api/calls/{call_id}/reviewed")
+def mark_reviewed(call_id: int, request: Request, user: User = Depends(require("supervisor", "manager")), db: Session = Depends(get_db)):
+    c = db.get(Call, call_id)
+    if not c or c.handled_by not in ("ai", "ai_then_human"):
+        raise HTTPException(404, "No such AI call")
+    c.ai_reviewed = True
+    audit(db, user, "ai_call_reviewed", str(call_id), ip=request.client.host if request.client else None)
+    db.commit()
+    return {"id": call_id, "reviewed": True}
+
+
+@app.get("/api/agent/cases")
+def my_cases(user: User = Depends(require("agent", "supervisor")), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    return [{"id": c.id, "category": c.category, "priority": c.priority, "status": c.status, "due": c.due_at.isoformat(timespec="minutes"), "overdue": c.due_at < now}
+            for c in db.scalars(select(Case).where(Case.assignee_id == user.id, Case.resolved_at.is_(None)).order_by(Case.due_at).limit(50))]
+
+
+# Statuses an agent may set by hand. "on_call" is set by the phone system, never from the browser.
+AGENT_STATUSES = {"available": "Available", "break": "On break", "wrap_up": "After-call work", "offline": "Offline"}
+
+
+@app.get("/api/agent/overview")
+def agent_overview(user: User = Depends(require("agent", "supervisor")), db: Session = Depends(get_db)):
+    """The agent's own figures for today, plus load on the queues for the languages they speak. Read from call records only."""
+    now = datetime.utcnow()
+    today = datetime.combine(now.date(), datetime.min.time())
+    n, aht, csat, fcr_yes, fcr_known = db.execute(
+        select(func.count(Call.id), func.avg(Call.handle_s), func.avg(Call.csat),
+               func.sum(case((Call.first_contact_resolved.is_(True), 1), else_=0)),
+               func.sum(case((Call.first_contact_resolved.is_not(None), 1), else_=0)))
+        .where(Call.agent_id == user.id, Call.started_at >= today)).one()
+    langs = [l.strip() for l in (user.languages or "").split(",") if l.strip()]
+    others = list(db.scalars(select(User).where(User.role == "agent", User.active.is_(True), User.id != user.id)))
+    queues = []
+    for lang in langs:
+        calls, waits = db.execute(select(func.count(Call.id), func.avg(Call.wait_s)).where(Call.language == lang, Call.started_at > now - timedelta(hours=1))).one()
+        free = sum(1 for o in others if o.status == "available" and lang in [x.strip() for x in (o.languages or "").split(",")])
+        queues.append({"language": lang, "calls_last_hour": calls, "avg_wait_s": round(waits or 0), "colleagues_free": free})
+    open_cases = db.scalar(select(func.count()).select_from(Case).where(Case.assignee_id == user.id, Case.resolved_at.is_(None))) or 0
+    overdue = db.scalar(select(func.count()).select_from(Case).where(Case.assignee_id == user.id, Case.resolved_at.is_(None), Case.due_at < now)) or 0
+    return {"status": user.status, "statuses": AGENT_STATUSES, "languages": langs,
+            "today": {"calls": n, "aht_s": round(aht) if aht else None, "csat": round(csat, 2) if csat else None,
+                      "fcr_pct": pct(fcr_yes or 0, fcr_known or 0)},
+            "queues": queues, "cases": {"open": open_cases, "overdue": overdue}}
+
+
+@app.post("/api/agent/status")
+def agent_status(request: Request, background: BackgroundTasks, status: str = Body(..., embed=True), user: User = Depends(require("agent", "supervisor")),
+                 db: Session = Depends(get_db)):
+    if status not in AGENT_STATUSES:
+        raise HTTPException(422, "status must be one of: " + ", ".join(AGENT_STATUSES))
+    old, user.status = user.status, status
+    audit(db, user, "agent_status", user.username, f"{old} -> {status}", request.client.host if request.client else None)
+    db.commit()
+    # FastPay Blue: only Available agents get queue calls (pause the phone in every queue otherwise)
+    background.add_task(telephony.set_queue_state, telephony.extension_of(db, user), status == "available")
+    return {"status": user.status}
+
+
+# ------------------------------------------------------------------ FastPay adapter proxy
+@app.api_route("/api/fastpay/{path:path}", methods=["GET", "POST"])
+async def fastpay_proxy(path: str, request: Request, user: User = Depends(current_user), s: Settings = Depends(get_settings), db: Session = Depends(get_db)):
+    """Browser -> platform -> adapter. The platform sets the adapter scopes from the user's role; scopes sent by the browser are ignored."""
+    if not path.startswith("v1/") or ".." in path:
+        raise HTTPException(404, "Not found")
+    headers = {"X-User-Scopes": SCOPES[user.role], "X-Call-Id": request.headers.get("x-call-id") or f"WEB-{user.username}-{int(datetime.utcnow().timestamp())}",
+               "Content-Type": request.headers.get("content-type", "application/json")}
+    body = await request.body() if request.method == "POST" else None
+    try:
+        async with httpx.AsyncClient(timeout=s.adapter_timeout_seconds) as client:
+            r = await client.request(request.method, f"{s.adapter_url.rstrip('/')}/{path}", params=request.query_params, content=body, headers=headers)
+    except httpx.HTTPError:
+        return JSONResponse({"code": "ADAPTER_UNREACHABLE", "message": "The FastPay adapter isn't answering. Tell IT."}, 503)
+    if request.method == "POST":
+        audit(db, user, "fastpay_request", path[:80], f"status {r.status_code}")
+        db.commit()
+    return Response(r.content, r.status_code, media_type=r.headers.get("content-type", "application/json"))

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervisor · FastPay Contact Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
+   IDEA: a bank's back-office control panel: left rail, breadcrumb, KPI tiles, ruled tables
+   PICTURE: the working console itself — module board, SLA clock, phase timeline
+   COLOUR and TYPE: cool grey ground, white panels, one brand accent set from the client's own logo colour; Inter
+   LAYOUT: fixed sidebar with logo, sticky top bar, KPI row, one card per section; rail becomes top strip on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.kpi span{font-size:13px;color:var(--mute)}.kpi b{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi b.warn{color:var(--danger)}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+.card+.card{margin-top:16px}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}.st::before{content:"";width:9px;height:9px;border-radius:50%;background:#98a2b3}
+.st.available::before{background:#12b76a}.st.on_call::before{background:#1d4ed8}.st.wrap_up::before{background:#f79009}.st.break::before{background:#98a2b3}
+.appr{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px}.appr .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.appr .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}.appr input{flex:1;min-width:160px}
+button.reject{background:var(--panel);color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,var(--line))}
+.od{color:var(--danger);font-weight:600}.upd{font-size:13px;color:var(--mute)}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brandbox"><div class="wm">FastPAY</div><small>Supervisor</small></div>
+  <nav id="tabs" aria-label="Sections">
+    <a href="#team">Team now</a><a href="#approvals">Approvals</a><a href="#cases">Cases at risk</a><a href="#review">AI calls to review</a>
+  </nav>
+</aside>
+<div>
+  <div class="topbar">
+    <div><div class="crumb">Contact center › Supervisor</div><h1>Team today</h1></div>
+    <div class="ctl" style="display:flex;gap:10px;align-items:center"><span class="upd" id="upd"></span><button class="ghost" id="refresh">Refresh</button></div>
+  </div>
+  <div class="content"><div class="kpis" id="kpis"></div>
+    <div class="grid">
+      <div>
+        <section class="card" id="team"><h2>Agents</h2><div id="agents"></div></section>
+        <section class="card" id="cases"><h2>Cases due within 24 hours or overdue</h2><p class="mute">Reassign a case if its owner is busy or away.</p><div id="risk"></div></section>
+      </div>
+      <div>
+        <section class="card" id="approvals"><h2>Approvals waiting</h2><p class="mute">Refunds, reversals, cancellations and holds raised by agents. You can't approve your own requests. Holds and amounts over 1,000 USD need a manager or compliance officer.</p><div id="appr"></div></section>
+        <section class="card"><h2>Queues in the last hour</h2><div id="queues"></div></section>
+        <section class="card" id="review"><h2>AI calls to review <span class="tag" id="revc"></span></h2><p class="mute">Check that the AI voice agent gave correct, approved answers. Mark each one reviewed.</p><div id="rev"></div></section>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)};
+const t=v=>new Date(v+'Z').toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const secs=s=>s>=60?Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s':s+'s';
+const ST={available:'Available',on_call:'On a call',wrap_up:'Wrap-up',break:'On break',offline:'Offline'};
+let D=null;
+const load=async(bg)=>{try{D=await ccFetch('/api/supervisor/overview',bg?{headers:{'X-CC-Background':'1'}}:{})}catch(e){$('#kpis').innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}draw();$('#upd').textContent='Updated '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+const draw=()=>{const d=D,T=d.today;const overdue=d.at_risk.filter(c=>c.overdue).length;
+ $('#kpis').innerHTML=[['Calls today',T.calls],['Handled by AI today',T.ai],['Abandoned today',T.abandoned,T.abandoned>0.08*T.calls],['Agents available',T.available,T.available===0],['On a call',T.on_call],['Approvals waiting',d.approvals.length,d.approvals.length>0],['Cases overdue',overdue,overdue>0]]
+  .map(([l,v,w])=>`<div class="kpi"><span>${l}</span><b class="${w?'warn':''}">${Number(v).toLocaleString('en-US')}</b></div>`).join('');
+ $('#agents').innerHTML=`<div class="scroll"><table class="stack"><thead><tr><th>Agent</th><th>Status</th><th>Languages</th><th class="n">Calls today</th><th class="n">Avg handle</th><th class="n">CSAT</th></tr></thead><tbody>
+  ${d.agents.map(a=>`<tr><td><b>${esc(a.name)}</b></td><td><span class="st ${esc(a.status)}">${ST[a.status]||esc(a.status)}</span></td><td class="mute">${esc((a.languages||'').replace(/,/g,', '))}</td><td class="n">${a.calls_today}</td><td class="n">${a.calls_today?secs(a.aht_s):'–'}</td><td class="n">${a.csat??'–'}</td></tr>`).join('')}</tbody></table></div>`;
+ $('#queues').innerHTML=d.queues.length?`<table class="stack"><thead><tr><th>Language</th><th class="n">Calls</th><th class="n">Abandoned</th><th class="n">Avg wait</th><th class="n">Agents free</th></tr></thead><tbody>${d.queues.map(q=>`<tr><td><b>${esc(q.language)}</b></td><td class="n">${q.calls_last_hour}</td><td class="n">${q.abandoned}</td><td class="n">${secs(q.avg_wait_s)}</td><td class="n ${q.agents_free===0?'od':''}">${q.agents_free}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No calls in the last hour.</p>';
+ $('#appr').innerHTML=d.approvals.length?d.approvals.map(r=>`<div class="appr"><div class="top"><span><b>${esc(r.type[0].toUpperCase()+r.type.slice(1))}</b> · ${esc(r.transfer)} · <b>$${r.amount_usd.toLocaleString('en-US',{minimumFractionDigits:2})}</b></span>${r.needs_manager?'<span class="tag red">Manager or compliance</span>':''}</div>
+  <div class="mute">${esc(r.reason)} · asked by ${esc(r.requested_by)}, ${t(r.requested_at)} · ${esc(r.id)}</div>
+  <div class="act"><input type="text" placeholder="Note (optional)" data-note="${esc(r.id)}" aria-label="Note for ${esc(r.id)}"><button data-dec="approved" data-id="${esc(r.id)}">Approve</button><button class="reject" data-dec="rejected" data-id="${esc(r.id)}">Reject</button></div></div>`).join(''):'<p class="empty">Nothing waiting. </p>';
+ const opts=sel=>`<option value="">Unassigned</option>`+d.staff.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
+ $('#risk').innerHTML=d.at_risk.length?`<div class="scroll"><table class="stack"><thead><tr><th>Case</th><th>Type</th><th>Priority</th><th>Due</th><th>Owner</th></tr></thead><tbody>${d.at_risk.map(c=>`<tr><td><b>${esc(c.id)}</b><div class="mute">${esc(c.department)}</div></td><td>${esc(c.category)}</td><td><span class="tag ${c.priority==='P1'?'red':''}">${esc(c.priority)}</span></td><td class="${c.overdue?'od':''}">${c.overdue?'Overdue · ':''}${t(c.due)}</td><td><select data-assign="${esc(c.id)}" aria-label="Owner of ${esc(c.id)}">${opts(c.assignee_id)}</select></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">No cases at risk.</p>';
+ $('#revc').textContent=d.to_review.toLocaleString('en-US')+' waiting';
+ $('#rev').innerHTML=d.review.length?d.review.map(c=>`<div class="appr"><div class="top"><span><b>${esc(c.intent)}</b> · ${esc(c.language)}</span><span class="mute">${t(c.time)}</span></div><div class="mute">${c.handled_by==='ai'?'AI alone':'AI, then a person'} · ${esc(c.outcome||'no outcome')}${c.csat?' · CSAT '+c.csat:''}</div><div class="act"><button class="ghost" data-rev="${c.id}">Mark reviewed</button></div></div>`).join(''):'<p class="empty">All AI calls reviewed.</p>'};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id==='refresh')return load();
+ if(b.dataset.dec){const id=b.dataset.id,note=($(`[data-note="${id}"]`)||{}).value||'';b.disabled=true;
+  try{await ccFetch(`/api/requests/${id}/decision`,{method:'POST',body:JSON.stringify({decision:b.dataset.dec,note})});toast(`${id} ${b.dataset.dec}`);load()}catch(err){toast(err.message);b.disabled=false}}
+ if(b.dataset.rev){b.disabled=true;try{await ccFetch(`/api/calls/${b.dataset.rev}/reviewed`,{method:'POST'});toast('Marked reviewed');load()}catch(err){toast(err.message);b.disabled=false}}});
+document.addEventListener('change',async e=>{const s=e.target;if(!s.dataset.assign||!s.value)return;
+ try{await ccFetch(`/api/cases/${s.dataset.assign}/assign`,{method:'POST',body:JSON.stringify({assignee_id:+s.value})});toast(`${s.dataset.assign} reassigned`)}catch(err){toast(err.message);load()}});
+const start=()=>{load();setInterval(()=>{if(!document.hidden)load(true)},30000)};  /* background refresh doesn't count as activity */
+window.ccFetch?start():addEventListener('load',start);
+}
+</script>
+</body>
+</html>

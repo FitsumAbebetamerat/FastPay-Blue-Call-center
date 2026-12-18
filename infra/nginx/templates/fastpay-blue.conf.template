@@ -1,0 +1,2 @@
+# Written by the nginx image at start-up from CC_PBX_PRIVATE_IP (docker-compose.yml). Browser phones connect through here.
+upstream fastpay_blue { server ${CC_PBX_PRIVATE_IP}:8088; }
