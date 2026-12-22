@@ -6,4 +6,4 @@
 *.tar.bz2 binary
 *.png binary
 *.wav binary
-README\ -\ start\ here.txt text eol=crlf
+*.txt text eol=crlf
