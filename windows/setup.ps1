@@ -17,12 +17,27 @@ function Fail($t) {
   Write-Host ""
   Write-Host "ERROR: $t" -ForegroundColor Red
   Write-Host "Details are in $Log . Send that file to whoever helps you." -ForegroundColor Red
-  Stop-Transcript | Out-Null; Read-Host "Press Enter to close"; exit 1
+  Stop-Transcript | Out-Null; exit 1
+}
+trap {
+  Write-Host ""
+  Write-Host "UNEXPECTED ERROR: $($_.Exception.Message)" -ForegroundColor Red
+  Write-Host "  at line $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())" -ForegroundColor Red
+  Write-Host "Details are in $Log . Please send that file." -ForegroundColor Red
+  try { Stop-Transcript | Out-Null } catch {}
+  exit 1
 }
 function IsAdmin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
 $env:WSL_UTF8 = '1'                                         # wsl.exe's own messages in UTF-8, like Ubuntu's
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-function Wsl([string[]]$a) { $o = & wsl.exe @a 2>&1 | Out-String; return @{ Code = $LASTEXITCODE; Out = $o } }
+function Wsl([string[]]$a) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try {
+    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return @{ Code = 9009; Out = 'wsl.exe not found' } }
+    $o = (& wsl.exe @a 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    return @{ Code = $LASTEXITCODE; Out = ($o -replace "`0", '') }
+  } finally { $ErrorActionPreference = $prev }
+}
 function DistroReady { (Wsl @('-d', $Distro, '-u', 'root', '--', 'true')).Code -eq 0 }
 
 Write-Host ""
@@ -34,35 +49,43 @@ Write-Host ""
 # ---- 0. Windows version and administrator rights
 $build = [int](Get-CimInstance Win32_OperatingSystem).BuildNumber
 if ($build -lt 19041) { Fail "Windows 10 version 2004 (build 19041) or newer, or Windows 11, is needed. This PC has build $build." }
-if (-not (IsAdmin)) {
-  Say "Asking for administrator rights (needed once, to install WSL)..."
-  $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" + $(if ($Resume) { ' -Resume' } else { '' })
-  try { Start-Process powershell.exe -Verb RunAs -ArgumentList $argList } catch { Fail "Administrator rights were refused. Ask IT to run 'Install FastPay Blue.bat' as administrator." }
-  Stop-Transcript | Out-Null; exit 0
-}
+if (-not (IsAdmin)) { Fail "Administrator rights are needed. Right-click 'Install FastPay Blue.bat' and choose 'Run as administrator'." }
+Say "Running as administrator"
 if (-not (Test-Path (Join-Path $Root 'installer\fastpay-blue.sh'))) { Fail "The package is incomplete: installer\fastpay-blue.sh is missing next to this file. Unzip the whole package and try again." }
 $free = [math]::Round((Get-PSDrive -Name $env:SystemDrive.TrimEnd(':')).Free / 1GB)
 if ($free -lt 15) { Fail "At least 15 GB of free disk space is needed on $env:SystemDrive (there is $free GB)." }
 
 # ---- 1. WSL (Windows Subsystem for Linux)
 Say "1/5  Checking WSL (Windows Subsystem for Linux)"
-$status = Wsl @('--status')
-if ($status.Code -ne 0 -or $status.Out -match 'not installed|nicht installiert') {
+function WslInstalled {
+  if ((Wsl @('--version')).Code -eq 0) { return $true }          # WSL from the Store (current Windows 10/11)
+  $f = Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux -ErrorAction SilentlyContinue
+  $v = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction SilentlyContinue
+  return ($f -and $f.State -eq 'Enabled' -and $v -and $v.State -eq 'Enabled')
+}
+if (WslInstalled) { Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'FastPayBlueSetup' -ErrorAction SilentlyContinue }
+if (-not (WslInstalled)) {
   Say "     Installing WSL. Windows will ask for a restart; set-up carries on by itself afterwards."
   $r = Wsl @('--install', '--no-distribution')
+  Write-Host $r.Out
   if ($r.Code -ne 0) {
-    Write-Host $r.Out
-    Fail "WSL could not be installed. Virtualization may be switched off in the BIOS/UEFI settings, or blocked by company policy (ask IT)."
+    Warn "Trying the Windows features route instead..."
+    $f1 = Start-Process dism.exe -ArgumentList '/online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart' -Wait -PassThru -NoNewWindow
+    $f2 = Start-Process dism.exe -ArgumentList '/online /enable-feature /featurename:VirtualMachinePlatform /all /norestart' -Wait -PassThru -NoNewWindow
+    if (@(0, 3010) -notcontains $f1.ExitCode -or @(0, 3010) -notcontains $f2.ExitCode) {
+      Fail "WSL could not be switched on. Virtualization may be off in the BIOS/UEFI settings, or blocked by company policy (ask IT)."
+    }
   }
   # carry on after the restart
   Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'FastPayBlueSetup' `
-    -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Resume"
+    -Value "cmd.exe /c `"`"$(Join-Path $Root 'Install FastPay Blue.bat')`"`""
   Write-Host ""
   Warn "Restart Windows now. After you sign in again, FastPay Blue set-up continues by itself."
   Stop-Transcript | Out-Null
   if ((Read-Host "Restart now? (Y/N)") -match '^[Yy]') { Restart-Computer -Force }
-  exit 0
+  exit 3
 }
+Wsl @('--set-default-version', '2') | Out-Null
 Wsl @('--update') | Out-Null   # newest WSL, fixes many networking issues
 
 # ---- 2. Ubuntu 24.04 inside WSL
