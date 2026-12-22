@@ -1,4 +1,65 @@
-# Install the FastPay Contact Center on a server
+# Install the FastPay Contact Center
+
+Two ways:
+
+* **Option A: the FastPay Blue installer** (recommended). One command on Ubuntu, or a double-click on Windows. Installs
+  everything, including Asterisk 24 for the phones, and runs it with automatic restart.
+* **Option B: Docker Compose** (below), for teams that run everything in containers. The phone server (Asterisk) is
+  then installed separately with `infra/asterisk/install-asterisk.sh`.
+
+## Option A: the FastPay Blue installer
+
+### Windows laptop (demo, training, development)
+
+| Need | |
+|---|---|
+| Windows | 10 version 2004 or newer, or 11; 8 GB RAM; 15 GB free disk; virtualization switched on in the BIOS (usually is) |
+| Rights | Administrator once, for installing WSL (Windows Subsystem for Linux) |
+| Internet | Microsoft (WSL, Ubuntu), Ubuntu package mirrors, PyPI |
+
+1. Unzip the package somewhere permanent, e.g. `C:\FastPay Blue`.
+2. Double-click **`Install FastPay Blue.bat`** and allow administrator rights.
+   It installs WSL and Ubuntu 24.04 if missing (Windows may ask to restart once; set-up then continues by itself after
+   sign-in), copies FastPay Blue into Ubuntu and runs the installer there. The first run builds the phone server from
+   source, about 40-60 minutes. A log is kept in `%LOCALAPPDATA%\FastPayBlue\setup.log`.
+3. Double-click **FastPay Blue** on the desktop (or `Start FastPay Blue.bat`). Keep that window open; the browser opens
+   http://localhost:8080 when it is ready. Close the window to stop everything.
+4. Sign in as `agent`, `supervisor`, `manager`, `compliance` or `admin` with the demo password shown at the end of set-up.
+   Allow the microphone when asked. Dial **7000** from any staff phone to call in as a test customer (goes through the IVR to the queues).
+
+Data is fictional, FastPay itself is a stand-in, and carriers are placeholders until you enter real ones on the SIP page.
+
+### Ubuntu server (UAT, production)
+
+Ubuntu 22.04 or 24.04, 4 vCPU, 16 GB RAM, a DNS name and a TLS certificate (a self-signed one is made if you give none).
+
+```bash
+unzip FastPay-Blue-Setup-v8.zip && cd fastpay-callcenter
+sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --cert /path/fullchain.pem --key /path/privkey.pem
+sudo fastpay-blue start                       # systemd services; start again after a reboot by themselves
+sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for the password)
+```
+
+It installs PostgreSQL (database migrated with Alembic), nginx (HTTPS, HTTP/2, HSTS, http redirected), Asterisk 24 and
+all Python packages, writes settings with fresh secrets to `/etc/fastpay-blue/` (readable by root only) and creates no
+demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FASTPAY_*`), carriers in
+`/etc/fastpay-blue/pbx.env` or on the SIP page, and apply the firewall in `infra/firewall`.
+
+### Every day
+
+| Command | |
+|---|---|
+| `sudo fastpay-blue status` | what runs |
+| `sudo fastpay-blue logs web` | last log lines of one service (`web ivr voice jobs adapter asterisk pbxsync`) |
+| `sudo fastpay-blue restart` | restart everything |
+| `sudo fastpay-blue update` | after unzipping a newer package, run its `installer/fastpay-blue.sh update` |
+| `sudo fastpay-blue uninstall` | remove FastPay Blue, its settings and data |
+
+Every service is restarted automatically if it stops (tested: the web service killed, back within 10 seconds).
+
+---
+
+## Option B: Docker Compose
 
 Result: staff open **https://cc.yourdomain.com** in a browser, sign in, and land on the page for their role.
 
@@ -6,7 +67,7 @@ Result: staff open **https://cc.yourdomain.com** in a browser, sign in, and land
 > have not been built and run end to end (the build environment could not reach Docker Hub). Expect to fix small
 > things on the first install, ideally on a test server first.
 
-## 1. What you need
+### 1. What you need
 
 | Item | Minimum |
 |---|---|
@@ -17,7 +78,7 @@ Result: staff open **https://cc.yourdomain.com** in a browser, sign in, and land
 | Firewall | Use `infra/firewall` (step 2b): 80/443 to staff, 4573 and 9093 only to the phone server, SSH only from your admin network |
 | Outbound internet | Docker Hub and PyPI (during install), `gateway.fastpayet.com` (Fastpay Connect), `api.anthropic.com` (only if AI is on) |
 
-## 2. Install
+### 2. Install
 
 ```bash
 # as a user who can run docker
@@ -72,7 +133,7 @@ docker compose ps            # all services "running"; "migrate" exits with code
 docker compose logs -f platform
 ```
 
-## 3. Create the first administrator
+### 3. Create the first administrator
 
 The database starts with no users (unless you turned on demo data).
 
@@ -84,7 +145,7 @@ You'll be asked for a password (12+ characters, typed hidden). At first sign-in 
 Server commands for emergencies: `list-users`, `reset-password <user>`, `disable-user <user>`, `unlock <user>`, `reset-mfa <user>`
 (lost phone), `clear-admin-ip` (if the office-IP rule locked every administrator out).
 
-## 4. Open it
+### 4. Open it
 
 | Address | Who |
 |---|---|
@@ -103,13 +164,13 @@ First steps as admin: **Admin & API setup → API setup** (run the Fastpay Conne
 then **Reports → Platform settings**. Compliance: **Compliance → Watchlists & jobs** (import the real UN list)
 and **Rules & thresholds**.
 
-## 5. Every day
+### 5. Every day
 
 * Backups: `crontab -e` and add `15 2 * * * cd /opt/fastpay-cc/fastpay-callcenter/infra && ./scripts/backup.sh >> backups/backup.log 2>&1`. Copy `infra/backups/` off the server.
 * Updates: replace the files, then `docker compose --env-file .env up -d --build` (database migrations run first, automatically).
 * Monitoring (optional): `docker compose --env-file .env --profile monitoring up -d`.
 
-## 6. If something goes wrong
+### 6. If something goes wrong
 
 | Symptom | Check |
 |---|---|

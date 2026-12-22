@@ -124,7 +124,7 @@
     if (sess) return Promise.reject(new Error('Finish the current call first.'));
     // Outside numbers go through the platform (checked, audited, customer numbers stay hidden): FastPay Blue rings this phone first.
     if (/^\+|^\d{10,11}$/.test(target)) return ccFetch('/api/telephony/dial', {method: 'POST', body: JSON.stringify({target_type: 'number', value: target})});
-    callInfo = {dir: 'out', label, state: 'calling'};
+    callInfo = {dir: 'out', label, state: 'calling'}; open = true;   // show the call controls (keypad, hang up) straight away
     ua.call(`sip:${target}@${cfg.sip_domain}`, {mediaConstraints: media(), pcConfig: pc()});
     return Promise.resolve({ok: true});
   };

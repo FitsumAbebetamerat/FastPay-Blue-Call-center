@@ -1,0 +1,8 @@
+# Linux scripts and settings must keep Unix line endings, even when checked out on Windows
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.tar.gz binary
+*.tar.bz2 binary
+*.png binary
+*.wav binary

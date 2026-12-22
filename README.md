@@ -11,7 +11,26 @@ Web platform for agents, supervisors, managers and compliance, connected to Fast
 | `docs/ARCHITECTURE.md` | **Start here:** addresses per role, reports, security, sizing, how to deploy and run it, what still has to be connected |
 | `fastpay-callcenter-api.yaml` | Integration contract, with each endpoint mapped to Fastpay Connect |
 
-## Try it on a laptop (no Docker)
+## Install and run (one package, everything included)
+
+**Windows laptop:** unzip the package, double-click **`Install FastPay Blue.bat`** (asks for administrator rights once,
+may restart Windows once, 40-60 minutes the first time). Then double-click **FastPay Blue** on the desktop; the browser
+opens http://localhost:8080. Includes the phone server and browser phones; call **7000** from any phone to ring in as a test customer.
+
+**Ubuntu server (UAT / production):**
+
+```bash
+sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --cert fullchain.pem --key privkey.pem
+sudo fastpay-blue start
+sudo fastpay-blue admin <username> "<Full name>"
+```
+
+**Ubuntu laptop or WSL:** `sudo ./installer/fastpay-blue.sh install`, then `sudo fastpay-blue run`.
+
+The installer downloads whatever is missing (Python packages, nginx, PostgreSQL on servers) and builds Asterisk 24 from
+the source in `infra/asterisk/source`. Details: `INSTALL.md`, Option A.
+
+## Try it by hand (developers, no installer)
 
 ```bash
 # 1. stand-in FastPay and the adapter
@@ -28,7 +47,7 @@ Open http://localhost:8000 and sign in as `agent`, `supervisor`, `manager`, `com
 
 ## Deploy on a server
 
-Follow **`INSTALL.md`**: fill in `infra/.env`, add the TLS certificate, `docker compose --env-file .env up -d --build`, then create the first administrator with `python -m app.manage create-user`.
+Option A above, or follow **`INSTALL.md`** Option B (Docker): fill in `infra/.env`, add the TLS certificate, `docker compose --env-file .env up -d --build`, then create the first administrator with `python -m app.manage create-user`.
 
 ## Tests
 

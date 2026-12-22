@@ -86,6 +86,16 @@ All data in the demo is fictional, including the sample watchlists. Tests: platf
 | Multi-country | Partial | Tenant field everywhere, per-country AML thresholds, calendars, languages |
 | SaaS commercialisation | Not built | Billing, tenant onboarding |
 
+## Installer and self-running package (22 December 2026)
+
+| Item | State |
+|---|---|
+| `installer/fastpay-blue.sh` (Ubuntu 22.04/24.04): installs everything missing, builds Asterisk 24, writes settings with fresh secrets, runs all services with automatic restart | **Built and tested** on Ubuntu 24.04: laptop mode (test call from 7000 through the IVR to an agent's browser phone with two-way audio; a killed service came back by itself) and server mode (PostgreSQL migrated, HTTPS with HTTP/2 and HSTS, admin created, agent's browser phone registered over HTTPS) |
+| Windows: `Install FastPay Blue.bat` (WSL + Ubuntu 24.04 + the installer, carries on after a restart), `Start`/`Stop FastPay Blue.bat`, desktop shortcut | **Built, not yet tried on a Windows PC** (no Windows here). Expect small fixes on the first run |
+| systemd services in server mode | Written, **not tested** (this test machine has no systemd; the built-in supervisor was used) |
+| Signed `.exe` installer | Not built: an unsigned .exe is blocked by SmartScreen and antivirus. Needs FastPay's code-signing certificate |
+| Docker images (Option B) | Unchanged, still not built end to end |
+
 ## Security of the installation (17 December 2026)
 
 | Item | Status | Notes |
