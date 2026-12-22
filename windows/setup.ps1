@@ -30,13 +30,25 @@ trap {
 function IsAdmin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
 $env:WSL_UTF8 = '1'                                         # wsl.exe's own messages in UTF-8, like Ubuntu's
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-function Wsl([string[]]$a) {
-  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+# Run wsl.exe quietly and read what it says. Never waits forever: a hidden prompt (e.g. "Press any key to install")
+# would otherwise hang set-up, so anything over the time limit is stopped.
+function Wsl([string[]]$a, [int]$TimeoutSec = 120) {
+  if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return @{ Code = 9009; Out = 'wsl.exe not found' } }
+  $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
+  $argStr = ($a | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
   try {
-    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return @{ Code = 9009; Out = 'wsl.exe not found' } }
-    $o = (& wsl.exe @a 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    return @{ Code = $LASTEXITCODE; Out = ($o -replace "`0", '') }
-  } finally { $ErrorActionPreference = $prev }
+    $p = Start-Process -FilePath 'wsl.exe' -ArgumentList $argStr -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    $null = $p.Handle                                          # makes ExitCode available afterwards
+    if (-not $p.WaitForExit($TimeoutSec * 1000)) { try { $p.Kill() } catch {}; return @{ Code = 1460; Out = "wsl $argStr took longer than $TimeoutSec s" } }
+    $p.WaitForExit()
+    $o = "$(Get-Content $out -Raw -Encoding UTF8)$(Get-Content $err -Raw -Encoding UTF8)" -replace "`0", ''
+    return @{ Code = $p.ExitCode; Out = $o.Trim() }
+  } finally { Remove-Item $out, $err -Force -ErrorAction SilentlyContinue }
+}
+# Run wsl.exe in this window, so its progress and any question it asks are visible.
+function WslVisible([string[]]$a) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & wsl.exe @a; return $LASTEXITCODE } finally { $ErrorActionPreference = $prev }
 }
 function DistroReady { (Wsl @('-d', $Distro, '-u', 'root', '--', 'true')).Code -eq 0 }
 
@@ -58,7 +70,7 @@ if ($free -lt 15) { Fail "At least 15 GB of free disk space is needed on $env:Sy
 # ---- 1. WSL (Windows Subsystem for Linux)
 Say "1/5  Checking WSL (Windows Subsystem for Linux)"
 function WslInstalled {
-  if ((Wsl @('--version')).Code -eq 0) { return $true }          # WSL from the Store (current Windows 10/11)
+  if ((Wsl @('--version') 30).Code -eq 0) { return $true }          # WSL from the Store (current Windows 10/11)
   $f = Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux -ErrorAction SilentlyContinue
   $v = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction SilentlyContinue
   return ($f -and $f.State -eq 'Enabled' -and $v -and $v.State -eq 'Enabled')
@@ -66,9 +78,9 @@ function WslInstalled {
 if (WslInstalled) { Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'FastPayBlueSetup' -ErrorAction SilentlyContinue }
 if (-not (WslInstalled)) {
   Say "     Installing WSL. Windows will ask for a restart; set-up carries on by itself afterwards."
-  $r = Wsl @('--install', '--no-distribution')
-  Write-Host $r.Out
-  if ($r.Code -ne 0) {
+  Warn "If Windows asks you to 'Press any key to install', press a key (not Esc). Click Yes if Windows asks for permission."
+  $code = WslVisible @('--install', '--no-distribution')
+  if ($code -ne 0 -and -not (WslInstalled)) {
     Warn "Trying the Windows features route instead..."
     $f1 = Start-Process dism.exe -ArgumentList '/online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart' -Wait -PassThru -NoNewWindow
     $f2 = Start-Process dism.exe -ArgumentList '/online /enable-feature /featurename:VirtualMachinePlatform /all /norestart' -Wait -PassThru -NoNewWindow
@@ -85,15 +97,16 @@ if (-not (WslInstalled)) {
   if ((Read-Host "Restart now? (Y/N)") -match '^[Yy]') { Restart-Computer -Force }
   exit 3
 }
-Wsl @('--set-default-version', '2') | Out-Null
-Wsl @('--update') | Out-Null   # newest WSL, fixes many networking issues
+$null = Wsl @('--set-default-version', '2')
+Say "     Updating WSL (a few minutes at most)"
+$null = Wsl @('--update') 600   # newest WSL, fixes many networking issues
 
 # ---- 2. Ubuntu 24.04 inside WSL
 Say "2/5  Checking Ubuntu 24.04 inside WSL"
 if (-not (DistroReady)) {
   Say "     Installing Ubuntu 24.04 (download about 1 GB)..."
-  $r = Wsl @('--install', '-d', $Distro, '--no-launch')
-  if ($r.Code -ne 0 -and -not (DistroReady)) { Write-Host $r.Out; Fail "Ubuntu 24.04 could not be installed. Check the internet connection, or ask IT whether the Microsoft Store / WSL downloads are blocked." }
+  $code = WslVisible @('--install', '-d', $Distro, '--no-launch')
+  if ($code -ne 0 -and -not (DistroReady)) { Fail "Ubuntu 24.04 could not be installed. Check the internet connection, or ask IT whether the Microsoft Store / WSL downloads are blocked." }
   if (-not (DistroReady)) {
     # older WSL: the Ubuntu app needs a first start; set it up with only the root account (no questions)
     $exe = Get-Command 'ubuntu2404.exe' -ErrorAction SilentlyContinue
