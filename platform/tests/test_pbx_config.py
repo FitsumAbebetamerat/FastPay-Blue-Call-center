@@ -85,21 +85,26 @@ def test_ring_group_validation(server, bad, why):
     assert r.status_code == 422 and why.lower() in r.json().get("error", r.text).lower(), r.text
 
 
-def test_supervisor_changes_their_team_only(server):
+def test_phone_system_is_admin_and_manager_only(server):
+    """Decision 1 (23 Dec 2026): Extensions, Numbers, Queues, Ring and hunt groups, Hours and holidays, Features,
+    Blocklist and speed dials are for admin and manager only: page and every API route."""
     uid_o, ext_o = office_user()
-    aid, aext = ext_of("agent")
-    with dbm._Session() as db:
-        db.get(User, aid).team = "Customer Service"
-        db.scalar(select(User).where(User.username == "supervisor")).team = "Finance"
-        db.commit()
-    sup = login("supervisor")
-    assert sup.post(f"/api/pbx/phones/{uid_o}", json={"value": {"dnd": True}}, headers=H).status_code == 200      # Finance office user
-    assert sup.post(f"/api/pbx/phones/{aid}", json={"value": {"dnd": True}}, headers=H).status_code == 403        # other team
-    assert sup.post("/api/pbx/ring_groups/2100/members", json={"members": [ext_o]}, headers=H).status_code == 200  # Finance group
-    with dbm._Session() as db:
-        db.scalar(select(User).where(User.username == "supervisor")).team = None
-        db.get(User, uid_o).phone_settings = None
-        db.commit()
+    aid, _ = ext_of("agent")
+    routes = [("get", "/api/pbx", None), ("post", "/api/pbx/numbers", {"value": []}), ("post", "/api/pbx/queues/CS-English/members", {"members": {}}),
+              ("post", "/api/pbx/ring_groups/2100/members", {"members": [ext_o]}), ("post", f"/api/pbx/phones/{uid_o}", {"value": {"dnd": True}}),
+              ("post", "/api/pbx/features", {"value": {}}), ("post", "/api/pbx/blocklist", {"value": []}), ("post", "/api/pbx/speed_dials", {"value": []})]
+    for role in ("agent", "supervisor", "compliance"):
+        c = login(role)
+        assert c.get("/pbx").status_code == 403, role
+        for verb, url, body in routes:
+            r = c.get(url) if verb == "get" else c.post(url, json=body, headers=H)
+            assert r.status_code == 403, (role, url, r.status_code)
+    for role in ("admin", "manager"):
+        c = login(role)
+        assert c.get("/pbx").status_code == 200, role
+        assert c.get("/api/pbx").status_code == 200, role
+    assert login("manager").post(f"/api/pbx/phones/{aid}", json={"value": {"dnd": True}}, headers=H).status_code == 200
+    assert login("manager").post(f"/api/pbx/phones/{aid}", json={"value": {"dnd": False}}, headers=H).status_code == 200
 
 
 def test_personal_settings_validation_and_generation(server):
@@ -135,7 +140,7 @@ def test_generated_files_have_no_secrets_and_cover_everything(server, monkeypatc
     for ctx in ("[cc-hours]", "[cc-numbers]", "[cc-staff]", "[cc-features]", "[cc-blocked]", "[cc-queue-in]"):
         assert ctx in d
     assert "exten => 2100,1,NoOp(Ring group Finance - One after another)" in d
-    assert "GotoIfTime(*,*,25,dec,Africa/Nairobi?closed)" in d                      # holidays from the working calendar
+    assert "GotoIfTime(*,*,25,dec,Africa/Addis_Ababa?closed)" in d                 # holidays, in the system time zone
     assert f"member => PJSIP/{aext},0,Agent Demo" in files["fastpay_queues.conf"]     # first language = skill level 0
     assert "#include" not in "".join(files.values()) and "#exec" not in "".join(files.values())
     # same settings -> same version (the PBX skips unchanged configurations)

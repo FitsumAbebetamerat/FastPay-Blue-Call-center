@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phone system · Contact Center</title>
+<title>Phone system · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -109,7 +109,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPAY</div><small>Phone system</small></div>
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Phone system</small></div>
   <nav id="tabs" aria-label="Sections">
     <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
     <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist &amp; speed dials</a>
@@ -146,7 +146,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
     <section class="sec" id="s-hours" hidden>
       <div class="card"><h2>Hours &amp; holidays</h2><p class="note">When FastPay is open. Outside these hours and on holidays, each number uses its "closed" destination (Numbers tab). The same calendar is used for case deadlines (SLA).</p>
         <form id="hForm"><div class="grid">
-          <label class="f">Time zone<input name="timezone" required></label><label class="f">Opens<input type="time" name="start" required></label><label class="f">Closes<input type="time" name="end" required></label></div>
+          <label class="f">Time zone<input name="timezone" readonly title="Set on System settings (administrators)" aria-describedby="tzNote"><small id="tzNote" class="mute">Set on <a href="/settings">System settings</a></small></label><label class="f">Opens<input type="time" name="start" required></label><label class="f">Closes<input type="time" name="end" required></label></div>
           <p class="small" style="margin:14px 0 6px">Open on</p><div class="chips" id="hDays"></div>
           <label class="f" style="margin-top:14px">Holidays (one date per line, YYYY-MM-DD)<textarea name="holidays" rows="6" style="max-width:260px"></textarea></label>
           <div class="row" style="margin-top:12px"><button>Save hours</button></div><div class="msgline" id="hMsg" role="status"></div></form></div>

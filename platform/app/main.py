@@ -12,6 +12,7 @@ URLs
 from __future__ import annotations
 
 import json
+import re
 import time
 from html import escape as html_escape
 from urllib.parse import quote
@@ -35,6 +36,7 @@ from .models import Call, Case, Customer, ServiceRequest, TransferSnapshot, User
 from .reports import FACE, FINAL, REPORTS, pct, to_csv
 from . import access
 from . import telephony
+from . import regional, settings_store
 from .phone import PHONE_ROLES, SUPERVISE
 from .security import (COOKIE, HOME, PAGES, audit, clear_failures, current_user, find_user, make_session, record_failure, require, too_many_attempts,
                        verify_password)
@@ -84,7 +86,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Contact Center Platform", version="2.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+_VERSION_FILE = Path(__file__).resolve().parents[2] / "VERSION"
+VERSION = _VERSION_FILE.read_text().strip() if _VERSION_FILE.exists() else "8.4.0"
+app = FastAPI(title="FastPay Blue CC VoIP Phone System", version=VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(api_v2)
 app.include_router(api_ivr)
 app.include_router(api_access)
@@ -146,8 +150,23 @@ def metrics(db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------ sign-in and pages
+class _session:
+    """A database session outside a request dependency (page shells)."""
+    def __enter__(self) -> Session:
+        self._g = get_db()
+        return next(self._g)
+
+    def __exit__(self, *a):
+        self._g.close()
+
+
 def page_shell(title: str, body: str) -> str:
-    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+    try:
+        with _session() as db:
+            title = f"{title} · {regional.brand(db)['name']}"
+    except Exception:  # noqa: BLE001 - never fail an error page because of branding
+        pass
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html_escape(title)}</title>
 <style>body{{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f4f6f9;color:#111827}}main{{background:#fff;border:1px solid #e2e6ec;border-radius:12px;padding:32px;max-width:440px}}a{{color:#1d4ed8}}</style></head><body><main>{body}</main></body></html>"""
 
 
@@ -161,10 +180,10 @@ def root(request: Request, db: Session = Depends(get_db), s: Settings = Depends(
 
 
 @app.get("/login", include_in_schema=False)
-def login_page(s: Settings = Depends(get_settings)):
-    html = (WEB / "login.html").read_text()
+def login_page(s: Settings = Depends(get_settings), db: Session = Depends(get_db)):
+    html = regional.apply((WEB / "login.html").read_text(), db, "Sign in")
     demo = "" if s.is_production or not s.seed_demo_data else '<p class="demo">Demo sign-ins: <b>agent</b>, <b>supervisor</b>, <b>manager</b>, <b>compliance</b>, <b>admin</b>. Password: ask your administrator (set by CC_DEMO_PASSWORD).</p>'
-    return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", s.company_name))
+    return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", html_escape(regional.brand(db)["short"])))
 
 
 def _session_cookie(resp, token: str, s: Settings, db: Session):
@@ -278,7 +297,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 
 
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
-               "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system"}
+               "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -287,7 +306,9 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
     html = (WEB / name).read_text()
     links = [{"href": p, "label": PAGE_LABELS[p]} for p, roles in PAGES.items() if user.role in roles and p != "/account"]
     boot = {"user": {"name": user.full_name, "username": user.username, "role": user.role}, "links": links, "current": path}
-    inject = f"<script>window.CC={json.dumps(boot)};window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
+    with _session() as db:
+        html = regional.apply(html, db, PAGE_LABELS[path])
+        inject = regional.boot_script(db, boot) + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
     if path in PHONE_PAGES and user.role in PHONE_ROLES:   # FastPay Blue phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
     if path == "/supervisor" and user.role in SUPERVISE:   # live monitor
@@ -350,6 +371,70 @@ def admin_page(user: User = Depends(current_user)):
     return serve_page("admin.html", "/admin", user)
 
 
+@app.get("/settings", include_in_schema=False)
+def settings_page(user: User = Depends(current_user)):
+    return serve_page("settings.html", "/settings", user)
+
+
+FONTS = {"inter.css": "text/css", "inter-latin-wght-normal.woff2": "font/woff2", "inter-latin-ext-wght-normal.woff2": "font/woff2", "Inter-OFL.txt": "text/plain"}
+
+
+@app.get("/static/fonts/{name}", include_in_schema=False)
+def static_font(name: str):
+    if name not in FONTS:
+        raise HTTPException(404, "Not found")
+    return Response((WEB / "fonts" / name).read_bytes(), media_type=FONTS[name], headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/system/regional")
+def get_regional(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Time zone, clock and branding for any signed-in page; the zone list for the settings page."""
+    zone = regional.tz(db)
+    return {"timezone": zone.key, "time_format": "24h", "now_local": regional.fmt_dt(datetime.utcnow(), zone, seconds=True),
+            "utc_offset": datetime.now(zone).strftime("%z"), "zones": regional.zones(), "brand": regional.brand(db),
+            "can_edit": user.role == "admin"}
+
+
+@app.post("/api/system/regional")
+def put_regional(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    tzv = value.get("timezone")
+    if not isinstance(tzv, str) or not regional.valid_zone(tzv):
+        raise HTTPException(422, "timezone must be an IANA time zone such as Africa/Addis_Ababa")
+    old = regional.tz_name(db)
+    settings_store.put(db, "regional", {"timezone": tzv}, user.username)
+    audit(db, user, "setting_changed", "regional", f"timezone: {old} -> {tzv}", request.client.host if request.client else None)
+    db.commit()
+    return get_regional(user, db)
+
+
+@app.post("/api/system/branding")
+def put_branding(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    allowed = settings_store.DEFAULTS["branding"]
+    clean = {}
+    for k, v in value.items():
+        if k not in allowed or not isinstance(v, str):
+            raise HTTPException(422, f"Unknown or invalid field {k}")
+        v = v.strip()
+        if k in ("product_name", "short_name", "company_name") and not (1 <= len(v) <= 80):
+            raise HTTPException(422, f"{k} must be 1-80 characters")
+        if k == "primary_color" and not regional.HEX.match(v):
+            raise HTTPException(422, "primary_color must look like #1d4ed8")
+        if k == "logo_data":
+            try:
+                regional.check_logo(v)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+        clean[k] = v
+    if "short_name" in clean or "product_name" in clean:
+        cur = {**settings_store.get(db, "branding"), **clean}
+        if not cur["product_name"].startswith(cur["short_name"]):
+            raise HTTPException(422, "The product name must start with the short name (e.g. 'FastPay Blue' + ' CC VoIP Phone System')")
+    settings_store.put(db, "branding", clean, user.username)
+    audit(db, user, "setting_changed", "branding", ", ".join(f"{k} changed" for k in clean)[:500], request.client.host if request.client else None)
+    db.commit()
+    return {"brand": regional.brand(db)}
+
+
 @app.get("/static/nav.js", include_in_schema=False)
 def nav_js():
     return Response((WEB / "nav.js").read_text(), media_type="application/javascript", headers={"Cache-Control": "max-age=300"})
@@ -397,7 +482,8 @@ def _run(report_id: str, request: Request, user: User, db: Session):
         raise HTTPException(404, "No such report")
     if user.role not in r.roles:
         raise HTTPException(403, "Your role can't run this report")
-    result = r.run(db, _params(request), user)
+    zn = regional.tz_name(db)
+    result = regional.localize_result(r.run(db, {**_params(request), "_tz": zn}, user), zn)
     result.setdefault("params", r.params)
     return r, result
 
@@ -407,7 +493,9 @@ def export_report(report_id: str, request: Request, user: User = Depends(current
     r, result = _run(report_id, request, user, db)
     audit(db, user, "report_exported", report_id, f"{len(result['rows'])} rows")
     db.commit()
-    name = f"{r.id}_{date.today().isoformat()}.csv"
+    zone = regional.tz(db)
+    brand = re.sub(r"[^A-Za-z0-9]+", "-", regional.brand(db)["short"]).strip("-") or "export"
+    name = f"{brand}_{r.id}_{regional.local_today(zone).isoformat()}.csv"   # CSV stays plain data; times in the system zone
     return Response("﻿" + to_csv(result), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
@@ -416,15 +504,16 @@ def run_report(report_id: str, request: Request, user: User = Depends(current_us
     r, result = _run(report_id, request, user, db)
     audit(db, user, "report_viewed", report_id, f"{len(result['rows'])} rows")
     db.commit()
-    return {"id": r.id, "title": r.title, "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z", **result}
+    return {"id": r.id, "title": r.title, "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z", "product": regional.brand(db)["name"], **result}
 
 
 @app.get("/api/dashboard")
 def dashboard(request: Request, user: User = Depends(require("manager", "compliance", "supervisor", "admin")), db: Session = Depends(get_db)):
     p = _params(request)
-    to = p.get("to") or date.today()
+    zone = regional.tz(db)
+    to = p.get("to") or regional.local_today(zone)
     fr = p.get("from") or to - timedelta(days=29)
-    a, b = datetime.combine(fr, datetime.min.time()), datetime.combine(to, datetime.max.time())
+    a, b = regional.utc_bounds(fr, to, zone)
     span = b - a
     pa, pb = a - span - timedelta(microseconds=1), a - timedelta(microseconds=1)
     now = datetime.utcnow()
@@ -447,7 +536,7 @@ def dashboard(request: Request, user: User = Depends(require("manager", "complia
         "overdue_cases": db.scalar(select(func.count()).select_from(Case).where(Case.resolved_at.is_(None), Case.due_at < now)),
         "sla_met": pct(met, resolved),
         "kyc_blocked": db.scalar(select(func.count()).select_from(Customer).where(Customer.account_status.in_(["disabled", "restricted"]))),
-        "kyc_expiring_30": db.scalar(select(func.count()).select_from(Customer).where(Customer.kyc_expiry.between(date.today(), date.today() + timedelta(days=30)), Customer.account_status == "active")),
+        "kyc_expiring_30": db.scalar(select(func.count()).select_from(Customer).where(Customer.kyc_expiry.between(regional.local_today(regional.tz(db)), regional.local_today(regional.tz(db)) + timedelta(days=30)), Customer.account_status == "active")),
         "transfers_stuck": db.scalar(select(func.count()).select_from(TransferSnapshot).where(TransferSnapshot.status.not_in(FINAL), TransferSnapshot.created_at < now - timedelta(hours=24))),
         "pending_approvals": db.scalar(select(func.count()).select_from(ServiceRequest).where(ServiceRequest.status == "pending")),
     }
@@ -460,7 +549,8 @@ def dashboard(request: Request, user: User = Depends(require("manager", "complia
 @app.get("/api/supervisor/overview")
 def supervisor_overview(user: User = Depends(require("supervisor", "manager")), db: Session = Depends(get_db)):
     now = datetime.utcnow()
-    today = datetime.combine(now.date(), datetime.min.time())
+    _z = regional.tz(db)
+    today = regional.utc_bounds(regional.local_today(_z, now), regional.local_today(_z, now), _z)[0]   # local midnight, as UTC
     agents = []
     for u in db.scalars(select(User).where(User.role == "agent", User.active.is_(True)).order_by(User.full_name)):
         n, aht, csat = db.execute(select(func.count(Call.id), func.avg(Call.handle_s), func.avg(Call.csat)).where(Call.agent_id == u.id, Call.started_at >= today)).one()
@@ -549,7 +639,8 @@ AGENT_STATUSES = {"available": "Available", "break": "On break", "wrap_up": "Aft
 def agent_overview(user: User = Depends(require("agent", "supervisor")), db: Session = Depends(get_db)):
     """The agent's own figures for today, plus load on the queues for the languages they speak. Read from call records only."""
     now = datetime.utcnow()
-    today = datetime.combine(now.date(), datetime.min.time())
+    _z = regional.tz(db)
+    today = regional.utc_bounds(regional.local_today(_z, now), regional.local_today(_z, now), _z)[0]   # local midnight, as UTC
     n, aht, csat, fcr_yes, fcr_known = db.execute(
         select(func.count(Call.id), func.avg(Call.handle_s), func.avg(Call.csat),
                func.sum(case((Call.first_contact_resolved.is_(True), 1), else_=0)),

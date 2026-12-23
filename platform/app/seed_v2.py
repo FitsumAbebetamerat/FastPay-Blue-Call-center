@@ -117,7 +117,7 @@ def seed_v2(db: Session, now: datetime | None = None) -> bool:
                              audience="compliance" if cat == "Compliance" else "staff")
         knowledge.approve(db, d, "manager")
     s = ReportSchedule(report_id="kyc_disabled", params={}, frequency="daily", hour_local=7, recipients="compliance@fastpay.example", owner="manager", owner_role="manager")
-    s.next_run_at = next_run(s, now)
+    s.next_run_at = next_run(s, now, "Africa/Addis_Ababa")
     db.add(s)
     db.commit()
     return True

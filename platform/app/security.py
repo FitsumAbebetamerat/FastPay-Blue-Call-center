@@ -35,7 +35,8 @@ PAGES = {
     "/staff": {"admin"},
     "/account": {"agent", "supervisor", "manager", "compliance", "admin", "office"},
     "/phone": {"agent", "supervisor", "manager", "compliance", "office"},
-    "/pbx": {"admin", "manager", "supervisor"},
+    "/pbx": {"admin", "manager"},          # phone system pages: admin and manager only (decision 1, 23 Dec 2026)
+    "/settings": {"admin"},
 }
 COOKIE = "cc_session"
 

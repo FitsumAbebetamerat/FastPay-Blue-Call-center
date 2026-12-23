@@ -36,7 +36,7 @@ def agents_needed(calls_per_hour: float, aht_s: float, target_pct: float, target
     return {"agents": max_agents, "service_level": None, "occupancy": None}
 
 
-def staffing(db: Session, weeks: int = 4, target_pct: float = 80, target_s: float = 20, shrinkage_pct: float = 30, tz: str = "Africa/Nairobi") -> dict:
+def staffing(db: Session, weeks: int = 4, target_pct: float = 80, target_s: float = 20, shrinkage_pct: float = 30, tz: str = "UTC") -> dict:
     zone = ZoneInfo(tz)
     since = datetime.utcnow() - timedelta(weeks=weeks)
     rows = db.execute(select(Call.started_at, Call.handled_by, Call.handle_s).where(Call.started_at >= since, Call.handled_by.in_(["human", "ai_then_human", "abandoned"]))).all()
@@ -97,7 +97,7 @@ def segments(db: Session, days: int = 180) -> dict:
 
 
 # ------------------------------------------------------------------ scheduled reports
-def next_run(s: ReportSchedule, after: datetime, tz: str = "Africa/Nairobi") -> datetime:
+def next_run(s: ReportSchedule, after: datetime, tz: str = "UTC") -> datetime:
     zone = ZoneInfo(tz)
     local = after.replace(tzinfo=ZoneInfo("UTC")).astimezone(zone)
     cand = local.replace(hour=s.hour_local, minute=0, second=0, microsecond=0)
@@ -119,9 +119,11 @@ def run_due_schedules(db: Session, now: datetime | None = None) -> int:
             s.active = False
             continue
         viewer = SimpleNamespace(role=s.owner_role, username=s.owner)
-        res = r.run(db, dict(s.params or {}), viewer)
+        from .regional import localize_result, tz_name
+        zn = tz_name(db)
+        res = localize_result(r.run(db, {**(s.params or {}), "_tz": zn}, viewer), zn)
         db.add(ReportRun(schedule_id=s.id, report_id=s.report_id, at=now, rows=len(res["rows"]), csv=to_csv(res), delivery=f"stored for {s.recipients}; email not connected"))
-        s.last_run_at, s.next_run_at = now, next_run(s, now)
+        s.last_run_at, s.next_run_at = now, next_run(s, now, zn)
         n += 1
     return n
 
@@ -170,7 +172,7 @@ def _predict(series: dict, start, days: int, weeks: int, decay: float) -> dict:
 
 
 def forecast(db: Session, days: int = 14, weeks: int = 6, decay: float = 0.75, aht_s: float | None = None, target_pct: float = 80, target_s: float = 20,
-             shrinkage_pct: float = 30, tz: str = "Africa/Nairobi", now: datetime | None = None) -> dict:
+             shrinkage_pct: float = 30, tz: str = "UTC", now: datetime | None = None) -> dict:
     """Calls per hour for the next `days` days from the weekday/hour pattern of recent weeks with a damped trend.
     Checked against the last full week it didn't see (backtest), next to the simple 'same as last week' rule."""
     zone = ZoneInfo(tz)

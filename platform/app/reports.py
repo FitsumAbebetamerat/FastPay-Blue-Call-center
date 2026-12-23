@@ -5,6 +5,7 @@ Add a report: write a function (db, params, user) -> dict(columns, rows, [summar
 from __future__ import annotations
 
 import csv
+from zoneinfo import ZoneInfo
 import io
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -15,6 +16,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from .models import AuditLog, Call, Case, Customer, IvrSession, TransferSnapshot, User
+from .regional import local_day_sql, local_today, to_local, utc_bounds
 from .security import mask_name, mask_phone, sees_compliance_detail, sees_full_pii
 
 FACE = {"AUTHORIZED": "In progress", "COMPLETED": "Paid", "REVERSED": "Reversed", "FAILED": "Unsuccessful", "CANCELLED": "Cancelled",
@@ -37,10 +39,16 @@ class Report:
     params: list[str] = field(default_factory=lambda: ["from", "to"])
 
 
+def _zone(p: dict) -> ZoneInfo:
+    return ZoneInfo(p.get("_tz") or "UTC")
+
+
 def _range(p: dict) -> tuple[datetime, datetime]:
-    to = p.get("to") or date.today()
+    """from/to are days in the system time zone; returned as stored-UTC bounds."""
+    zone = _zone(p)
+    to = p.get("to") or local_today(zone)
     fr = p.get("from") or (to - timedelta(days=29))
-    return datetime.combine(fr, datetime.min.time()), datetime.combine(to, datetime.max.time())
+    return utc_bounds(fr, to, zone)
 
 
 def pct(a, b):
@@ -64,7 +72,7 @@ def who(c: Customer, user: User) -> tuple[str, str]:
 # ------------------------------------------------------------------ contact center
 def cc_daily(db: Session, p: dict, user: User):
     fr, to = _range(p)
-    d = func.date(Call.started_at)
+    d = local_day_sql(db, Call.started_at, p.get("_tz") or "UTC")
     q = (select(d.label("day"), func.count(), func.sum(case((Call.handled_by == "human", 1), else_=0)), func.sum(case((Call.handled_by == "ai", 1), else_=0)),
                 func.sum(case((Call.handled_by == "ai_then_human", 1), else_=0)), func.sum(case((Call.handled_by == "abandoned", 1), else_=0)),
                 func.avg(case((Call.handled_by == "human", Call.wait_s))), func.avg(case((Call.handled_by != "abandoned", Call.handle_s))), func.avg(Call.csat))
@@ -185,7 +193,7 @@ def kyc_disabled(db: Session, p: dict, user: User):
             continue
         name, phone = who(c, user)
         rows.append({"customer": c.id, "name": name, "phone": phone, "country": COUNTRY.get(c.country, c.country), "language": c.language,
-                     "status": c.account_status.title(), "reason": reason_for(c, user), "since": c.disabled_at.date().isoformat() if c.disabled_at else "",
+                     "status": c.account_status.title(), "reason": reason_for(c, user), "since": to_local(c.disabled_at, _zone(p)).date().isoformat() if c.disabled_at else "",
                      "days": days, "kyc": c.kyc_status.replace("_", " "), "next_action": c.next_action if (c.disabled_reason not in RESTRICTED_REASONS or sees_compliance_detail(user)) else "Handled by Compliance",
                      "owner": c.owner_team})
     by = defaultdict(int)
@@ -202,7 +210,7 @@ def kyc_disabled(db: Session, p: dict, user: User):
 
 def kyc_expiring(db: Session, p: dict, user: User):
     days = int(p.get("days") or 30)
-    today = date.today()
+    today = local_today(_zone(p))
     q = (select(Customer).where(Customer.kyc_expiry.between(today, today + timedelta(days=days)), Customer.account_status == "active")
          .order_by(Customer.kyc_expiry))
     rows = []
@@ -307,7 +315,7 @@ def ivr_performance(db: Session, p: dict, user: User):
     fr, to = _range(p)
     rows = defaultdict(lambda: defaultdict(float))
     for sx in db.scalars(select(IvrSession).where(IvrSession.started_at.between(fr, to), IvrSession.test.is_(False))):
-        d = rows[sx.started_at.date().isoformat()]
+        d = rows[to_local(sx.started_at, _zone(p)).date().isoformat()]
         d["sessions"] += 1
         d[sx.outcome or "active"] += 1
         if sx.ended_at:

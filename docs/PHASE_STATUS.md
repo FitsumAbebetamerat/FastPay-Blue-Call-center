@@ -86,6 +86,18 @@ All data in the demo is fictional, including the sample watchlists. Tests: platf
 | Multi-country | Partial | Tenant field everywhere, per-country AML thresholds, calendars, languages |
 | SaaS commercialisation | Not built | Billing, tenant onboarding |
 
+## Commercial product programme (from 23 December 2026)
+
+Plan and decisions: the Phase 1 report (Claude doc "FastPay Blue CC VoIP Phone System - Phase 1 inspection and plan"). Releases: see CHANGELOG.md.
+
+| Phase | Release | State |
+|---|---|---|
+| 1 Inspection, licences, tenant design, plan | report | **Done**, approved 23 Dec 2026 (all recommendations) |
+| 2 Name, time zone, 24-hour clock (+ decision 1: phone system pages admin/manager only) | 8.4.0 | **Done** and tested |
+| 3 Role tests for every route, tenant layer, security, toll-fraud limits | 8.5 | Next |
+| 4 SIP trunk page, emergency calling, compliance controls | 8.6 | Planned; no live trunk before this gate |
+| 5-11 My Phone, metrics and staff, SMTP/billing/API, languages, licensing, capacity, docs | 8.7-9.3 | Planned |
+
 ## Installer and self-running package (22 December 2026)
 
 | Item | State |

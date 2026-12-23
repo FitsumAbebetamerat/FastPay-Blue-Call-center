@@ -14,7 +14,8 @@ from .models import Case, CaseNote
 
 def _cal(db: Session):
     c = settings_store.get(db, "sla")["calendar"]
-    return ZoneInfo(c.get("timezone", "Africa/Nairobi")), c
+    from .regional import tz_name
+    return ZoneInfo(tz_name(db)), c
 
 
 def _is_workday(d: date, cal: dict) -> bool:

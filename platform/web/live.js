@@ -48,7 +48,7 @@
       <td>${s.role === 'agent' ? `<div class="acts">${s.status === 'break' ? `<button class="ghost" data-q="resume" data-id="${s.id}">Back to calls</button>` : `<button class="ghost" data-q="pause" data-id="${s.id}">Pause calls</button>`}</div>` : ''}</td></tr>`).join('')}</tbody></table>`;
     document.getElementById('liveBody').innerHTML = `<div class="lgrid">${nums.map(([l, v, a]) => `<div class="lnum ${a ? 'alert' : ''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`
       + (d.connected ? '' : '<p class="mute">FastPay Blue isn\'t connected yet: this board fills in once calls flow through it.</p>') + calls + queues + staff;
-    document.getElementById('liveAt').textContent = 'updated ' + new Date().toLocaleTimeString();
+    document.getElementById('liveAt').textContent = 'updated ' + ccTime.time();
   };
 
   const load = () => { if (busy) return; busy = true;

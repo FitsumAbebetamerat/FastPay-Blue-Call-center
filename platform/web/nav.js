@@ -34,7 +34,7 @@
       const out = (f, html) => { f.querySelector('.tcOut').innerHTML = html; };
       t.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
         try {
-          if (f.id === 'tcCase') { Object.keys(d).forEach(k => { if (!d[k]) delete d[k]; }); const r = await ccFetch('/api/cases', {method:'POST', body:JSON.stringify(d)}); out(f, `<p>Created <b>${esc(r.id)}</b> · ${esc(r.priority)} · ${esc(r.department)} · due ${esc(r.due.replace('T', ' '))} UTC</p>`); f.reset(); }
+          if (f.id === 'tcCase') { Object.keys(d).forEach(k => { if (!d[k]) delete d[k]; }); const r = await ccFetch('/api/cases', {method:'POST', body:JSON.stringify(d)}); out(f, `<p>Created <b>${esc(r.id)}</b> · ${esc(r.priority)} · ${esc(r.department)} · due ${esc(ccTime.dt(r.due))}</p>`); f.reset(); }
           if (f.id === 'tcReq') { const r = await ccFetch('/api/requests', {method:'POST', body:JSON.stringify({...d, amount_usd: +d.amount_usd})}); out(f, `<p><b>${esc(r.id)}</b> sent. ${esc(r.note)}</p>`); f.reset(); }
           if (f.id === 'tcKb') { const r = await ccFetch('/api/kb/ask', {method:'POST', body:JSON.stringify(d)}); out(f, r.not_found ? `<p>${esc(r.message || 'Not covered by an approved document.')}</p>` : `<p style="font-size:11.5px;color:var(--mute)">${esc(r._meta.label)}</p><p>${esc(r.answer)}</p><p style="color:var(--mute)">Source: ${r.sources.map(s => esc(s.doc)).join(', ')}</p>`); }
         } catch (err) { out(f, `<p class="od">${esc(err.message)}</p>`); } });
@@ -50,7 +50,7 @@
     }
     if (C.current === '/agent') ccFetch('/api/agent/cases').then(cs => {
       const d = document.createElement('div'); d.className = 'mycases';
-      d.innerHTML = `<b>My open cases (${cs.length})</b>` + cs.slice(0, 6).map(c => `<div class="mc"><span>${esc(c.id)} · ${esc(c.priority)}</span><span class="${c.overdue ? 'od' : ''}">${c.overdue ? 'overdue' : esc(c.due.slice(5, 10))}</span></div>`).join('');
+      d.innerHTML = `<b>My open cases (${cs.length})</b>` + cs.slice(0, 6).map(c => `<div class="mc"><span>${esc(c.id)} · ${esc(c.priority)}</span><span class="${c.overdue ? 'od' : ''}">${c.overdue ? 'overdue' : esc(ccTime.dt(c.due).slice(5, 10))}</span></div>`).join('');
       box.insertBefore(d, box.querySelector('.out'));
     }).catch(() => {});
   };

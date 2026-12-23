@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reports & analytics · FastPay Contact Center</title>
+<title>Reports & analytics · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
@@ -109,7 +109,7 @@ a.kpi{text-decoration:none;color:inherit}a.kpi:hover{border-color:var(--brand)}a
 <body>
 <div class="app">
 <aside>
-  <div class="brandbox"><div class="wm">FastPAY</div><small>Reports & analytics</small></div>
+  <div class="brandbox"><div class="wm">FastPay Blue</div><small>Reports & analytics</small></div>
   <nav id="tabs" aria-label="Reports"></nav>
 </aside>
 <div>
@@ -129,7 +129,7 @@ const iso=d=>d.toISOString().slice(0,10);
 let reports=[],view='overview',range={days:30},lastResult=null,sort={key:null,dir:1},filter='';
 const rng=()=>{const to=range.to?new Date(range.to):new Date();const fr=range.from?new Date(range.from):new Date(to-((range.days||30)-1)*864e5);return {from:iso(fr),to:iso(to)}};
 const fmtV=(v,t)=>{if(v==null||v==='')return '–';if(t==='int')return Number(v).toLocaleString('en-US');if(t==='pct')return v+'%';if(t==='money')return '$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
- if(t==='num')return Number(v).toFixed(2);if(t==='datetime'){const d=new Date(v+'Z');return isNaN(d)?v:d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}if(t==='date'){const d=new Date(v);return isNaN(d)?v:d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}return v};
+ if(t==='num')return Number(v).toFixed(2);if(t==='datetime'){return /^\d{4}-\d{2}-\d{2}T/.test(v)?ccTime.short(v):v}if(t==='date'){return ccTime.day(v,{day:'numeric',month:'short',year:'numeric'})}return v};
 const secs=s=>s>=60?Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s':s+'s';
 
 /* ---------- navigation ---------- */
@@ -177,7 +177,7 @@ function lineChart(box,legend,rows,xk,series,dashed=[]){const s3=si=>dashed.incl
   const max=nice(Math.max(...rows.flatMap(r=>series.map(s=>+r[s[0]]||0)))*1.05);const x=i=>m.l+(rows.length<2?iw/2:i*iw/(rows.length-1)),y=v=>m.t+ih-(v/max)*ih;
   const ticks=[0,.25,.5,.75,1].map(f=>f*max);const every=Math.max(1,Math.ceil(rows.length/(narrow?4:8)));
   let h=ticks.map(t=>`<line x1="${m.l}" x2="${W-m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${Math.round(t)}</text>`).join('');
-  h+=rows.map((r,i)=>i%every===0?`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(new Date(r[xk]).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</text>`:'').join('');
+  h+=rows.map((r,i)=>i%every===0?`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(ccTime.day(r[xk],{day:'numeric',month:'short'}))}</text>`:'').join('');
   const ends=[];
   series.forEach(([k,l],si)=>{let pen=false,d='',last=null;rows.forEach((r,i)=>{const v=r[k];if(v==null||v===''){pen=false;return}d+=(pen?'L':'M')+x(i).toFixed(1)+','+y(+v).toFixed(1);pen=true;last=+v});  /* missing value = gap, not zero */
    h+=`<path d="${d}" fill="none" stroke="${SER[si]}" stroke-width="2" stroke-linejoin="round"${s3(si)}/>`;if(last!=null)ends.push({l,y:y(last),si})});
@@ -187,7 +187,7 @@ function lineChart(box,legend,rows,xk,series,dashed=[]){const s3=si=>dashed.incl
   svg.innerHTML=h;const hit=svg.querySelector('#hit'),xh=svg.querySelector('#xh');
   const move=ev=>{const b=svg.getBoundingClientRect();const px=(ev.touches?ev.touches[0].clientX:ev.clientX)-b.left;const i=Math.max(0,Math.min(rows.length-1,Math.round((px-m.l)/iw*(rows.length-1))));const r=rows[i];
    xh.setAttribute('x1',x(i));xh.setAttribute('x2',x(i));xh.setAttribute('visibility','visible');
-   tip.innerHTML=`<b>${esc(new Date(r[xk]).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</b>`+series.filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,l],si)=>`<div><span><i style="background:${SER[series.findIndex(z=>z[0]===k)]}"></i>${esc(l)}</span><b>${(+r[k]||0).toLocaleString('en-US')}</b></div>`).join('');
+   tip.innerHTML=`<b>${esc(ccTime.day(r[xk],{weekday:'short',day:'numeric',month:'short'}))}</b>`+series.filter(([k])=>r[k]!=null&&r[k]!=='').map(([k,l],si)=>`<div><span><i style="background:${SER[series.findIndex(z=>z[0]===k)]}"></i>${esc(l)}</span><b>${(+r[k]||0).toLocaleString('en-US')}</b></div>`).join('');
    tip.style.display='block';const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw,Math.max(0,x(i)+12))+'px';tip.style.top=m.t+'px'};
   const out=()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')};
   hit.addEventListener('mousemove',move);hit.addEventListener('touchstart',move,{passive:true});hit.addEventListener('mouseleave',out)};
@@ -229,7 +229,7 @@ const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];let wf={weeks:4,service_l
 async function workforce(){$('#title').textContent='Staffing (Erlang C)';$('#crumb').textContent='Reports › Analytics';$('#main').innerHTML='<p class="loading">Calculating…</p>';
  const fc=wf.basis==='forecast';const q={service_level:wf.service_level,answer_s:wf.answer_s,shrinkage:wf.shrinkage};
  const d=fc?await ccFetch('/api/analytics/forecast?'+new URLSearchParams({...q,days:7})):await ccFetch('/api/analytics/staffing?'+new URLSearchParams({...q,weeks:wf.weeks}));
- if(fc){d.note=`Based on the call forecast for the next 7 days (see Call forecast for how it's made and how accurate it was last week).`;d.grid=d.grid.map(g=>({...g,label:new Date(g.date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}))}
+ if(fc){d.note=`Based on the call forecast for the next 7 days (see Call forecast for how it's made and how accurate it was last week).`;d.grid=d.grid.map(g=>({...g,label:ccTime.day(g.date,{weekday:'short',day:'numeric',month:'short'})}))}
  const max=Math.max(1,...d.grid.map(g=>g.rostered));
  const cell=g=>`<td class="n" style="background:color-mix(in srgb,var(--brand) ${Math.round(70*g.rostered/max)}%,transparent);color:${g.rostered/max>.55?'#fff':'inherit'}" title="${g.label||DAYS[g.weekday]} ${g.hour}:00 · ${g.calls_per_hour} calls/h · ${g.agents} agents needed (${g.service_level??'–'}% service level, ${g.occupancy??'–'}% busy) · ${g.rostered} to roster">${g.rostered||''}</td>`;
  $('#main').innerHTML=`<section class="card"><p class="mute">${esc(d.note)} Average handle time ${d.aht_s}s. Target: ${esc(d.target)}.</p>
@@ -238,7 +238,7 @@ async function workforce(){$('#title').textContent='Staffing (Erlang C)';$('#cru
  ${fc?[...new Set(d.grid.map(g=>g.date))].map(dt=>{const gs=d.grid.filter(g=>g.date===dt);return `<tr><th style="white-space:nowrap">${esc(gs[0].label)}</th>${gs.map(cell).join('')}</tr>`}).join(''):DAYS.map((dn,wd)=>`<tr><th>${dn}</th>${d.grid.filter(g=>g.weekday===wd).map(cell).join('')}</tr>`).join('')}</tbody></table></div><p class="note">Hover a cell for calls per hour, agents needed and occupancy. Empty = no calls needing a person in that hour.</p></section>`}
 async function forecast(){$('#title').textContent='Call forecast';$('#crumb').textContent='Reports › Analytics';$('#main').innerHTML='<p class="loading">Calculating…</p>';
  const d=await ccFetch('/api/analytics/forecast?days=14');const A=d.accuracy;const wk=d.days.slice(0,7);const sum=(a,k)=>a.reduce((t,x)=>t+x[k],0);
- const peak=wk.reduce((a,b)=>b.calls>a.calls?b:a,wk[0]);const fmtD=x=>new Date(x+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+ const peak=wk.reduce((a,b)=>b.calls>a.calls?b:a,wk[0]);const fmtD=x=>ccTime.day(x,{weekday:'short',day:'numeric',month:'short'});
  const rows=[...d.recent.map(r=>({day:r.date,actual:r.calls,forecast:null})),...d.days.map(r=>({day:r.date,actual:null,forecast:r.calls,high:r.high,low:r.low}))];
  $('#main').innerHTML=`${d.enough_history?'':'<div class="alert">Less than 4 weeks of call history: treat this forecast as a rough guide.</div>'}
  <div class="kpis"><div class="kpi"><span>Calls next 7 days</span><b>${sum(wk,'calls').toLocaleString('en-US')}</b><i>${sum(wk,'low').toLocaleString('en-US')}–${sum(wk,'high').toLocaleString('en-US')} likely</i></div>

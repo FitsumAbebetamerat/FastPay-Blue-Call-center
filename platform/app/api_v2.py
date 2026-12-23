@@ -797,7 +797,8 @@ def kb_approve(did: int, request: Request, user: User = Depends(require("manager
 @router.get("/analytics/staffing")
 def staffing_api(weeks: int = Query(4, ge=1, le=12), service_level: float = Query(80, ge=50, le=99), answer_s: float = Query(20, ge=5, le=300),
                  shrinkage: float = Query(30, ge=0, le=60), user: User = Depends(require("manager", "supervisor")), db: Session = Depends(get_db)):
-    return staffing(db, weeks, service_level, answer_s, shrinkage)
+    from .regional import tz_name
+    return staffing(db, weeks, service_level, answer_s, shrinkage, tz=tz_name(db))
 
 
 @router.get("/analytics/forecast")
@@ -805,7 +806,8 @@ def forecast_api(days: int = Query(14, ge=1, le=28), weeks: int = Query(6, ge=2,
                  answer_s: float = Query(20, ge=5, le=300), shrinkage: float = Query(30, ge=0, le=60),
                  user: User = Depends(require("manager", "supervisor")), db: Session = Depends(get_db)):
     from .analytics import forecast
-    return forecast(db, days=days, weeks=weeks, target_pct=service_level, target_s=answer_s, shrinkage_pct=shrinkage)
+    from .regional import tz_name
+    return forecast(db, days=days, weeks=weeks, target_pct=service_level, target_s=answer_s, shrinkage_pct=shrinkage, tz=tz_name(db))
 
 
 @router.get("/analytics/segments")
@@ -837,7 +839,8 @@ def add_schedule(request: Request, report_id: str = Body(...), frequency: str = 
         raise HTTPException(422, "frequency must be daily, weekly or monthly")
     s = ReportSchedule(report_id=report_id, params={k: v for k, v in params.items() if k in r.params and k not in ("from", "to")}, frequency=frequency, hour_local=hour_local,
                        weekday=weekday, recipients=recipients, owner=user.username, owner_role=user.role)
-    s.next_run_at = next_run(s, datetime.utcnow())
+    from .regional import tz_name
+    s.next_run_at = next_run(s, datetime.utcnow(), tz_name(db))
     db.add(s)
     audit(db, user, "report_scheduled", report_id, f"{frequency} {recipients}", _ip(request))
     db.commit()

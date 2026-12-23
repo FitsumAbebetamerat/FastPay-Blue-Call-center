@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IVR · FastPay Contact Center</title>
+<title>IVR · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
@@ -118,7 +118,7 @@ h3{font-size:15px;margin:14px 0 6px}
 <body>
 <div class="app">
 <aside>
-  <div class="brandbox"><div class="wm">FastPAY</div><small>IVR</small></div>
+  <div class="brandbox"><div class="wm">FastPay Blue</div><small>IVR</small></div>
   <nav id="tabs" aria-label="IVR sections"></nav>
 </aside>
 <div>
@@ -132,7 +132,7 @@ h3{font-size:15px;margin:14px 0 6px}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
-const T=v=>v?new Date(v+'Z').toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–';
+const T=v=>v?ccTime.short(v):'–';
 const INPUT=['language','menu','collect','verify_dob'],END=['route','hangup'];
 const TYPE_HELP={language:'Caller picks a language',menu:'Caller presses one key',collect:'Caller types several digits',verify_dob:'Caller types date of birth (DDMMYYYY)',say:'Play a message',condition:'Branch: business hours, caller known, verified',action:'Look something up in FastPay',route:'Hand the call to people or the AI agent',hangup:'Play a message and end the call'};
 const ACT_HELP={latest_transfer_status:'Latest transfer of a verified caller',transfer_status_by_reference:'Transfer by the reference digits the caller typed',exchange_rates:"Today's USD to ETB rates"};

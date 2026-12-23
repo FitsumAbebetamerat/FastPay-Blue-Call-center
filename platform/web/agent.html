@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FastPay Agent Desktop</title>
+<title>Agent desktop · FastPay Blue CC VoIP Phone System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
@@ -190,8 +190,6 @@ kbd{font:600 11px/1 ui-monospace,Menlo,Consolas,monospace;border:1px solid curre
   <button id="start">Simulate incoming call</button>
   <div class="side-foot">
     <div class="mute" style="font-size:13px"><b id="hHuman">0</b> handled by people · <b id="hAI">0</b> by AI today</div>
-    <label class="btn ghost" for="logoFile">Upload company logo</label>
-    <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
   </div>
 </aside>
 <div>
@@ -290,7 +288,7 @@ const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1900)};
 const rid=p=>p+'-'+Math.random().toString(36).slice(2,8).toUpperCase();
-const hhmmss=()=>new Date().toLocaleTimeString('en-GB');
+const hhmmss=()=>ccTime.time(new Date(),true);
 
 /* ---------- sample data (all fictional; response shapes follow Fastpay Connect UAT) ---------- */
 const CUST={id:'C-100482',name:'Hanna T.',phone:'+1 *** *** 2750',lang:'English',country:'United States',kyc:'Verified',since:'2023'};
@@ -679,9 +677,8 @@ document.addEventListener('keydown',e=>{
 $('#scen').innerHTML=Object.entries(SC).map(([k,v])=>`<option value="${k}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
 
 /* ---------- branding ---------- */
-const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Contact Center</small>`:`<div class="wm">FastPAY</div><small>Contact Center</small>`};
-const b=ld('rap-brand');if(b)document.documentElement.style.setProperty('--brand',b);drawLogo();
-$('#logoFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){toast('Use a logo under 1.5 MB');return}const r=new FileReader();r.onload=()=>{sv('rap-logo',r.result);drawLogo();toast('Logo updated')};r.readAsDataURL(f)});
+const drawLogo=()=>{const B=(window.CC&&CC.brand)||{};$('#logo').innerHTML=B.logo?`<img class="blogo" src="${esc(B.logo)}" alt="${esc(B.name)}"><small>Agent desktop</small>`:`<span class="wm">${esc(B.short||'')}</span><span class="bsub">${esc(B.suffix||'')}</span><small>Agent desktop</small>`};   /* brand: System settings */
+drawLogo();
 reset();flow();ctl();cockpit();setInterval(()=>{if(!document.hidden)cockpit(true)},30000);
 }
 

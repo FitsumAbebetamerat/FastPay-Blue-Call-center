@@ -13,12 +13,18 @@ from sqlalchemy.orm import Session
 from .models import Setting
 
 DEFAULTS: dict[str, dict] = {
+    # Product name, logo and colour (white-label). Shown in every page title, header, sign-in page, emails and exports.
+    "branding": {"product_name": "FastPay Blue CC VoIP Phone System", "short_name": "FastPay Blue", "company_name": "FastPay",
+                 "logo_data": "", "primary_color": "#1d4ed8"},
+    # Time zone for everything shown to people (stored times stay UTC). IANA name; daylight saving is automatic.
+    # 24-hour clock everywhere. The working calendar (business hours, holidays) follows this zone.
+    "regional": {"timezone": "UTC", "time_format": "24h", "date_format": "YYYY-MM-DD"},
     "sla": {
         "priorities": {"P1": {"response_h": 1, "days": 1, "escalate_pct": 50, "clock": "24x7", "escalate_to": "Head of Compliance"},
                        "P2": {"response_h": 4, "days": 3, "escalate_pct": 60, "clock": "business", "escalate_to": "Team Supervisor"},
                        "P3": {"response_h": 8, "days": 5, "escalate_pct": 75, "clock": "business", "escalate_to": "Team Supervisor"},
                        "P4": {"response_h": 24, "days": 10, "escalate_pct": 80, "clock": "business", "escalate_to": "Team Lead"}},
-        "calendar": {"timezone": "Africa/Nairobi", "workdays": [1, 1, 1, 1, 1, 0, 0], "start": "08:00", "end": "17:00",
+        "calendar": {"timezone": "", "workdays": [1, 1, 1, 1, 1, 0, 0], "start": "08:00", "end": "17:00",
                      "holidays": ["2026-12-12", "2026-12-25", "2026-12-26", "2027-01-01"]},
         "category_priority": {"Sanctions alerts": "P1", "Fraud investigations": "P1", "Regulatory inquiries": "P1", "AML alerts": "P2", "PEP reviews": "P2",
                               "Failed transactions": "P2", "Delayed remittances": "P2", "Enhanced Due Diligence": "P2", "Identity mismatches": "P2",

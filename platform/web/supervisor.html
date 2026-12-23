@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Supervisor · FastPay Contact Center</title>
+<title>Supervisor · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
@@ -91,7 +91,7 @@ button.reject{background:var(--panel);color:var(--danger);border-color:color-mix
 <body>
 <div class="app">
 <aside>
-  <div class="brandbox"><div class="wm">FastPAY</div><small>Supervisor</small></div>
+  <div class="brandbox"><div class="wm">FastPay Blue</div><small>Supervisor</small></div>
   <nav id="tabs" aria-label="Sections">
     <a href="#team">Team now</a><a href="#approvals">Approvals</a><a href="#cases">Cases at risk</a><a href="#review">AI calls to review</a>
   </nav>
@@ -122,11 +122,11 @@ button.reject{background:var(--panel);color:var(--danger);border-color:color-mix
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)};
-const t=v=>new Date(v+'Z').toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const t=v=>ccTime.short(v);
 const secs=s=>s>=60?Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s':s+'s';
 const ST={available:'Available',on_call:'On a call',wrap_up:'Wrap-up',break:'On break',offline:'Offline'};
 let D=null;
-const load=async(bg)=>{try{D=await ccFetch('/api/supervisor/overview',bg?{headers:{'X-CC-Background':'1'}}:{})}catch(e){$('#kpis').innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}draw();$('#upd').textContent='Updated '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+const load=async(bg)=>{try{D=await ccFetch('/api/supervisor/overview',bg?{headers:{'X-CC-Background':'1'}}:{})}catch(e){$('#kpis').innerHTML=`<p class="empty">${esc(e.message)}</p>`;return}draw();$('#upd').textContent='Updated '+ccTime.time()};
 const draw=()=>{const d=D,T=d.today;const overdue=d.at_risk.filter(c=>c.overdue).length;
  $('#kpis').innerHTML=[['Calls today',T.calls],['Handled by AI today',T.ai],['Abandoned today',T.abandoned,T.abandoned>0.08*T.calls],['Agents available',T.available,T.available===0],['On a call',T.on_call],['Approvals waiting',d.approvals.length,d.approvals.length>0],['Cases overdue',overdue,overdue>0]]
   .map(([l,v,w])=>`<div class="kpi"><span>${l}</span><b class="${w?'warn':''}">${Number(v).toLocaleString('en-US')}</b></div>`).join('');

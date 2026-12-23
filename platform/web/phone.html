@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My phone · Contact Center</title>
+<title>My phone · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -102,7 +102,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPAY</div><small>My phone</small></div></aside>
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>My phone</small></div></aside>
 <div>
   <div class="topbar"><div><div class="crumb">FastPay Blue</div><h1>My phone</h1></div></div>
   <div class="content">
@@ -124,7 +124,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
         <label class="f">Voicemail by email to<input type="email" name="voicemail_email"></label></div>
         <div class="row" style="margin-top:12px"><button>Save</button></div><div class="msgline" id="msg" role="status"></div></form></section>
     <section class="card" style="margin-top:16px"><h2>My recent calls <span class="mute small">(last 14 days)</span></h2>
-      <div class="scroll"><table><thead><tr><th>When (UTC)</th><th>Direction</th><th>Queue</th><th>Reason</th><th class="n">Length</th><th>Outcome</th></tr></thead><tbody id="calls"></tbody></table></div></section>
+      <div class="scroll"><table><thead><tr><th>When</th><th>Direction</th><th>Queue</th><th>Reason</th><th class="n">Length</th><th>Outcome</th></tr></thead><tbody id="calls"></tbody></table></div></section>
   </div>
 </div>
 </div>
@@ -142,7 +142,7 @@ document.addEventListener('DOMContentLoaded',()=>ccFetch('/api/phone/mine').then
   .map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
  const c=d.codes;$('#codes').innerHTML=[['My voicemail',c.voicemail],['Pick up a ringing phone in my team',c.pickup],['Pick up a colleague\'s phone',c.directed_pickup],['Intercom a colleague',c.intercom],['Park a call (transfer to)',c.park],['Pick up a parked call',c.retrieve],['Conference rooms','3000-3099'],['Headset test',c.echo_test]]
   .concat(d.speed_dials.map(s=>[s.name,s.code])).map(([k,v])=>`<dt>${esc(k)}</dt><dd><span class="code">${esc(v)}</span></dd>`).join('');
- $('#calls').innerHTML=d.calls.map(x=>`<tr><td>${esc(x.at.replace('T',' '))}</td><td>${esc(x.direction)}</td><td>${esc(x.queue)}</td><td>${esc(x.intent)}</td><td class="n">${mmss(x.seconds)}</td><td>${esc(x.outcome)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No calls yet.</td></tr>';
+ $('#calls').innerHTML=d.calls.map(x=>`<tr><td>${esc(ccTime.dt(x.at))}</td><td>${esc(x.direction)}</td><td>${esc(x.queue)}</td><td>${esc(x.intent)}</td><td class="n">${mmss(x.seconds)}</td><td>${esc(x.outcome)}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">No calls yet.</td></tr>';
  fill()}).catch(e=>{$('#msg').textContent=e.message}));   // after nav.js (ccFetch)
 $('#f').addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  const v={dnd:f.dnd.checked,voicemail:f.voicemail.checked,ring_seconds:+f.ring_seconds.value,follow_me_after:+f.follow_me_after.value,follow_me:f.follow_me.value.split(',').map(x=>x.trim()).filter(Boolean)};

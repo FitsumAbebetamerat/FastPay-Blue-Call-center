@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compliance & KYC · FastPay</title>
+<title>Compliance & KYC · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: enterprise admin console — calm, exact, trustworthy, built for compliance staff
@@ -99,7 +99,7 @@ h3{font-size:15px;margin:14px 0 6px}
 <body>
 <div class="app">
 <aside>
-  <div class="brandbox"><div class="wm">FastPAY</div><small>Compliance & KYC</small></div>
+  <div class="brandbox"><div class="wm">FastPay Blue</div><small>Compliance & KYC</small></div>
   <nav id="tabs" aria-label="Compliance sections"></nav>
 </aside>
 <div>
@@ -116,7 +116,7 @@ h3{font-size:15px;margin:14px 0 6px}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
-const T=v=>v?new Date(v+'Z').toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'–';
+const T=v=>v?ccTime.nice(v):'–';
 const money=v=>'$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const RULE={large_single:'Large single transfer',structuring:'Possible structuring',velocity:'Sending much more than expected',new_beneficiary_large:'Large first transfer to new beneficiary',
  many_senders_one_beneficiary:'Many senders, one beneficiary',high_risk_country:'High-risk country',shared_device:'Device shared by several customers',amount_anomaly:'Amount far above usual',
@@ -177,7 +177,7 @@ async function kyc(){head('KYC reviews');const rows=await load('/api/kyc/reviews
 
 /* ---------- customer 360 ---------- */
 const idvLoad=async id=>{try{const r=await ccFetch(`/api/kyc/customers/${encodeURIComponent(id)}/idv`);const t=$('#idvTag');if(!t)return;t.textContent=r.connected?esc(r.provider):'not connected';t.className='tag '+(r.connected?'draft':'');
- $('#idvStart').disabled=!r.connected;$('#idv').innerHTML=r.sessions.length?`<table class="stack"><thead><tr><th>Reference</th><th>Status</th><th>Link for the customer</th><th>Results</th><th>Case</th></tr></thead><tbody>${r.sessions.map(s=>`<tr><td data-l="Reference">${esc(s.reference)}<div class="mute">${esc(s.created_at.replace('T',' '))} · ${esc(s.created_by)}</div></td><td data-l="Status">${esc(s.status.replace(/_/g,' '))}</td><td data-l="Link">${s.link&&s.status==='link_ready'?`<code style="font-size:12px;word-break:break-all">${esc(s.link)}</code>`:'–'}</td><td data-l="Results">${s.results?Object.entries(s.results).map(([k,v])=>`${esc(k.replace(/_/g,' '))}: <b>${esc((v&&v.result)||'?')}</b>${v&&v.score!=null?' ('+esc(v.score)+')':''}`).join('<br>'):'–'}</td><td data-l="Case">${esc(s.case_id||'–')}</td></tr>`).join('')}</tbody></table>`
+ $('#idvStart').disabled=!r.connected;$('#idv').innerHTML=r.sessions.length?`<table class="stack"><thead><tr><th>Reference</th><th>Status</th><th>Link for the customer</th><th>Results</th><th>Case</th></tr></thead><tbody>${r.sessions.map(s=>`<tr><td data-l="Reference">${esc(s.reference)}<div class="mute">${esc(ccTime.dt(s.created_at))} · ${esc(s.created_by)}</div></td><td data-l="Status">${esc(s.status.replace(/_/g,' '))}</td><td data-l="Link">${s.link&&s.status==='link_ready'?`<code style="font-size:12px;word-break:break-all">${esc(s.link)}</code>`:'–'}</td><td data-l="Results">${s.results?Object.entries(s.results).map(([k,v])=>`${esc(k.replace(/_/g,' '))}: <b>${esc((v&&v.result)||'?')}</b>${v&&v.score!=null?' ('+esc(v.score)+')':''}`).join('<br>'):'–'}</td><td data-l="Case">${esc(s.case_id||'–')}</td></tr>`).join('')}</tbody></table>`
   :`<p class="empty">${r.connected?'No verification yet.':'No identity-verification vendor connected: face match, liveness and document forensics show “not connected” on documents. Connect one in Platform settings › Identity verification.'}</p>`}catch(e){}};
 async function customer(id){head(id,'Compliance › Customer 360');$('#main').innerHTML='<p class="loading">Loading…</p>';const d=await load('/api/customers/'+encodeURIComponent(id));const p=d.profile;
  const st=s=>({potential_match:'red',confirmed_match:'red',clear:'draft'}[s]||'');

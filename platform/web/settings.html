@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System settings · FastPay Blue CC VoIP Phone System</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+.panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
+.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
+.gantt{margin-top:18px}.gr{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.track{position:relative;height:26px;background:var(--soft);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;background:var(--brand);color:#fff;font-size:12px;font-weight:600;padding:4px 8px;white-space:nowrap;overflow:hidden;border-radius:6px}
+.bar.p1{background:var(--danger)}
+.log li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}.log{padding:0;margin:0}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+
+[hidden]{display:none!important}
+input[type=password],input[type=tel],input:not([type]){background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ok{color:light-dark(#067647,#47cd89);font-weight:600}.bad{color:var(--danger);font-weight:600}
+.tag.on{background:color-mix(in srgb,#12b76a 14%,transparent);color:light-dark(#067647,#47cd89);border-color:transparent}
+.tag.warn{background:color-mix(in srgb,#f79009 16%,transparent);color:light-dark(#b54708,#fdb022);border-color:transparent}
+form.stack{display:flex;flex-direction:column;gap:10px;max-width:420px}form.stack input,form.stack select{width:100%}
+.msg{font-size:14px;margin-top:10px}.msg.err{color:var(--danger)}.msg.good{color:light-dark(#067647,#47cd89)}
+.qr{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:12px 0}.qr svg{width:180px;height:180px;border:1px solid var(--line);border-radius:8px;background:#fff}
+code.secret{font:600 15px/1.6 ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 10px;display:inline-block;word-break:break-all}
+input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.25em;text-align:center;width:180px}
+.banner{background:color-mix(in srgb,#f79009 12%,var(--panel));border:1px solid color-mix(in srgb,#f79009 40%,transparent);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.acts{display:flex;gap:4px;flex-wrap:wrap}.acts button{min-height:34px;padding:4px 10px;font-size:13px}
+td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
+.temp{border:1px solid color-mix(in srgb,var(--brand) 40%,transparent);background:var(--tint);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.temp code{font:700 20px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+.pol{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.pol label.f input,.pol label.f textarea{width:100%}
+.roles{display:flex;gap:12px;flex-wrap:wrap;font-size:14px}.roles label{display:flex;gap:6px;align-items:center}
+</style>
+<style>
+.form2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;margin:14px 0}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}label.f input,label.f select{font-weight:400}
+.clock{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.prev{display:flex;align-items:center;gap:14px;border:1px dashed var(--line);border-radius:10px;padding:14px 16px;margin-top:8px}
+.prev .pwm{font-size:22px;font-weight:800;line-height:1;white-space:nowrap}.prev>div{flex:none}.prev .psub{font-size:11px;font-weight:600}
+.prev img{max-height:44px;max-width:170px}
+button{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:10px 16px;min-height:42px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>System settings</small></div></aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Administration › System settings</div><h1>System settings</h1></div></div>
+  <div class="content">
+   <div class="grid2">
+    <section class="card" aria-labelledby="hTz"><h2 id="hTz">Time zone and clock</h2>
+      <p class="mute">Every time shown in the system uses this zone, in 24-hour format: call logs, reports, exports, dashboards, business hours, holidays, queue schedules and recordings. Times are stored in UTC, so changing the zone never changes the data. Daylight saving time follows the zone's rules.</p>
+      <div class="clock" id="clock" aria-live="off">--:--:--</div><div class="mute" id="zoneLine"></div>
+      <form id="tzForm" class="form2">
+        <label class="f">Time zone<input id="tz" list="zones" required autocomplete="off" spellcheck="false" placeholder="e.g. Africa/Addis_Ababa"><datalist id="zones"></datalist></label>
+        <label class="f">Clock<select disabled><option>24-hour (17:45)</option></select></label>
+      </form>
+      <button form="tzForm" id="tzSave">Save time zone</button>
+      <p class="mute" style="margin-top:12px">Business hours and holidays on the Phone system page follow this zone within a minute.</p>
+    </section>
+    <section class="card" aria-labelledby="hBr"><h2 id="hBr">Product name and branding</h2>
+      <p class="mute">Shown in every page title and header, the sign-in page, report exports and emails. Resellers set their own name, logo and colour here.</p>
+      <form id="brForm" class="form2" autocomplete="off">
+        <label class="f">Product name<input name="product_name" required maxlength="80"></label>
+        <label class="f">Short name (start of the product name)<input name="short_name" required maxlength="80"></label>
+        <label class="f">Company<input name="company_name" required maxlength="80"></label>
+        <label class="f">Brand colour<input name="primary_color" type="color"></label>
+        <label class="f">Logo (PNG, SVG, JPEG or WebP, up to 200 KB)<input id="logo" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp"></label>
+        <label class="f">&nbsp;<button type="button" class="ghost" id="noLogo">Remove logo</button></label>
+      </form>
+      <div class="prev" id="prev" aria-label="Preview"></div>
+      <button form="brForm" style="margin-top:14px">Save branding</button>
+    </section>
+   </div>
+  </div>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2600)};
+let S=null,logo=null,zone='UTC';
+const tick=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date());$('#clock').textContent=p};
+const preview=()=>{const f=new FormData($('#brForm')),n=f.get('product_name')||'',s=f.get('short_name')||'',c=f.get('primary_color');
+  $('#prev').innerHTML=(logo?`<img src="${esc(logo)}" alt="Logo">`:`<div><div class="pwm" style="color:${esc(c)}">${esc(s)}</div><div class="psub" style="color:${esc(c)}">${esc(n.startsWith(s)?n.slice(s.length).trim():'')}</div></div>`)+`<span class="mute">Tab title: “My phone · ${esc(n)}”</span>`};
+const load=async()=>{S=await ccFetch('/api/system/regional');zone=S.timezone;
+  $('#zones').innerHTML=S.zones.map(z=>`<option value="${esc(z)}">`).join('');$('#tz').value=S.timezone;
+  $('#zoneLine').textContent=`${S.timezone} · UTC${S.utc_offset.slice(0,3)}:${S.utc_offset.slice(3)} · ${S.now_local.slice(0,10)}`;
+  const b=S.brand,f=$('#brForm');f.product_name.value=b.name;f.short_name.value=b.short;f.company_name.value=b.company;f.primary_color.value=b.color;logo=b.logo||null;preview();
+  if(!S.can_edit)document.querySelectorAll('input,select,button').forEach(e=>e.disabled=true)};
+$('#tzForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#tz').value.trim();if(!S.zones.includes(v)){toast('Pick a zone from the list, e.g. Africa/Addis_Ababa');return}
+  try{await ccFetch('/api/system/regional',{method:'POST',body:JSON.stringify({value:{timezone:v}})});toast('Time zone saved. Reloading…');setTimeout(()=>location.reload(),900)}catch(err){toast(err.message)}});
+$('#brForm').addEventListener('input',preview);
+$('#logo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){toast('Logo must be 200 KB or smaller');e.target.value='';return}
+  const r=new FileReader();r.onload=()=>{logo=r.result;preview()};r.readAsDataURL(f)});
+$('#noLogo').addEventListener('click',()=>{logo=null;$('#logo').value='';preview()});
+$('#brForm').addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));delete v.logo;v.logo_data=logo||'';
+  try{await ccFetch('/api/system/branding',{method:'POST',body:JSON.stringify({value:v})});toast('Branding saved. Reloading…');setTimeout(()=>location.reload(),900)}catch(err){toast(err.message)}});
+document.addEventListener('DOMContentLoaded',()=>{load().catch(err=>toast(err.message));setInterval(tick,1000);tick()});
+</script>
+</body>
+</html>

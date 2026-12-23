@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FastPay Platform Configuration</title>
+<title>Admin &amp; API setup · FastPay Blue CC VoIP Phone System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
@@ -206,8 +206,8 @@ const addBiz=(start,hours,clock)=>{
   const av=(e-d)/6e4;if(mins<=av)return new Date(d.getTime()+mins*6e4);
   mins-=av;d.setDate(d.getDate()+1);d.setHours(0,0,0,0)}
  return d};
-const fmt=d=>d.toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-const fmtD=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const fmt=d=>d.toLocaleString('en-GB',{timeZone:ccTime.zone,hourCycle:'h23',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const fmtD=d=>d.toLocaleDateString('en-GB',{timeZone:ccTime.zone,day:'numeric',month:'short',year:'numeric'});
 const schedule=()=>{let prev=null;return S.phases.map(p=>{let st;
  if(!prev)st=firstWork(new Date(S.project.start+'T00:00'));
  else if(p.mode==='with')st=new Date(prev.st);
@@ -492,7 +492,7 @@ $('#main').addEventListener('input',e=>{if(e.target.id==='secretOnce'){secretMem
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h)){tab=h;render()}});
 const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Remittance Intelligence Platform</small>`:`<div class="wm">FastPAY</div><small>Remittance Intelligence Platform</small>`};
+const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Remittance Intelligence Platform</small>`:`<div class="wm">FastPay Blue</div><small>Remittance Intelligence Platform</small>`};
 const setBrand=v=>{document.documentElement.style.setProperty('--brand',v);$('#brand').value=v};
 setBrand(ld('rap-brand')||'#1d4ed8');drawLogo();
 $('#brand').addEventListener('input',e=>{setBrand(e.target.value)});

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My account · Contact Center</title>
+<title>My account · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -88,7 +88,7 @@ input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPAY</div><small>My account</small></div></aside>
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>My account</small></div></aside>
 <div>
   <div class="topbar"><div><div class="crumb">Contact center › My account</div><h1>My account</h1></div><span class="mute" id="who"></span></div>
   <div class="content">
@@ -130,7 +130,7 @@ input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:
         <div class="msg" id="sessMsg" role="status"></div>
       </section>
       <section class="card"><h2>Recent activity</h2>
-        <div class="scroll"><table><thead><tr><th>When (UTC)</th><th>What</th><th>From</th></tr></thead><tbody id="recent"><tr><td colspan="3" class="mute">Loading…</td></tr></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>When</th><th>What</th><th>From</th></tr></thead><tbody id="recent"><tr><td colspan="3" class="mute">Loading…</td></tr></tbody></table></div>
         <p class="note">If you see a sign-in you don't recognise, change your password and tell your administrator.</p>
       </section>
     </div>
@@ -151,13 +151,13 @@ let A=null;
 const load=()=>api('/api/account').then(a=>{A=a;$('#who').textContent=`${a.name} · ${a.username}`;$('#uname').value=a.username;
  const b=$('#banner');b.hidden=!a.blocker;if(a.blocker)b.innerHTML=`<b>One step before you start</b><div>${esc(BLOCK[a.blocker])}</div>`;
  $('#pwTag').textContent=a.blocker==='change_password'?'Temporary':a.blocker==='password_expired'?'Expired':'Set';$('#pwTag').className='tag '+(a.blocker&&a.blocker!=='mfa_setup'?'warn':'on');
- $('#pwInfo').textContent=`Last changed ${a.password.changed_at?a.password.changed_at.replace('T',' '):'–'} UTC`+(a.password.expires_at?` · expires ${a.password.expires_at}`:'');
+ $('#pwInfo').textContent=`Last changed ${a.password.changed_at?ccTime.dt(a.password.changed_at):'–'}`+(a.password.expires_at?` · expires ${a.password.expires_at}`:'');
  $('#pwRules').textContent=`At least ${a.password.min_length} characters, with three of: lower-case, upper-case, digits, symbols. Not your username, and not one of your last ${a.password.history}. Changing it signs you out everywhere else.`;
  $('#mfaTag').textContent=a.mfa.enabled?'On':'Off';$('#mfaTag').className='tag '+(a.mfa.enabled?'on':a.mfa.required?'warn':'');
  $('#mfaInfo').textContent=a.mfa.enabled?'A code from your phone is needed at every sign-in.':a.mfa.required?'Required for your role.':'Recommended: a stolen password alone can\'t get into your account.';
  $('#mfaOff').hidden=a.mfa.enabled;$('#mfaOn').hidden=!a.mfa.enabled;$('#mfaDisable').hidden=a.mfa.required;$('#mfaReq').hidden=!a.mfa.required;
  $('#sessInfo').textContent=`You're signed out after ${a.session.idle_minutes} minutes without activity, and after ${a.session.absolute_hours} hours in any case.`;
- $('#recent').innerHTML=a.recent.length?a.recent.map(r=>`<tr><td>${esc(r.at.replace('T',' '))}</td><td>${esc(WHAT[r.action]||r.action)}${r.detail?` <span class="mute">· ${esc(r.detail)}</span>`:''}</td><td>${esc(r.ip||'–')}</td></tr>`).join(''):'<tr><td colspan="3" class="mute">Nothing yet.</td></tr>'})
+ $('#recent').innerHTML=a.recent.length?a.recent.map(r=>`<tr><td>${esc(ccTime.dt(r.at))}</td><td>${esc(WHAT[r.action]||r.action)}${r.detail?` <span class="mute">· ${esc(r.detail)}</span>`:''}</td><td>${esc(r.ip||'–')}</td></tr>`).join(''):'<tr><td colspan="3" class="mute">Nothing yet.</td></tr>'})
  .catch(e=>{$('#banner').hidden=false;$('#banner').textContent='Couldn\'t load your account: '+e.message});
 $('#pwForm').addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.new.value!==f.again.value){say('#pwMsg','The new passwords don\'t match.');return}

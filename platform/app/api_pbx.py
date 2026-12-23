@@ -1,5 +1,5 @@
 """Phone system (FastPay Blue) settings. Admin: everything. Manager: routing (numbers, queues, ring groups, blocklist,
-speed dials) and everyone's phone settings. Supervisor: their team's phone settings, queue members and ring group members.
+speed dials) and everyone's phone settings. Supervisors no longer open these pages (decision 1, 23 Dec 2026).
 Staff change their own phone settings only if Features > staff_self_service is on."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import pbx, phone, settings_store
+from . import pbx, phone, regional, settings_store
 from .api_v2 import telephony_auth
 from .db import get_db
 from .models import Call, User
@@ -58,12 +58,12 @@ def _staff_rows(db: Session, me: User) -> list[dict]:
 
 
 @router.get("/pbx")
-def get_pbx(user: User = Depends(require("admin", "manager", "supervisor")), db: Session = Depends(get_db)):
+def get_pbx(user: User = Depends(require("admin", "manager")), db: Session = Depends(get_db)):
     c = pbx.cfg(db)
     return {"config": c, "staff": _staff_rows(db, user), "members": pbx.queue_members(db, c),
             "can": {"routing": user.role in ("admin", "manager"), "features": user.role == "admin", "members": True, "team": user.team or ""},
             "options": {"destinations": pbx.DEST_TYPES, "ring_strategies": pbx.STRATEGIES, "queue_strategies": pbx.QUEUE_STRATEGIES, "messages": pbx.MESSAGES},
-            "calendar": settings_store.get(db, "sla")["calendar"], "connected": phone.configured()}
+            "calendar": {**settings_store.get(db, "sla")["calendar"], "timezone": regional.tz_name(db)}, "connected": phone.configured()}
 
 
 @router.post("/pbx/{section}")
@@ -87,7 +87,7 @@ def put_section(section: str, request: Request, value: list | dict = Body(..., e
 
 
 @router.post("/pbx/queues/{name}/members")
-def put_queue_members(name: str, request: Request, members: dict = Body(..., embed=True), user: User = Depends(require("admin", "manager", "supervisor")),
+def put_queue_members(name: str, request: Request, members: dict = Body(..., embed=True), user: User = Depends(require("admin", "manager")),
                       db: Session = Depends(get_db)):
     """{ext: skill level 0-9 or "off"} for this queue. Supervisors: only people in their team."""
     c = pbx.cfg(db)
@@ -106,7 +106,7 @@ def put_queue_members(name: str, request: Request, members: dict = Body(..., emb
 
 
 @router.post("/pbx/ring_groups/{number}/members")
-def put_group_members(number: str, request: Request, members: list = Body(..., embed=True), user: User = Depends(require("admin", "manager", "supervisor")),
+def put_group_members(number: str, request: Request, members: list = Body(..., embed=True), user: User = Depends(require("admin", "manager")),
                       db: Session = Depends(get_db)):
     c = pbx.cfg(db)
     groups = copy.deepcopy(c["ring_groups"])
@@ -136,7 +136,7 @@ async def _apply_personal(db: Session, me: User, u: User, request: Request, valu
 
 
 @router.post("/pbx/phones/{uid}")
-async def put_phone_settings(uid: int, request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin", "manager", "supervisor")),
+async def put_phone_settings(uid: int, request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin", "manager")),
                              db: Session = Depends(get_db)):
     u = db.get(User, uid)
     if not u or not u.active or not phone.has_phone(u):
@@ -169,7 +169,7 @@ def my_phone(user: User = Depends(require(*phone.PHONE_ROLES)), db: Session = De
 @router.post("/phone/mine")
 async def put_my_phone(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require(*phone.PHONE_ROLES)), db: Session = Depends(get_db)):
     if not pbx.cfg(db)["features"].get("staff_self_service"):
-        raise HTTPException(403, "Your phone settings are managed by your supervisor or an administrator")
+        raise HTTPException(403, "Your phone settings are managed by a manager or an administrator")
     return await _apply_personal(db, user, user, request, value)
 
 

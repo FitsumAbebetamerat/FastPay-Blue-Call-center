@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Staff & access · Contact Center</title>
+<title>Staff & access · FastPay Blue CC VoIP Phone System</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -94,7 +94,7 @@ td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPAY</div><small>Staff &amp; access</small></div></aside>
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Staff &amp; access</small></div></aside>
 <div>
   <div class="topbar"><div><div class="crumb">Administration › Staff &amp; access</div><h1>Staff &amp; access</h1></div>
     <div class="tools"><button id="bAdd">Add staff</button></div></div>
@@ -114,7 +114,7 @@ td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
       <div class="msg" id="addMsg" role="status"></div>
     </section>
     <section class="card"><h2>Staff <input type="text" id="q" placeholder="Search name, username, role" aria-label="Search staff" style="max-width:280px"></h2>
-      <div class="scroll"><table class="stack"><thead><tr><th>Person</th><th>Role</th><th>Ext.</th><th>Phone</th><th>Last sign-in (UTC)</th><th>Two-step</th><th>Password</th><th>Actions</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="mute">Loading…</td></tr></tbody></table></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>Person</th><th>Role</th><th>Ext.</th><th>Phone</th><th>Last sign-in</th><th>Two-step</th><th>Password</th><th>Actions</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="mute">Loading…</td></tr></tbody></table></div>
       <div class="msg" id="rowMsg" role="status"></div>
     </section>
     <section class="card" style="margin-top:16px"><h2>Security policy</h2>
@@ -164,7 +164,7 @@ const render=()=>{if(!D)return;const q=$('#q').value.trim().toLowerCase();const 
    `<button class="ghost" data-act="signout" data-id="${u.id}">Sign out</button>`,
    `<button class="ghost" data-act="${u.active?'disable':'enable'}" data-id="${u.id}">${u.active?'Disable':'Enable'}</button>`].join('');
   return `<tr class="${u.active?'':'off'}"><td data-l="Person"><b>${esc(u.name)}</b><small>${esc(u.username)}${u.team?' · '+esc(u.team):''}${u.active?'':' · disabled'}${u.locked?` · <span class="bad">locked until ${esc(u.locked_until.slice(11))}</span>`:''}</small></td>
-   <td data-l="Role">${role}</td><td data-l="Ext.">${esc(u.extension)}</td><td data-l="Phone">${phoneCell(u)}</td><td data-l="Last sign-in">${esc(u.last_login?u.last_login.replace('T',' '):'never')}</td><td data-l="Two-step">${mfa}</td><td data-l="Password">${pw}</td><td data-l="Actions"><div class="acts">${acts}</div></td></tr>`}).join('')||'<tr><td colspan="8" class="mute">Nobody matches.</td></tr>'};
+   <td data-l="Role">${role}</td><td data-l="Ext.">${esc(u.extension)}</td><td data-l="Phone">${phoneCell(u)}</td><td data-l="Last sign-in">${esc(u.last_login?ccTime.dt(u.last_login):'never')}</td><td data-l="Two-step">${mfa}</td><td data-l="Password">${pw}</td><td data-l="Actions"><div class="acts">${acts}</div></td></tr>`}).join('')||'<tr><td colspan="8" class="mute">Nobody matches.</td></tr>'};
 const PHONE={browser:'In the page',desk:'Desk phone / app',none:'None'};
 const phoneCell=u=>u.phone==null?'<span class="mute">–</span>':`<select data-phone="${u.id}" aria-label="Phone for ${esc(u.name)}">${Object.entries(PHONE).map(([k,l])=>`<option value="${k}" ${k===u.phone?'selected':''}>${l}</option>`).join('')}</select>`+(u.phone==='desk'?` <button class="ghost" data-signin="${u.id}">Phone sign-in</button>`:'');
 const load=()=>api('/api/admin/users').then(d=>{D=d;$('#addRole').innerHTML=d.roles.map(r=>`<option value="${r}">${ROLE[r]}</option>`).join('');render()}).catch(e=>say('#rowMsg',e.message));
