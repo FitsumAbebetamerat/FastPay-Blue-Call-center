@@ -8,7 +8,7 @@
   const store = { get: k => { try { return localStorage.getItem('ccphone.' + k); } catch (e) { return null; } },
                   set: (k, v) => { try { localStorage.setItem('ccphone.' + k, v); } catch (e) {} } };
   const css = `
-:host{all:initial}.ccph{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#111827)}
+:host{all:initial;color-scheme:inherit}.ccph{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#111827)}
 .ccph .bar{display:flex;align-items:center;gap:10px;background:var(--panel,#fff);border:1px solid var(--line,#e2e6ec);border-radius:12px;padding:9px 12px;box-shadow:0 6px 24px rgba(0,0,0,.12);cursor:pointer;user-select:none}
 .ccph .dot{width:10px;height:10px;border-radius:50%;background:#9aa2ad;flex:none}.ccph .dot.ok{background:#12b76a}.ccph .dot.warn{background:#f79009}.ccph .dot.bad{background:#d92d20}.ccph .dot.live{background:#12b76a;animation:ccpulse 1.2s infinite}
 @keyframes ccpulse{0%{box-shadow:0 0 0 0 rgba(18,183,106,.6)}100%{box-shadow:0 0 0 10px rgba(18,183,106,0)}}
@@ -21,7 +21,7 @@
 .ccph .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.ccph .keys button{font-size:17px;font-weight:600;min-height:40px}
 .ccph input,.ccph select{font:inherit;font-size:14px;width:100%;box-sizing:border-box;min-height:38px;border:1px solid var(--line,#e2e6ec);border-radius:8px;padding:6px 9px;background:var(--panel,#fff);color:var(--ink,#111827)}
 .ccph label{display:block;font-size:12.5px;color:var(--mute,#5d6573);margin-top:8px}.ccph .note{font-size:12.5px;color:var(--mute,#5d6573);margin-top:8px}.ccph .err{color:var(--danger,#d92d20)}
-.ccph .tag{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--soft,#f6f8fa);border:1px solid var(--line,#e2e6ec)}.ccph .tag.red{color:#d92d20;border-color:#fda29b}.ccph .tag.green{color:#067647;border-color:#75e0a7}
+.ccph .tag{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--soft,#f6f8fa);border:1px solid var(--line,#e2e6ec)}.ccph .tag.red{color:light-dark(#d92d20,#f97066);border-color:light-dark(#fda29b,#912018)}.ccph .tag.green{color:light-dark(#067647,#47cd89);border-color:light-dark(#75e0a7,#067647)}
 @media (max-width:700px){.ccph{right:8px;bottom:8px}}`;
 
   let cfg = null, ua = null, sess = null, regState = 'off', callInfo = null, popData = null, started = 0, timer = null, open = false, muted = false, held = false,

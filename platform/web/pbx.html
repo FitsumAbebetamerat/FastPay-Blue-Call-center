@@ -93,7 +93,7 @@ td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
 #tabs a.on{background:var(--tint);color:var(--brand);font-weight:600}
 .sec[hidden]{display:none}.sec{display:grid;gap:16px}
 .mute{color:var(--mute)}.small{font-size:13px}.note{font-size:13px;color:var(--mute);margin:4px 0 12px}
-.msgline{min-height:22px;font-size:14px;margin-top:10px}.msgline.ok{color:#067647}.msgline.bad{color:var(--danger)}
+.msgline{min-height:22px;font-size:14px;margin-top:10px}.msgline.ok{color:light-dark(#067647,#47cd89)}.msgline.bad{color:var(--danger)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px}
 .item{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--soft)}
 .item h3{margin:0 0 8px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -101,7 +101,7 @@ td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 10px;background:var(--panel);font-size:13px}
 .chip select{min-height:28px;padding:2px 4px;font-size:13px}.chip button{min-height:24px;padding:0 6px;font-size:13px}
 .ed{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;margin:6px 0}
-td .tag.on{color:#067647;border-color:#75e0a7}td .tag.warn{color:#b54708;border-color:#fec84b}
+td .tag.on{color:light-dark(#067647,#47cd89);border-color:light-dark(#75e0a7,#067647)}td .tag.warn{color:light-dark(#b54708,#fdb022);border-color:light-dark(#fec84b,#93370d)}
 .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 input[type=email]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
 .ro input,.ro select,.ro button.edit{pointer-events:none;opacity:.6}

@@ -64,7 +64,7 @@ def test_branding_is_configurable_and_validated(server):
     r = adm.post("/api/system/branding", json={"value": {"product_name": "Acme Voice Contact Suite", "short_name": "Acme Voice", "primary_color": "#0f766e"}}, headers=H)
     assert r.status_code == 200 and r.json()["brand"]["suffix"] == "Contact Suite"
     html = login("agent").get("/phone").text
-    assert "<title>My phone · Acme Voice Contact Suite</title>" in html and "--brand:#0f766e" in html
+    assert "<title>My phone · Acme Voice Contact Suite</title>" in html and "--brand:light-dark(#0f766e," in html
     assert adm.post("/api/system/branding", json={"value": {"product_name": PRODUCT, "short_name": "FastPay Blue", "primary_color": "#1d4ed8"}}, headers=H).status_code == 200
     with dbm._Session() as db:
         assert db.query(AuditLog).filter(AuditLog.action == "setting_changed", AuditLog.target == "branding").count() >= 2
@@ -172,3 +172,15 @@ def test_upgrade_without_saved_hours_stays_on_nairobi(server):
         if old_sla is not None:
             db.add(Setting(key="sla", value=old_sla, updated_by="test"))
         db.commit()
+
+
+def test_appearance_menu_on_every_page(server):
+    """8.4.1: theme (match device / light / dark), text size and high contrast on every page, applied before paint."""
+    pages = [TestClient(app).get("/login").text] + [login(r).get(p).text for r, ps in PAGES.items() for p in ps[:2]]
+    for html in pages:
+        head = html.split("</head>")[0]
+        assert "cc-appearance" in head and "dataset.theme" in head          # early script in <head>: no flash of the wrong theme
+        assert "html[data-theme=dark]{color-scheme:dark}" in head
+        assert "html[data-contrast=high]" in head and "html[data-size=l] body{zoom:1.125}" in head
+        assert "Match device" in html and "High contrast" in html
+        assert "color-mix(in srgb,#1d4ed8 11%,transparent)" in head           # brand tint works on dark backgrounds

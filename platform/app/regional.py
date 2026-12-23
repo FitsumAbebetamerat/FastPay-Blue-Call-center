@@ -146,10 +146,11 @@ document.readyState==='loading'?document.addEventListener('DOMContentLoaded',sta
 def head_inject(db: Session) -> str:
     b = brand(db)
     c = b["color"]
-    css = (f"<style>:root{{--brand:{c};--tint:color-mix(in srgb,{c} 12%,white)}}"
+    css = (f"<style>:root{{--brand:light-dark({c},color-mix(in srgb,{c} 80%,white));--tint:color-mix(in srgb,{c} 11%,transparent)}}"
            ".bsub{display:block;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--brand);margin:2px 0 2px}.side .bsub{color:inherit;font-size:14px;letter-spacing:0;margin-top:6px;opacity:.9}"
            ".brandbox img.blogo{max-width:170px;max-height:44px;display:block}</style>")
-    return "<link rel='stylesheet' href='/static/fonts/inter.css'>" + css
+    return ("<link rel='stylesheet' href='/static/fonts/inter.css'>" + css
+            + f"<script>{APPEAR_EARLY}</script><style>{APPEAR_CSS}</style><script>{APPEAR_UI}</script>")
 
 
 _TITLE = re.compile(r"<title>.*?</title>", re.S)
@@ -205,3 +206,69 @@ def settle_zone(db: Session) -> str | None:
     db.add(Setting(key="regional", value={"timezone": zone}, updated_by="upgrade-8.4"))
     db.commit()
     return zone
+
+
+# ------------------------------------------------------------------ appearance (per person, per device)
+# Theme (match device / light / dark), high contrast and text size. Applied in <head> before the page paints, so there
+# is no flash. Pages define every colour with light-dark(), so forcing color-scheme is enough to switch the theme.
+APPEAR_EARLY = r"""(function(){var a={};try{a=JSON.parse(localStorage.getItem('cc-appearance')||'{}')}catch(e){}
+var h=document.documentElement;h.dataset.theme=a.theme||'system';h.dataset.contrast=a.contrast?'high':'normal';h.dataset.size=a.size||'m';})();"""
+
+APPEAR_CSS = """
+html[data-theme=light]{color-scheme:light}html[data-theme=dark]{color-scheme:dark}
+html[data-contrast=high]{--ink:light-dark(#000,#fff);--mute:light-dark(#1f2937,#e5e7eb);--line:light-dark(#4b5563,#a3aab5);--bg:light-dark(#fff,#000);--panel:light-dark(#fff,#0b0b0c);--soft:light-dark(#eef0f3,#17181b)}
+html[data-contrast=high] a{text-decoration:underline}
+html[data-size=l] body{zoom:1.125}html[data-size=xl] body{zoom:1.25}
+:focus-visible{outline:2px solid var(--brand,#1d4ed8);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.ccx-right{display:flex;align-items:center;gap:12px;margin-left:auto}
+.ccx-btn{width:auto!important;margin:0!important;flex:none!important;display:inline-flex!important;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:600;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line,#d0d5dd);background:var(--panel,#fff);color:var(--ink,#111827);cursor:pointer}
+.ccx-btn:hover{background:var(--soft,var(--bg,#f4f6f9))}.ccx-btn svg{width:16px;height:16px;flex:none}
+.ccx-btn.ccx-float{position:fixed!important;top:14px!important;right:16px!important;left:auto!important;z-index:50}
+.ccx-pop{font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.45;position:fixed;z-index:2147483100;width:300px;max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--panel,#fff);color:var(--ink,#111827);border:1px solid var(--line,#d0d5dd);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:16px;font-size:13.5px}
+.ccx-pop[hidden]{display:none}.ccx-pop h2{font-size:15px;margin:0 0 12px}.ccx-pop fieldset{border:0;padding:0;margin:0 0 14px}
+.ccx-pop legend{font-size:12px;font-weight:600;color:var(--mute,#5d6573);margin-bottom:6px;padding:0;text-transform:uppercase;letter-spacing:.04em}
+.ccx-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line,#d0d5dd);border-radius:10px;overflow:hidden}
+.ccx-seg label{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;cursor:pointer;font-size:12.5px;text-align:center;border-left:1px solid var(--line,#d0d5dd)}
+.ccx-seg label:first-child{border-left:0}.ccx-seg input{position:absolute;opacity:0;pointer-events:none}
+.ccx-seg label:has(input:checked){background:color-mix(in srgb,var(--brand,#1d4ed8) 14%,transparent);color:var(--ink,#111827);font-weight:600;box-shadow:inset 0 0 0 2px var(--brand,#1d4ed8)}
+.ccx-seg label:has(input:focus-visible){outline:2px solid var(--brand,#1d4ed8);outline-offset:-4px}
+.ccx-seg svg{width:18px;height:18px}
+.ccx-pop .ccx-row{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 4px;margin:0;border-top:1px solid var(--line,#e2e6ec);color:var(--ink,#111827);font-size:13.5px;font-weight:600}.ccx-pop .ccx-row small{font-weight:400}
+.ccx-pop .ccx-row input{width:20px!important;height:20px!important;min-height:0!important;margin:0!important;padding:0!important;flex:none;accent-color:var(--brand,#1d4ed8)}.ccx-pop .ccx-seg label{margin:0!important;color:var(--ink,#111827)}
+.ccx-note{font-size:12px;color:var(--mute,#5d6573);margin:8px 0 0}
+"""
+
+_I = {"sun": "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/></svg>",
+      "moon": "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/></svg>",
+      "auto": "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='3' y='4' width='18' height='12' rx='2'/><path d='M8 20h8M12 16v4'/></svg>",
+      "paint": "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 3v18M12 3a9 9 0 0 1 0 18' fill='currentColor' fill-opacity='.9'/></svg>"}
+
+APPEAR_UI = r"""(function(){var K='cc-appearance',h=document.documentElement;
+function load(){try{return JSON.parse(localStorage.getItem(K)||'{}')}catch(e){return{}}}
+function save(a){try{localStorage.setItem(K,JSON.stringify(a))}catch(e){}apply(a)}
+function apply(a){h.dataset.theme=a.theme||'system';h.dataset.contrast=a.contrast?'high':'normal';h.dataset.size=a.size||'m'}
+var I=__ICONS__;
+function build(){if(document.getElementById('ccxBtn'))return;var a=load();
+ var b=document.createElement('button');b.type='button';b.id='ccxBtn';b.className='ccx-btn';b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','ccxPop');b.title='Appearance: theme, contrast, text size';b.innerHTML=I.paint+'<span>Appearance</span>';
+ var p=document.createElement('div');p.id='ccxPop';p.className='ccx-pop';p.hidden=true;p.setAttribute('role','dialog');p.setAttribute('aria-label','Appearance');
+ function seg(name,opts,cur){return '<div class="ccx-seg">'+opts.map(function(o){return '<label>'+(o[2]||'')+'<input type="radio" name="'+name+'" value="'+o[0]+'"'+(o[0]===cur?' checked':'')+'>'+o[1]+'</label>'}).join('')+'</div>'}
+ p.innerHTML='<h2>Appearance</h2><fieldset><legend>Theme</legend>'+seg('ccxTheme',[['system','Match device',I.auto],['light','Light',I.sun],['dark','Dark',I.moon]],a.theme||'system')+'</fieldset>'
+  +'<fieldset><legend>Text size</legend>'+seg('ccxSize',[['m','Standard'],['l','Large'],['xl','Larger']],a.size||'m')+'</fieldset>'
+  +'<label class="ccx-row"><span>High contrast<br><small class="ccx-note" style="margin:0">Stronger text and borders</small></span><input type="checkbox" id="ccxContrast"'+(a.contrast?' checked':'')+'></label>'
+  +'<p class="ccx-note">Saved on this device for you. "Match device" follows your computer\'s light or dark setting.</p>';
+ document.documentElement.appendChild(p);   /* outside <body>, so text-size zoom doesn't move it off screen */
+ var bar=document.querySelector('.topbar');
+ if(bar){if(bar.children.length>1){var last=bar.lastElementChild,g=document.createElement('div');g.className='ccx-right';bar.appendChild(g);g.appendChild(last);g.appendChild(b)}else{var g2=document.createElement('div');g2.className='ccx-right';g2.appendChild(b);bar.appendChild(g2)}}
+ else{b.classList.add('ccx-float');document.body.appendChild(b)}
+ function place(){var r=b.getBoundingClientRect(),w=Math.min(300,window.innerWidth-24);p.style.top=(r.bottom+8)+'px';p.style.left=Math.max(12,Math.min(r.right-w,window.innerWidth-w-12))+'px'}
+ function open(){place();p.hidden=false;b.setAttribute('aria-expanded','true');var c=p.querySelector('input:checked');if(c)c.focus()}
+ function close(f){p.hidden=true;b.setAttribute('aria-expanded','false');if(f)b.focus()}
+ b.addEventListener('click',function(){p.hidden?open():close()});
+ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!p.hidden)close(true)});
+ document.addEventListener('mousedown',function(e){if(!p.hidden&&!p.contains(e.target)&&!b.contains(e.target))close()});
+ window.addEventListener('resize',function(){if(!p.hidden)place()});window.addEventListener('scroll',function(){if(!p.hidden)place()},true);
+ p.addEventListener('change',function(){var t=p.querySelector('input[name=ccxTheme]:checked'),s=p.querySelector('input[name=ccxSize]:checked');save({theme:t?t.value:'system',size:s?s.value:'m',contrast:document.getElementById('ccxContrast').checked})});
+}
+window.addEventListener('storage',function(e){if(e.key===K)apply(load())});
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',build):build();})();""".replace("__ICONS__", json.dumps(_I))
