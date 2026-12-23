@@ -50,7 +50,7 @@ function WslVisible([string[]]$a) {
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try { & wsl.exe @a; return $LASTEXITCODE } finally { $ErrorActionPreference = $prev }
 }
-function DistroReady { (Wsl @('-d', $Distro, '-u', 'root', '--', 'true')).Code -eq 0 }
+function DistroReady { (Wsl @('-d', $Distro, '-u', 'root', '-e', 'true')).Code -eq 0 }
 
 Write-Host ""
 Write-Host "  FastPay Blue contact center - set-up for Windows" -ForegroundColor Cyan
@@ -99,10 +99,20 @@ if (-not (WslInstalled)) {
 }
 $null = Wsl @('--set-default-version', '2')
 Say "     Updating WSL (a few minutes at most)"
-$null = Wsl @('--update') 600   # newest WSL, fixes many networking issues
+$null = Wsl @('--update') 300   # newest WSL, fixes many networking issues
 
 # ---- 2. Ubuntu 24.04 inside WSL
 Say "2/5  Checking Ubuntu 24.04 inside WSL"
+# Reuse an Ubuntu that is already there (e.g. from 'wsl --install'), if it is a version FastPay Blue supports
+function UbuntuVersion($d) {
+  $r = Wsl @('-d', $d, '-u', 'root', '-e', 'bash', '-c', '. /etc/os-release; echo $ID $VERSION_ID') 60
+  if ($r.Code -eq 0) { return $r.Out.Trim() } else { return '' }
+}
+foreach ($d in @('Ubuntu-24.04', 'Ubuntu', 'Ubuntu-22.04')) {
+  $ver = UbuntuVersion $d
+  if ($ver -match '^ubuntu (24\.04|22\.04)$') { $Distro = $d; Say "     Using the Ubuntu already installed: $d ($ver)"; break }
+  elseif ($ver) { Say "     Found $d ($ver), not a supported version (22.04 or 24.04); FastPay Blue will use its own Ubuntu 24.04" }
+}
 if (-not (DistroReady)) {
   Say "     Installing Ubuntu 24.04 (download about 1 GB)..."
   $code = WslVisible @('--install', '-d', $Distro, '--no-launch')
@@ -114,17 +124,18 @@ if (-not (DistroReady)) {
   }
   if (-not (DistroReady)) { Fail "Ubuntu 24.04 was installed but doesn't start. Restart Windows and run 'Install FastPay Blue.bat' again." }
 }
-$v = (Wsl @('-d', $Distro, '-u', 'root', '--', 'bash', '-c', '. /etc/os-release; echo $VERSION_ID')).Out.Trim()
+Set-Content -Path (Join-Path $LogDir 'distro.txt') -Value $Distro -Encoding ASCII -NoNewline   # used by Start/Stop
+$v = (Wsl @('-d', $Distro, '-u', 'root', '-e', 'bash', '-c', '. /etc/os-release; echo $VERSION_ID')).Out.Trim()
 Say "     Ubuntu $v is ready"
 
 # ---- 3. FastPay Blue inside Ubuntu (installs Python packages, nginx, Asterisk 24...)
 Say "3/5  Installing FastPay Blue inside Ubuntu (first time 40-60 minutes; progress is shown below)"
-$wslRoot = (Wsl @('-d', $Distro, '-u', 'root', '--', 'wslpath', '-a', $Root)).Out.Trim()
+$wslRoot = (Wsl @('-d', $Distro, '-u', 'root', '-e', 'wslpath', '-a', $Root)).Out.Trim()
 # copy the package into Ubuntu's own disk (fast, and safe from Windows line endings), then run the installer
 $cmd = "set -e; rm -rf /root/fastpay-package; mkdir -p /root/fastpay-package; cp -a '$wslRoot/.' /root/fastpay-package/; " +
        "find /root/fastpay-package -type f \( -name '*.sh' -o -name '*.conf' -o -name '*.py' -o -name '*.env*' \) -exec sed -i 's/\r$//' {} +; " +
        "bash /root/fastpay-package/installer/fastpay-blue.sh install"
-& wsl.exe -d $Distro -u root -- bash -c $cmd
+& wsl.exe -d $Distro -u root -e bash -c $cmd
 if ($LASTEXITCODE -ne 0) { Fail "The FastPay Blue installer inside Ubuntu stopped (see the messages above)." }
 
 # ---- 4. Shortcuts
@@ -141,7 +152,7 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPD
 
 # ---- 5. Done
 Say "5/5  Set-up finished"
-$pw = (Wsl @('-d', $Distro, '-u', 'root', '--', 'bash', '-c', "sed -n 's/^CC_DEMO_PASSWORD=//p' /etc/fastpay-blue/app.env")).Out.Trim()
+$pw = (Wsl @('-d', $Distro, '-u', 'root', '-e', 'bash', '-c', "sed -n 's/^CC_DEMO_PASSWORD=//p' /etc/fastpay-blue/app.env")).Out.Trim()
 Write-Host ""
 Write-Host "  To start FastPay Blue: double-click 'FastPay Blue' on the desktop." -ForegroundColor Cyan
 Write-Host "  Then open http://localhost:8080 and sign in as agent, supervisor, manager, compliance or admin."
