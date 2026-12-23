@@ -152,3 +152,23 @@ def test_upgrade_keeps_the_old_business_hours_zone(server):
         if saved:
             db.add(Setting(key="regional", value=saved, updated_by="test"))
         db.commit()
+
+
+def test_upgrade_without_saved_hours_stays_on_nairobi(server):
+    """Pre-8.4 installs that never saved business hours used Africa/Nairobi by default: they must not jump to UTC."""
+    with dbm._Session() as db:
+        saved = db.get(Setting, "regional")
+        keep = dict(saved.value)
+        db.delete(saved)
+        sla = db.get(Setting, "sla")
+        old_sla = dict(sla.value) if sla else None
+        if sla:
+            db.delete(sla)
+        db.commit()
+        assert regional.settle_zone(db) == "Africa/Nairobi"
+        assert regional.tz_name(db) == "Africa/Nairobi"
+        assert regional.settle_zone(db) is None                      # written once, never again
+        db.get(Setting, "regional").value = keep
+        if old_sla is not None:
+            db.add(Setting(key="sla", value=old_sla, updated_by="test"))
+        db.commit()

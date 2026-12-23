@@ -187,3 +187,21 @@ def local_day_sql(db: Session, col, zone_name: str):
     # SQLite (laptops, tests): today's offset for the zone. Exact except across a DST change inside the range.
     off = int(datetime.now(ZoneInfo(zone_name)).utcoffset().total_seconds() // 60)
     return func.date(col, f"{off:+d} minutes")
+
+
+def settle_zone(db: Session) -> str | None:
+    """Run at start-up. Writes the system time zone once, so it never changes by itself:
+    an install from before 8.4 (it already has staff) keeps the zone its business hours used (old default Africa/Nairobi);
+    a brand-new install starts on UTC until an admin picks one. Returns the zone written, or None if already set."""
+    from .models import User
+    if db.get(Setting, "regional"):
+        return None
+    if db.query(User).count():
+        sla = db.get(Setting, "sla")
+        old = ((sla.value if sla else {}).get("calendar") or {}).get("timezone")
+        zone = old if old and valid_zone(old) else "Africa/Nairobi"
+    else:
+        zone = settings_store.DEFAULTS["regional"]["timezone"]
+    db.add(Setting(key="regional", value={"timezone": zone}, updated_by="upgrade-8.4"))
+    db.commit()
+    return zone

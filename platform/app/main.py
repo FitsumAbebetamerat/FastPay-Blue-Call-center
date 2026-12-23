@@ -83,6 +83,10 @@ async def lifespan(app: FastAPI):
                     log.warning("Sample compliance, KYC, fraud and knowledge data created (fictional)")
                 if seed_ivr(db):
                     log.warning("Sample IVR history created (fictional)")
+    with dbm._Session() as db:
+        zone = regional.settle_zone(db)
+        if zone:
+            log.warning("System time zone set to %s (kept from before 8.4; change it on System settings)", zone)
     yield
 
 

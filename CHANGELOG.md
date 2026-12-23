@@ -12,14 +12,14 @@ Newest first. Each release lists what changed, how to check it, and what is know
 - Report date ranges and "per day" figures use local days, not UTC days.
 - Phone system pages (Extensions, Numbers, Queues, Ring and hunt groups, Hours and holidays, Features, Blocklist and speed dials) are for **admin and manager only**, in the menu, the page and every API route (403 for everyone else). Supervisors no longer change their team's phones there.
 - Inter font served by the system itself (no calls to Google; works offline).
-- Upgrade safety: an existing install keeps the time zone its business hours already used until an administrator sets one. New installs start on UTC; the demo data uses Africa/Addis_Ababa.
+- Upgrade safety: on first start, an existing install keeps the time zone its business hours already used (Africa/Nairobi if never changed) until an administrator sets one. New installs start on UTC; the demo data uses Africa/Addis_Ababa.
 
 **Check it**
 1. Sign in as admin, open System settings, pick Africa/Addis_Ababa, Save. The clock shows local 24-hour time.
 2. Reports & analytics: time columns show "(Africa/Addis_Ababa)" and 24-hour times.
 3. Sign in as supervisor and open /pbx: "You don't have access".
 
-**Tests:** 152 platform (8 new: name on every page, branding validation, zone setting access, 24-hour formatter, report times, DST days, business hours zone, upgrade zone) + 35 adapter, all passing.
+**Tests:** 153 platform (9 new: name on every page, branding validation, zone setting access, 24-hour formatter, report times, DST days, business hours zone, upgrade zone) + 35 adapter, all passing.
 
 **Known limits**
 - CSV exports carry the brand in the file name only; branded Excel and PDF exports come with Phase 6.
