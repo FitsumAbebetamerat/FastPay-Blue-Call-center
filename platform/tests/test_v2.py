@@ -343,7 +343,7 @@ def test_scheduled_report_runs(server):
         db.commit()
     login("admin").post("/api/jobs/reports")
     sch = [x for x in m.get("/api/report-schedules").json() if x["id"] == sid][0]
-    assert sch["runs"] and "email not connected" in sch["runs"][0]["delivery"]
+    assert sch["runs"] and "email is off" in sch["runs"][0]["delivery"]
     csv = m.get(f"/api/report-runs/{sch['runs'][0]['id']}.csv")
     assert csv.status_code == 200 and "Customer ID" in csv.text
     assert login("supervisor").get(f"/api/report-runs/{sch['runs'][0]['id']}.csv").status_code == 404

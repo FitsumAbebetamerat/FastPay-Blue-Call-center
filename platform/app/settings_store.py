@@ -20,6 +20,13 @@ DEFAULTS: dict[str, dict] = {
     # 24-hour clock everywhere. The working calendar (business hours, holidays) follows this zone.
     # SIP trunks (carriers): Phone system page > SIP trunks. Passwords stored encrypted (app/trunks.py), never shown again.
     "trunks": {"list": []},
+    # Email (System settings > Email, administrators; app/mailer.py). Secrets are stored encrypted, never shown again.
+    "email": {"enabled": False, "host": "", "port": 587, "security": "starttls", "auth": "password", "username": "",
+              "from_name": "", "from_address": "", "reply_to": "", "public_url": "",
+              "oauth_provider": "microsoft", "oauth_tenant": "", "client_id": "", "token_url": "", "scope": "",
+              "alert_to": [], "features": {"voicemail": True, "missed_calls": True, "reports": True, "alerts": True, "password_reset": True},
+              "secrets": {}},
+    "email_templates": {},        # {kind: {"subject", "body"}} only for templates an administrator changed
     "pbx_status": {},             # written by the PBX every minute (trunk registration and reachability); not editable
     "regional": {"timezone": "UTC", "time_format": "24h", "date_format": "YYYY-MM-DD"},
     "sla": {

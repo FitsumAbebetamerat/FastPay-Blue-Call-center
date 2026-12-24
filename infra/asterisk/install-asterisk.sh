@@ -217,7 +217,7 @@ sync() {
     || { rm -f "$out"; die "could not fetch the phone system configuration from $url"; }
   mkdir -p /etc/fastpay-blue
   local version; version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$out")" || { rm -f "$out"; die "bad answer from the platform"; }
-  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; report_status; return 0; fi
+  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; [ -x /usr/local/sbin/fastpay-vm-mail ] || vm_mail_setup; report_status; return 0; fi
   local stage; stage="$(mktemp -d)"
   PHONE_SECRET_VALUE="$secret" ENV_PBX_PUBLIC_IP="$(env_get PBX_PUBLIC_IP)" ENV_AGENT_CIDR="$(env_get AGENT_CIDR)" \
   ENV_APP_PRIVATE_IP="$(env_get APP_PRIVATE_IP)" python3 - "$out" "$stage" <<'PY' || { rm -rf "$stage" "$out"; die "could not write the configuration"; }
@@ -286,6 +286,7 @@ PY
   fi
   if [ -n "$new_tp" ] && running; then say "A trunk uses a new SIP transport: restarting Asterisk when no calls are up"; asterisk -rx "core restart when convenient" >/dev/null; fi
   firewall_trunks
+  vm_mail_setup
   echo "$version" > /etc/fastpay-blue/pbx-version
   report_status
   rm -rf "$stage" "$backup" "$out"
@@ -303,6 +304,17 @@ d = json.load(open("/etc/fastpay-blue/trunk-ips.json"))
 for ip in d.get("signalling", []): print("carriers", ip)
 for ip in d.get("media", []): print("media", ip)
 PY
+}
+
+vm_mail_setup() {
+  # Voicemail by email: the hand-off script and its settings (Asterisk can read them; nothing else can).
+  install -m 0755 "$HERE/fastpay-vm-mail.sh" /usr/local/sbin/fastpay-vm-mail
+  local f=/etc/asterisk/fastpay-vm-mail.env grp=asterisk
+  getent group asterisk >/dev/null || grp=root
+  umask 027
+  printf 'CC_PLATFORM_URL=%s\nCC_TELEPHONY_TOKEN=%s\nCC_PLATFORM_HOST=%s\n' "$(env_get CC_PLATFORM_URL)" "$(env_get CC_TELEPHONY_TOKEN)" "$(env_get CC_PLATFORM_HOST)" > "$f.new"
+  chown "root:$grp" "$f.new"; chmod 0640 "$f.new"; mv "$f.new" "$f"
+  umask 022
 }
 
 report_status() {

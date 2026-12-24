@@ -37,7 +37,7 @@ th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:v
 td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
 td.n,th.n{text-align:right}
 input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
-input[type=number],input[type=text],input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input[type=number],input[type=text],input[type=email],input[type=password],input[type=number],input:not([type]),input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
 input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
 input[type=number]{width:96px;text-align:right}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
@@ -253,11 +253,12 @@ const extEditor=s=>{const p=s.settings,opt=v=>`<option value="">Nobody</option>`
   <label class="f">Follow-me numbers (up to 3, comma)<input name="follow_me" value="${esc(p.follow_me.join(', '))}" placeholder="+1 mobile"></label>
   <label class="f">Ring follow-me after (s, 0 = together)<input type="number" name="follow_me_after" min="0" max="60" value="${p.follow_me_after}"></label>
   <label class="f"><span><input type="checkbox" name="voicemail" ${p.voicemail?'checked':''}> Voicemail</span></label>
-  <label class="f">Voicemail by email to<input name="voicemail_email" type="email" value="${esc(p.voicemail_email)}"></label></div>
+  <label class="f">Voicemail by email to <span class="mute">(empty = their work email)</span><input name="voicemail_email" type="email" value="${esc(p.voicemail_email)}"></label>
+  <label class="f"><span><input type="checkbox" name="missed_call_email" ${p.missed_call_email?'checked':''}> Email about missed calls</span></label></div>
   <div class="row" style="margin-top:10px"><button>Save</button><button type="button" class="ghost" data-cancel>Cancel</button></div></form>`};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){editing=+b.dataset.edit;renderExt()}if(e.target.closest('[data-cancel]')){editing=null;renderExt()}});
 document.addEventListener('submit',e=>{const f=e.target.closest('form.ed');if(!f)return;e.preventDefault();
- const v={dnd:f.dnd.checked,voicemail:f.voicemail.checked,ring_seconds:+f.ring_seconds.value,follow_me_after:+f.follow_me_after.value,
+ const v={dnd:f.dnd.checked,voicemail:f.voicemail.checked,missed_call_email:f.missed_call_email.checked,ring_seconds:+f.ring_seconds.value,follow_me_after:+f.follow_me_after.value,
   follow_me:f.follow_me.value.split(',').map(x=>x.trim()).filter(Boolean)};['forward_always','forward_busy','forward_noanswer','voicemail_email'].forEach(k=>v[k]=f[k].value.trim());
  api(`/api/pbx/phones/${f.dataset.uid}`,{method:'POST',body:JSON.stringify({value:v})}).then(r=>{const s=D.staff.find(x=>x.id===+f.dataset.uid);s.settings=r.settings;editing=null;renderExt();
   say('#extMsg',`Saved for ${s.name} (ext ${r.ext}). ${r.applied_now?'Already in effect.':'In effect within a minute.'}`,true)}).catch(err=>say('#extMsg',err.message))});

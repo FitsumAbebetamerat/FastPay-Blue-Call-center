@@ -2,6 +2,30 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.3 (24 December 2026): email, working end to end
+
+The email part of the 8.9 plan, brought forward. Billing and the public API (also 8.9) are still to come.
+
+**Changed**
+- **System settings > Email** (administrators): mail server, port, STARTTLS or TLS, username and password, or **OAuth 2.0** for Microsoft 365 and Google Workspace (client ID, client secret, refresh token; XOAUTH2); sender name and address, reply-to, the system's web address for links, alert recipients, and which emails to send. Passwords and tokens are stored encrypted and never shown again. Sending a password without encryption is refused.
+- **Send test email** shows the mail server's answer in plain words (wrong password, certificate, port, unreachable).
+- **Outbox with retries**: every email is queued and sent within 30 seconds; if the mail server is down it is retried after 1, 5, 15, 60 and 240 minutes; refusals that won't get better (wrong password, bad address) stop at once. **Delivery log** (last 50) with status, attempts, errors, attachments and **Retry now**.
+- **Editable templates** for test, voicemail, missed call, alert, scheduled report, password reset and password changed, with placeholders, checks for unknown placeholders, **Preview** with sample values and **Back to default**. Emails go out as plain text plus a simple branded HTML version.
+- **Voicemail by email with the recording attached**: Asterisk hands the message to the platform (`fastpay-vm-mail`), which sends the branded email; the phone server needs no mail server. Goes to the person's voicemail address or, if empty, their work email.
+- **Missed-call emails** for people who switch them on (Extensions, or My phone with self-service).
+- **Alert emails**: high and critical compliance alerts, and SIP trunk down / working again.
+- **Scheduled reports are emailed** with the CSV attached (the run says where it went).
+- **Password reset by email**: "Forgot your password?" on the sign-in page. The same answer whether or not an account exists; one-use links valid 30 minutes; only a hash is stored; 3 an hour per person and 10 per address; links use the configured web address, never the request's; a new password signs the person out everywhere and sends a "password changed" email. Two-step sign-in still applies.
+- **Staff work email** on Staff & access (add or change per person; each address belongs to one person).
+- Database: migration 0008 (users.email, email_outbox, password_resets). Laptop (SQLite) installs add the new column by themselves on start, keeping their data.
+- nginx: the sign-in rate limit now covers /forgot and /reset too.
+
+**Tested**
+- 9 new tests against a real SMTP server (STARTTLS, sign-in): test email, wrong password, retries with the server down, voicemail with attachment, missed call, report CSV, password reset end to end, XOAUTH2 (Microsoft token request), templates. 169 platform + 35 adapter tests pass.
+- On the running system: a call from the test carrier to an agent nobody answered produced a missed-call email and a voicemail email with Asterisk's 35-second recording attached (GSM WAV, plays); the test carrier going down and coming back produced "down" and "working again" alert emails.
+
+**Known limits**: not yet tried with a real Microsoft 365 or Google account (the OAuth exchange is tested against a simulated token server); the platform doesn't receive email; one sender address for the whole system.
+
 ## 8.4.2 (24 December 2026): SIP trunks from the admin page; voice first
 
 **Changed**

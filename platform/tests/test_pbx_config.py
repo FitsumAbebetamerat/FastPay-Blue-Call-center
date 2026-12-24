@@ -121,7 +121,13 @@ def test_personal_settings_validation_and_generation(server):
         files = pbx.generate(db)
     g = files["fastpay_globals.conf"]
     assert f"CFN_{aext}={sext}" in g and f"FM_{aext}=Local/+14155550123@cc-external" in g and f"FMA_{aext}=10" in g
-    assert f"{aext} => @@PIN:{aext}@@,Agent Demo,agent@fastpay.example" in files["fastpay_voicemail.conf"]
+    # voicemail by email only once it is switched on (Phone system > Features), then with the recording attached
+    assert f"{aext} => @@PIN:{aext}@@,Agent Demo,,,attach=no" in files["fastpay_voicemail.conf"]
+    assert adm.post("/api/pbx/voicemail_email", json={"value": {"enabled": True}}, headers=H).status_code == 200
+    with dbm._Session() as db:
+        vm = pbx.generate(db)["fastpay_voicemail.conf"]
+    assert f"{aext} => @@PIN:{aext}@@,Agent Demo,agent@fastpay.example,,attach=yes" in vm
+    assert adm.post("/api/pbx/voicemail_email", json={"value": {"enabled": False}}, headers=H).status_code == 200
     adm.post(f"/api/pbx/phones/{aid}", json={"value": {"forward_noanswer": "", "follow_me": [], "voicemail_email": ""}}, headers=H)
 
 

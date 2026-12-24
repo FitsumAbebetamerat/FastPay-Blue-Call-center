@@ -36,6 +36,9 @@ def _alert(db: Session, kind: str, rule: str, key: str, customer_id: str | None,
                                                                                                description=f"{a.id}: {summary}", transfer_ref=refs[0] if refs else None)
         a.case_id = case.id
     created.append(a)
+    if severity in ("high", "critical"):
+        from . import mailer
+        mailer.alert(db, f"{'AML' if kind == 'aml' else 'Fraud'} alert {a.id}: {rule}", severity, summary, "/compliance", ref=f"alert:{a.id}")
 
 
 def _by_customer(db: Session, since: datetime):

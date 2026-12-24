@@ -42,6 +42,14 @@ def run_job(name: str) -> dict:
             out = screen_due(db)
         elif name == "kyc_lifecycle":
             out = run_lifecycle(db)
+        elif name == "email":
+            from . import mailer
+            out = mailer.process(db)
+            if not any(out.values()):
+                return out                       # nothing happened: no audit line every 30 seconds
+        elif name == "email_cleanup":
+            from . import mailer
+            out = {"attachments_removed": mailer.purge(db)}
         elif name == "risk":
             n = 0
             for c in db.scalars(select(Customer)):
@@ -55,7 +63,7 @@ def run_job(name: str) -> dict:
         return out
 
 
-SCHEDULE = [("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("email", timedelta(seconds=25)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 

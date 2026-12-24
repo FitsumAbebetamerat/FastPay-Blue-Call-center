@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import access, phone, settings_store
@@ -122,7 +122,7 @@ def signout_everywhere(request: Request, user: User = Depends(current_user), db:
 def _row(db: Session, u: User) -> dict:
     c = access.cfg(db)
     changed = u.password_changed_at or u.created_at
-    return {"id": u.id, "username": u.username, "name": u.full_name, "role": u.role, "active": u.active, "team": u.team, "languages": u.languages,
+    return {"id": u.id, "username": u.username, "name": u.full_name, "role": u.role, "active": u.active, "team": u.team, "languages": u.languages, "email": u.email or "",
             "extension": str(int(settings_store.get(db, "telephony")["extension_base"]) + u.id),
             "phone": (u.phone_type or "browser") if u.role in phone.PHONE_ROLES else None,
             "last_login": u.last_login_at.isoformat(timespec="minutes") if u.last_login_at else None,
@@ -153,8 +153,10 @@ def list_staff(user: User = Depends(require("admin")), db: Session = Depends(get
 
 @router.post("/admin/users")
 def add_staff(request: Request, username: str = Body(...), full_name: str = Body(..., min_length=2, max_length=120), role: str = Body(...),
-              languages: str = Body("", max_length=120), team: str = Body("", max_length=60), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+              languages: str = Body("", max_length=120), team: str = Body("", max_length=60), email: str = Body("", max_length=254),
+              user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     username = username.strip().lower()
+    email = _email_ok(db, email, None)
     if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
         raise HTTPException(422, "Username: 3-40 characters, letters, digits, dot, dash or underscore.")
     if role not in ROLES:
@@ -163,7 +165,7 @@ def add_staff(request: Request, username: str = Body(...), full_name: str = Body
         raise HTTPException(409, f"{username} already exists.")
     temp = access.temp_password()
     u = User(username=username, full_name=full_name.strip(), role=role, languages=languages.strip() or None, team=team.strip() or None,
-             password_hash="", status="offline" if role == "agent" else "available")
+             email=email, password_hash="", status="offline" if role == "agent" else "available")
     db.add(u)
     access.set_password(db, u, temp, must_change=True)
     db.flush()
@@ -171,6 +173,32 @@ def add_staff(request: Request, username: str = Body(...), full_name: str = Body
     db.commit()
     return {"user": _row(db, u), "temporary_password": temp,
             "note": "Give this password to the person privately. It's shown once and must be changed at first sign-in."}
+
+
+def _email_ok(db: Session, email: str, uid: int | None) -> str | None:
+    from .mailer import EMAIL_RE
+    email = (email or "").strip()
+    if not email:
+        return None
+    if not EMAIL_RE.match(email):
+        raise HTTPException(422, "Email: not an email address")
+    other = db.scalar(select(User).where(func.lower(User.email) == email.lower()))
+    if other and other.id != uid:
+        raise HTTPException(409, f"{email} already belongs to {other.username}: each person needs their own address (it's used for password reset).")
+    return email
+
+
+@router.post("/admin/users/{uid}/email")
+def set_email(uid: int, request: Request, email: str = Body(..., embed=True, max_length=254), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """The person's own work email: voicemail and missed-call emails, password reset. Administrators only."""
+    u = db.get(User, uid)
+    if not u:
+        raise HTTPException(404, "No such person")
+    old = u.email or ""
+    u.email = _email_ok(db, email, u.id)
+    audit(db, user, "user_email_changed", u.username, f"{old or '(none)'} -> {u.email or '(none)'}", client_ip(request))
+    db.commit()
+    return {"user": _row(db, u)}
 
 
 @router.post("/admin/users/{uid}/role")

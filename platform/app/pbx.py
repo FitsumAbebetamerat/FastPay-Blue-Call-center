@@ -27,7 +27,7 @@ QUEUE_STRATEGIES = {"rrmemory": "Round robin", "leastrecent": "Longest idle firs
 MESSAGES = {"ss-noservice": "Service not available", "fastpay/en/after_hours": "FastPay after-hours message (recording)",
             "vm-nobodyavail": "Nobody is available", "tt-allbusy": "All lines are busy"}
 PERSONAL = {"dnd": False, "forward_always": "", "forward_busy": "", "forward_noanswer": "", "ring_seconds": 20,
-            "follow_me": [], "follow_me_after": 10, "voicemail": True, "voicemail_email": ""}
+            "follow_me": [], "follow_me_after": 10, "voicemail": True, "voicemail_email": "", "missed_call_email": False}
 EXT_RE = re.compile(r"^1\d{3}$")
 SHORT_RE = re.compile(r"^[2-6]\d{3}$")       # ring groups and queue numbers: 2000-6999
 LANG_QUEUE = {"English": "CS-English", "Amharic": "CS-Amharic", "Afaan Oromo": "CS-Afaan", "Tigrinya": "CS-Tigrinya", "Arabic": "CS-Arabic", "French": "CS-French"}
@@ -100,6 +100,7 @@ def check_personal(db: Session, ext: str, v: dict) -> dict:
     out.update({k: v[k] for k in v})
     out["dnd"] = bool(out["dnd"])
     out["voicemail"] = bool(out["voicemail"])
+    out["missed_call_email"] = bool(out.get("missed_call_email"))
     for k in ("forward_always", "forward_busy", "forward_noanswer"):
         out[k] = target_ok(db, out[k]) if out[k] else ""
         if out[k] == ext:
@@ -383,14 +384,18 @@ def generate(db: Session) -> dict[str, str]:
         dp += [f"exten => {b['number']},1,Hangup(21)   ; {re.sub(r'[^A-Za-z0-9 .-]', '', b.get('note', ''))}"]
     dp.append("")
 
-    # --- voicemail boxes (PIN placeholders; email if set)
+    # --- voicemail boxes (PIN placeholders). Email: Asterisk hands the message to the platform (fastpay-vm-mail.sh),
+    # which sends its own branded email with the recording (System settings > Email); only if voicemail-by-email is on.
     vm = [head]
+    vm_mail = bool(c["voicemail_email"].get("enabled"))
     for u in users:
         e, p = extension(db, u), personal(u)
         name = re.sub(r"[^A-Za-z0-9 .'-]", "", u.full_name)[:40]
-        vm.append(f"{e} => @@PIN:{e}@@,{name},{p['voicemail_email']},,attach=yes|delete={'yes' if p['voicemail_email'] and c['voicemail_email'].get('delete_after_email') else 'no'}")
+        to = (p["voicemail_email"] or getattr(u, "email", None) or "") if vm_mail else ""
+        vm.append(f"{e} => @@PIN:{e}@@,{name},{to},,attach={'yes' if to else 'no'}|delete={'yes' if to and c['voicemail_email'].get('delete_after_email') else 'no'}")
     for g in c["ring_groups"]:
-        vm.append(f"{g['number']} => @@PIN:{g['number']}@@,{re.sub(r'[^A-Za-z0-9 .-]', '', g['name'])[:40]},{g.get('voicemail_email', '')},,attach=yes")
+        gm = g.get("voicemail_email", "") if vm_mail else ""
+        vm.append(f"{g['number']} => @@PIN:{g['number']}@@,{re.sub(r'[^A-Za-z0-9 .-]', '', g['name'])[:40]},{gm},,attach={'yes' if gm else 'no'}")
 
     park = [head, "[general]", "", "[default]", f"parkpos => 701-{700 + slots}", "context => parkedcalls", f"parkingtime => {f.get('park_timeout_seconds', 90)}",
             "comebacktoorigin = yes", "findslot = next", "parkedmusicclass = default"]

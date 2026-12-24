@@ -122,7 +122,15 @@ def run_due_schedules(db: Session, now: datetime | None = None) -> int:
         from .regional import localize_result, tz_name
         zn = tz_name(db)
         res = localize_result(r.run(db, {**(s.params or {}), "_tz": zn}, viewer), zn)
-        db.add(ReportRun(schedule_id=s.id, report_id=s.report_id, at=now, rows=len(res["rows"]), csv=to_csv(res), delivery=f"stored for {s.recipients}; email not connected"))
+        from . import mailer
+        csv_text = to_csv(res)
+        try:
+            to = mailer.emails(s.recipients, "Recipients")
+        except mailer.Invalid:
+            to = []
+        sent = bool(to) and mailer.report(db, to, r.title, csv_text, len(res["rows"]), str((s.params or {}).get("days") or "report default"), f"report:{s.id}")
+        delivery = f"emailed to {', '.join(to)}" if sent else (f"stored; email is off (System settings > Email)" if to else "stored; no valid recipient address")
+        db.add(ReportRun(schedule_id=s.id, report_id=s.report_id, at=now, rows=len(res["rows"]), csv=csv_text, delivery=delivery[:400]))
         s.last_run_at, s.next_run_at = now, next_run(s, now, zn)
         n += 1
     return n

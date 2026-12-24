@@ -36,3 +36,28 @@ def get_db() -> Iterator[Session]:
     engine()
     with _Session() as s:
         yield s
+
+
+def add_missing_columns(eng) -> list[str]:
+    """SQLite only (laptop installs): add columns that later releases put on existing tables, so an upgrade keeps its data.
+    Servers use Alembic migrations instead."""
+    from sqlalchemy import inspect, text
+
+    from .models import Base
+    if eng.dialect.name != "sqlite":
+        return []
+    added, insp = [], inspect(eng)
+    with eng.begin() as c:
+        for t in Base.metadata.sorted_tables:
+            if not insp.has_table(t.name):
+                continue
+            have = {col["name"] for col in insp.get_columns(t.name)}
+            for col in t.columns:
+                if col.name in have:
+                    continue
+                ddl = col.type.compile(dialect=eng.dialect)
+                default = col.server_default.arg if col.server_default is not None else None
+                extra = f" DEFAULT '{default}'" if isinstance(default, str) else ""
+                c.execute(text(f'ALTER TABLE "{t.name}" ADD COLUMN "{col.name}" {ddl}{extra}'))
+                added.append(f"{t.name}.{col.name}")
+    return added

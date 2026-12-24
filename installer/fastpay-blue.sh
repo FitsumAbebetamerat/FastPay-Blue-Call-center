@@ -276,7 +276,7 @@ locations() {
     proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header X-Forwarded-Proto $scheme;
     # only FastPay Blue (on this machine) may use the phone-system paths
     location ~ ^/api/(telephony/(route|calls|phones|pbx-config|pbx-status)|ivr/(start|[^/]+/(input|hangup)))$ { allow 127.0.0.1; deny all; proxy_pass http://platform; }
-    location = /login { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
+    location ~ ^/(login|forgot|reset)$ { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
     location = /phone/ws {
       auth_request /_phone_auth;
       proxy_pass http://fastpay_blue/ws; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";

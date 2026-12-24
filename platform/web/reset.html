@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{TITLE}} · FastPay Blue CC VoIP Phone System</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--brand:#1d4ed8;--danger:#d92d20}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font:15px/1.55 Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:32px;width:min(440px,100%)}
+.wm{font-size:22px;font-weight:800;color:var(--brand);letter-spacing:-.01em}.bsub{display:block;font-size:12px;font-weight:600;color:var(--brand)}
+h1{font-size:22px;margin:18px 0 8px}p{color:var(--mute)}a{color:var(--brand)}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500;margin-top:16px;color:var(--mute)}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+button{margin-top:22px;width:100%;min-height:46px;border:0;border-radius:8px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.err{background:color-mix(in srgb,var(--danger) 10%,var(--panel));color:var(--danger);border-radius:8px;padding:10px 12px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <div class="wm">FastPay Blue</div>
+  <h1>{{TITLE}}</h1>
+  {{BODY}}
+</main>
+</body>
+</html>

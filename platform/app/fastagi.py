@@ -129,6 +129,10 @@ def _call_end(db, facts):
 
 
 def _call_event(db, facts):
+    if facts.get("event") == "missed":
+        from .mailer import missed_call
+        missed_call(db, facts)
+        return
     from .phone import call_event
     call_event(db, facts)
 

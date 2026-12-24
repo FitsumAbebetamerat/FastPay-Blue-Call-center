@@ -68,6 +68,7 @@ async def lifespan(app: FastAPI):
     eng = dbm.engine()
     if s.database_url.startswith("sqlite"):
         Base.metadata.create_all(eng)  # Postgres uses Alembic migrations (see migrations/)
+        dbm.add_missing_columns(eng)   # laptops: columns added by later releases (create_all only makes new tables)
     if s.seed_demo_data:
         if s.is_production:
             log.warning("CC_SEED_DEMO_DATA ignored in production")
@@ -98,6 +99,9 @@ app.include_router(api_v2)
 app.include_router(api_ivr)
 app.include_router(api_access)
 app.include_router(api_phone)
+from .api_email import pages as email_pages, router as api_email  # noqa: E402
+app.include_router(api_email)
+app.include_router(email_pages)
 app.include_router(api_trunks)   # before api_pbx: /api/pbx/trunks must not be taken for a section
 app.include_router(api_pbx)
 

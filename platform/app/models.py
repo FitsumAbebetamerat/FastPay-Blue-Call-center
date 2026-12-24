@@ -35,6 +35,7 @@ class User(Base):
     session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # +1 = every session signed out
     phone_type: Mapped[str] = mapped_column(String(10), default="browser", server_default="browser")  # browser | desk | none
     phone_settings: Mapped[dict | None] = mapped_column(JSON)  # forwarding, do not disturb, follow-me, voicemail (app/pbx.py PERSONAL)
+    email: Mapped[str | None] = mapped_column(String(254))  # migration 0008: voicemail, missed calls, password reset
 
 
 class Customer(Base):
@@ -492,3 +493,34 @@ class LiveCall(Base):
     queued_at: Mapped[datetime | None] = mapped_column(DateTime)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EmailOutbox(Base):
+    """Every email the platform sends (app/mailer.py): queued, sent by the jobs service, retried with back-off. Migration 0008."""
+    __tablename__ = "email_outbox"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    kind: Mapped[str] = mapped_column(String(20))           # test | voicemail | missed_call | alert | report | password_reset | password_changed
+    to_addr: Mapped[str] = mapped_column(String(1000))
+    subject: Mapped[str] = mapped_column(String(250))
+    body: Mapped[str] = mapped_column(Text)
+    attachments: Mapped[list | None] = mapped_column(JSON)  # [{name, size, type}] under CC_STORAGE_DIR/outbox/<id>/
+    status: Mapped[str] = mapped_column(String(10), default="queued", index=True)  # queued | sent | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ref: Mapped[str | None] = mapped_column(String(120))
+
+
+class PasswordReset(Base):
+    """One-use password reset links sent by email. Only a hash of the token is stored. Migration 0008."""
+    __tablename__ = "password_resets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ip: Mapped[str | None] = mapped_column(String(45))
