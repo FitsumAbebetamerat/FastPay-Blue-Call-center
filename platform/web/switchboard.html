@@ -130,7 +130,7 @@ const draw=()=>{const T=D.totals,sl=T.service_level;
  const staff=D.agents;
  $('#qg').innerHTML=D.queues.map(q=>{const t=q.today,hot=q.waiting&&(q.agents_free===0||q.longest_wait>60);
   return `<article class="qc ${hot?'hot':''}"><h3><span>${esc(q.label)}</span><small>${esc(q.name)}${q.number?' · dial '+esc(q.number):''}</small></h3>
-  <div class="qn"><div><b class="${q.waiting?'r':''}">${q.waiting}</b><span>waiting</span></div><div><b data-w="${q.longest_wait}">${hms(q.longest_wait)}</b><span>longest</span></div><div><b>${q.active_calls}</b><span>on calls</span></div><div><b class="${q.agents_free?'':'r'}">${q.agents_free}/${q.agents}</b><span>agents free</span></div></div>
+  <div class="qn"><div><b class="${q.waiting?'r':''}">${q.waiting}</b><span>waiting</span></div><div><b data-w="${q.waiting?q.longest_wait:''}">${hms(q.longest_wait)}</b><span>longest</span></div><div><b>${q.active_calls}</b><span>on calls</span></div><div><b class="${q.agents_free?'':'r'}">${q.agents_free}/${q.agents}</b><span>agents free</span></div></div>
   <div class="mute" style="font-size:12.5px">Today: ${t.offered} calls · ${t.answered} answered · ${t.abandoned} abandoned (${t.abandon_rate}%) · avg wait ${hms(t.avg_wait)} · SL ${t.service_level==null?'–':t.service_level+'%'} in ${t.service_level_seconds}s</div>
   ${q.entries.length?`<ul class="wl">${q.entries.map(e=>`<li><span>#${e.position} ${esc(e.caller||'unknown')}${e.priority>=5?' <span class="tag">VIP</span>':''}</span><span data-w="${e.wait}">${hms(e.wait)}</span></li>`).join('')}</ul>`:''}
   <div class="ms">${q.members.map(m=>{const c=m.paused?'paused':(m.in_call||['on_call','busy','on_hold'].includes(m.device))?'call':m.device==='ringing'?'ring':m.device==='offline'?'':'free';
