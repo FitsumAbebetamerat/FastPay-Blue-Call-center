@@ -1203,12 +1203,16 @@ def call_logged(db: Session, facts: dict) -> ChannelMessage | None:
     return m
 
 # ------------------------------------------------------------------ views
-def counts(db: Session, user) -> dict:
+def counts(db: Session, user, channel: str = "") -> dict:
+    """Mine / unassigned / all open, for one channel if given (the counts beside the Inbox views)."""
     base = select(func.count()).select_from(Conversation)
+    if channel:
+        base = base.where(Conversation.channel == channel)
     out = {"unassigned": db.scalar(base.where(Conversation.status != "closed", Conversation.assigned_to.is_(None))) or 0,
            "mine": db.scalar(base.where(Conversation.status != "closed", Conversation.assigned_to == user.username)) or 0,
            "mine_unread": db.scalar(select(func.coalesce(func.sum(Conversation.unread), 0)).where(Conversation.status != "closed",
-                                                                                                  Conversation.assigned_to == user.username)) or 0}
+                                                                                                  Conversation.assigned_to == user.username,
+                                                                                                  (Conversation.channel == channel) if channel else true())) or 0}
     if user.role != "agent":
         out["all"] = db.scalar(base.where(Conversation.status != "closed")) or 0
     return out

@@ -5,7 +5,7 @@ import csv
 import hmac
 import io
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
@@ -869,7 +869,7 @@ def run_csv(rid: int, user: User = Depends(current_user), db: Session = Depends(
 
 # ================================================================== settings
 EDITORS = {"aml": {"compliance", "admin"}, "screening": {"compliance", "admin"}, "risk": {"compliance", "admin"}, "fraud": {"compliance", "admin"}, "kyc": {"compliance", "admin"},
-           "ai": {"admin"}, "ivr": {"admin", "manager"}, "sla": {"admin", "manager"}, "routing": {"admin", "manager"}, "telephony": {"admin"}, "reports": {"admin"},
+           "ai": {"admin"}, "ivr": {"admin", "manager"}, "sla": {"admin", "manager"}, "routing": {"admin", "manager"}, "workspace": {"admin", "manager"}, "telephony": {"admin"}, "reports": {"admin"},
            "adverse_media": {"compliance", "admin"}, "speech": {"admin"}, "id_verification": {"admin", "compliance"}}
 
 
@@ -878,6 +878,42 @@ def get_setting(key: str, user: User = Depends(require("compliance", "admin", "m
     if key not in EDITORS:
         raise HTTPException(404, "Unknown setting")
     return {"key": key, "value": settings_store.get(db, key), "can_edit": user.role in EDITORS[key]}
+
+
+@router.post("/sla/preview")
+def sla_preview(opened_at: str = Body(..., embed=True), priority: dict = Body(..., embed=True), calendar: dict | None = Body(None, embed=True),
+                user: User = Depends(require("admin", "manager", "supervisor")), db: Session = Depends(get_db)):
+    """The SLA clock for a case opened at `opened_at` (an instant: ISO 8601 with Z or an offset), computed by the same engine as
+    real cases. `calendar` (optional) previews unsaved working-calendar changes. Times come back as UTC instants; the page shows
+    them in the viewer's zone, the calendar's zone and UTC."""
+    from zoneinfo import ZoneInfo
+    from . import sla as S
+    try:
+        t = datetime.fromisoformat(opened_at.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(422, "opened_at: an ISO 8601 time with its zone, e.g. 2026-12-24T09:30:00Z")
+    if t.tzinfo is None:
+        raise HTTPException(422, "opened_at must say its zone (Z or +03:00): a time without a zone means different moments in different places")
+    try:
+        p = {"response_h": float(priority["response_h"]), "days": float(priority["days"]), "escalate_pct": float(priority["escalate_pct"]),
+             "clock": priority["clock"] if priority.get("clock") in ("business", "24x7") else "business"}
+        if not (0 <= p["response_h"] <= 1000 and 0 < p["days"] <= 365 and 0 <= p["escalate_pct"] <= 100):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(422, "priority: response_h (hours), days (1-365), escalate_pct (0-100) and clock (business or 24x7)")
+    cal = settings_store.get(db, "sla")["calendar"]
+    if calendar:
+        try:
+            cal = S.check_calendar({**cal, **calendar})
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+    zone = (cal.get("timezone") or "").strip() or S.zone_name(db)
+    tz = ZoneInfo(zone)
+    d = S.compute(p, t.astimezone(timezone.utc).replace(tzinfo=None), cal, tz)
+    z = lambda x: x.isoformat(timespec="seconds") + "Z"
+    return {"zone": zone, "opened_at": z(t.astimezone(timezone.utc).replace(tzinfo=None)), "first_response_by": z(d["first_response_by"]),
+            "escalate_at": z(d["escalate_at"]), "due": z(d["due"]), "hours_per_day": S.day_hours(cal), "clock": p["clock"],
+            "open_now": S.is_open(datetime.utcnow(), cal, tz)}
 
 
 @router.post("/settings/{key}")
@@ -892,6 +928,12 @@ def put_setting(key: str, request: Request, value: dict = Body(..., embed=True),
             raise HTTPException(422, f"{k} must be {type(base[k]).__name__}")
     if key == "ai" and value.get("provider") not in (None, "test", "anthropic"):
         raise HTTPException(422, "provider must be test or anthropic")
+    if key == "sla" and "calendar" in value:
+        from .sla import check_calendar
+        try:
+            value = {**value, "calendar": check_calendar({**settings_store.get(db, "sla")["calendar"], **value["calendar"]})}
+        except ValueError as e:
+            raise HTTPException(422, str(e))
     old = settings_store.get(db, key)
     settings_store.put(db, key, value, user.username)
     audit(db, user, "setting_changed", key, "; ".join(f"{k}: {old.get(k)!r} -> {v!r}" for k, v in value.items())[:1000], _ip(request))

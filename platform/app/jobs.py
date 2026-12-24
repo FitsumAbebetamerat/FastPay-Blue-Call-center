@@ -58,6 +58,11 @@ def run_job(name: str) -> dict:
                 out["email_in_error"] = str(e)[:200]
             if not any(v for v in out.values()):
                 return out
+        elif name == "live_sweep":
+            from .phone import sweep
+            out = sweep(db)
+            if not out.get("removed"):
+                return out
         elif name == "email_cleanup":
             from . import mailer
             out = {"attachments_removed": mailer.purge(db)}
@@ -74,7 +79,7 @@ def run_job(name: str) -> dict:
         return out
 
 
-SCHEDULE = [("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 

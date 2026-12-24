@@ -77,7 +77,7 @@ def test_routing_changes_by_manager_not_supervisor(server):
     ([{"number": "1001", "name": "X", "strategy": "ringall", "ring_seconds": 20, "members": ["1001"]}], "2000-6999"),
     ([{"number": "2001", "name": "X", "strategy": "ringall", "ring_seconds": 20, "members": ["1001"]}], "not used elsewhere"),     # 2001 = supervisors' line
     ([{"number": "2200", "name": "X", "strategy": "loud", "ring_seconds": 20, "members": ["1001"]}], "strategy"),
-    ([{"number": "2200", "name": "X", "strategy": "ringall", "ring_seconds": 20, "members": ["+18765550100"]}], "area code 876 are blocked"),  # Caribbean: toll fraud
+    ([{"number": "2200", "name": "X", "strategy": "ringall", "ring_seconds": 20, "members": ["+18765550100"]}], "+1876 numbers are blocked"),  # Caribbean: toll fraud
     ([{"number": "2200", "name": "X", "strategy": "ringall", "ring_seconds": 20, "members": []}], "nobody"),
 ])
 def test_ring_group_validation(server, bad, why):

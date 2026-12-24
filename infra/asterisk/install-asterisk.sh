@@ -217,6 +217,7 @@ sync() {
     || { rm -f "$out"; die "could not fetch the phone system configuration from $url"; }
   mkdir -p /etc/fastpay-blue
   local version; version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$out")" || { rm -f "$out"; die "bad answer from the platform"; }
+  if grep -q '"trunks": *0[,}]' "$out"; then import_old_carriers "$url" "$token" "$secret" "${resolve[@]}"; fi   # upgrade from CARRIER1/2 slots
   if grep -q '"whatsapp_calls": *true' "$out"; then meta_ranges; fi      # WhatsApp calls: Meta's address ranges (new list = apply again)
   if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; [ -x /usr/local/sbin/fastpay-vm-mail ] || vm_mail_setup; report_status; return 0; fi
   local stage; stage="$(mktemp -d)"
@@ -300,6 +301,43 @@ PY
   rm -rf "$stage" "$backup" "$out"
   logger -t fastpay-blue "phone system configuration $version applied" 2>/dev/null || true
   say "Phone system configuration $version applied"
+}
+
+import_old_carriers() {
+  # Before 8.4.2 the carriers were two fixed slots in pbx.env (CARRIER1_*, CARRIER2_*). Hand them to the platform once, as SIP
+  # trunks; the passwords are sealed here with PHONE_SECRET first, so they never travel in clear. Runs only while no trunk exists.
+  local url="$1" token="$2" secret="$3"; shift 3
+  [ -f /etc/fastpay-blue/carriers-imported ] && return 0
+  local h1 h2; h1="$(env_get CARRIER1_HOST)"; h2="$(env_get CARRIER2_HOST)"
+  case "$h1$h2" in ""|*CHANGE-ME*CHANGE-ME*) return 0 ;; esac
+  C1H="$h1" C1U="$(env_get CARRIER1_USER)" C1P="$(env_get CARRIER1_PASSWORD)" C1S="$(env_get CARRIER1_SIGNALLING)" \
+  C2H="$h2" C2U="$(env_get CARRIER2_USER)" C2P="$(env_get CARRIER2_PASSWORD)" C2S="$(env_get CARRIER2_SIGNALLING)" PHONE_SECRET_VALUE="$secret" \
+  python3 - <<'PY' > /tmp/.fastpay-carriers.json || return 0
+import base64, hashlib, hmac, json, os, secrets
+s = os.environ["PHONE_SECRET_VALUE"].encode()
+ke, km = hmac.new(s, b"fastpay-trunk-enc", hashlib.sha256).digest(), hmac.new(s, b"fastpay-trunk-mac", hashlib.sha256).digest()
+def seal(p):
+    nonce, data, ks, i = secrets.token_bytes(16), p.encode(), b"", 0
+    while len(ks) < len(data):
+        ks += hmac.new(ke, nonce + i.to_bytes(4, "big"), hashlib.sha256).digest(); i += 1
+    ct = bytes(a ^ b for a, b in zip(data, ks))
+    return base64.urlsafe_b64encode(nonce + ct + hmac.new(km, nonce + ct, hashlib.sha256).digest()[:16]).decode().rstrip("=")
+out = []
+for n in (1, 2):
+    h = os.environ.get(f"C{n}H", "")
+    if not h or "CHANGE-ME" in h or h.endswith(".invalid"):
+        continue
+    pw = os.environ.get(f"C{n}P", "")
+    out.append({"slot": n, "host": h, "user": os.environ.get(f"C{n}U", ""), "signalling": os.environ.get(f"C{n}S", ""),
+                "secret": seal(pw) if pw and "CHANGE-ME" not in pw and pw != "none" else ""})
+print(json.dumps({"carriers": out}))
+PY
+  if curl -fsS --max-time 15 "$@" -H "X-Telephony-Token: $token" -H "Content-Type: application/json" --data-binary @/tmp/.fastpay-carriers.json \
+       "$url/api/telephony/import-carriers" >/dev/null 2>&1; then
+    touch /etc/fastpay-blue/carriers-imported; FORCE=1
+    logger -t fastpay-blue "carriers from pbx.env handed to the platform (Phone system > SIP trunks)" 2>/dev/null || true
+  fi
+  rm -f /tmp/.fastpay-carriers.json
 }
 
 meta_ranges() {

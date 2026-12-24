@@ -53,7 +53,11 @@ PRESETS = {
 DEFAULT = {"id": "", "name": "", "provider": "generic", "enabled": True, "host": "", "port": 5061, "transport": "tls", "outbound_proxy": "",
            "auth": "register", "username": "", "auth_username": "", "realm": "", "password_set": False, "register_expiry": 3600,
            "from_domain": "", "from_user": "", "media": "srtp", "codecs": ["ulaw", "alaw"], "dtmf": "rfc4733",
-           "signalling_ips": [], "media_ips": [], "caller_id": "", "max_channels": 0, "inbound": True, "outbound": True}
+           "signalling_ips": [], "media_ips": [], "caller_id": "", "max_channels": 0, "inbound": True, "outbound": True,
+           # 8.4.6: the carrier's country, which destinations it carries, and how it wants numbers written
+           "country": "", "prefixes": [], "number_format": "e164_plus", "tech_prefix": ""}
+NUMBER_FORMATS = {"e164_plus": "+E.164 (+251911234567)", "e164": "E.164 without + (251911234567)",
+                  "national": "National for its country (0911234567), 00 + number for others", "intl00": "00 + number (00251911234567)"}
 
 
 class Invalid(ValueError):
@@ -225,8 +229,52 @@ def validate(v: dict, existing: dict | None, others: list[dict]) -> dict:
         raise Invalid("Maximum calls: 0-10000")
     for f in ("enabled", "inbound", "outbound"):
         t[f] = bool(t[f])
+    from . import dialing
+    t["country"] = str(t.get("country") or "").upper()
+    if t["country"] and t["country"] not in dialing.COUNTRIES:
+        raise Invalid("Country: choose one from the list, or leave empty")
+    pf = []
+    for p in (t.get("prefixes") if isinstance(t.get("prefixes"), list) else re.split(r"[\s,;]+", str(t.get("prefixes") or ""))):
+        p = str(p).strip()
+        if not p:
+            continue
+        p = "+" + "".join(c for c in p if c.isdigit())
+        if not dialing.PREFIX_RE.match(p) and not re.fullmatch(r"\+[1-9]\d{0,9}", p):
+            raise Invalid(f"Destinations it carries: {p} isn't a prefix such as +251 or +1")
+        if p not in pf:
+            pf.append(p)
+    t["prefixes"] = pf
+    if t["number_format"] not in NUMBER_FORMATS:
+        raise Invalid("Number format: choose one from the list")
+    if t["number_format"] == "national" and not t["country"]:
+        raise Invalid("Number format “national” needs the carrier's country")
+    tp = str(t.get("tech_prefix") or "").strip()
+    if tp and not re.fullmatch(r"[0-9#*]{1,8}", tp):
+        raise Invalid("Technical prefix: up to 8 digits (some carriers want one in front of every number), or leave empty")
+    t["tech_prefix"] = tp
     t.pop("password_set", None)
     return t
+
+
+def carries(t: dict, number_or_prefix: str) -> bool:
+    """Does this outbound trunk carry calls to this destination? An empty list = every allowed destination."""
+    return not t.get("prefixes") or any(number_or_prefix.startswith(p) or p.startswith(number_or_prefix) for p in t["prefixes"])
+
+
+def format_lines(t: dict, var: str = "ARG1") -> list[str]:
+    """Dialplan lines that put the number in ${D} the way this carrier wants it (var holds E.164)."""
+    from . import dialing
+    f, tech = t.get("number_format") or "e164_plus", t.get("tech_prefix") or ""
+    if f == "e164":
+        expr = f"${{{var}:1}}"
+    elif f == "intl00":
+        expr = f"00${{{var}:1}}"
+    elif f == "national":
+        cc = dialing.cc_of(t["country"])
+        expr = f'${{IF($["${{{var}:0:{len(cc) + 1}}}"="+{cc}"]?0${{{var}:{len(cc) + 1}}}:00${{{var}:1}})}}'
+    else:
+        expr = f"${{{var}}}"
+    return [f" same => n,Set(D={tech}{expr})"]
 
 
 # ------------------------------------------------------------------ config generation
@@ -313,29 +361,98 @@ def pjsip(db: Session) -> list[str]:
     return out
 
 
-def dialplan(db: Session) -> list[str]:
-    """cc-dial-out: try each enabled outbound trunk in order; skip one that is full, unreachable or congested.
-    cc-trunk-in: count incoming calls per trunk and refuse those over its limit."""
-    ts = [t for t in active(db) if t["outbound"]]
-    out = ["[cc-dial-out]", "; ARG1 = number (E.164), ARG2 = ring seconds, ARG3 = Dial() options. Sets DIALSTATUS; CHANUNAVAIL if no trunk could take it.",
-           "exten => s,1,NoOp(Outbound ${ARG1}: " + (", ".join(t["name"] for t in ts) or "no trunk enabled") + ")"]
+def _dial_block(ts: list[dict], label: str) -> list[str]:
+    out = []
     for i, t in enumerate(ts):
         e, mx = endpoint(t), t["max_channels"]
         if mx:
-            out.append(f' same => n,GotoIf($[${{GROUP_COUNT({e}@cc-trunks)}} >= {mx}]?next{i})')
+            out.append(f' same => n,GotoIf($[${{GROUP_COUNT({e}@cc-trunks)}} >= {mx}]?{label}{i})')
         out += [f" same => n,Set(GROUP(cc-trunks)={e})",
-                f" same => n,Set(CALLERID(num)={t['caller_id'] or '${OUTBOUND_CID}'})",
-                f" same => n,Dial(PJSIP/${{ARG1}}@{e},${{ARG2}},${{ARG3}})",
-                ' same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?' + f"next{i})",
-                " same => n,Return()", f" same => n(next{i}),NoOp({t['name']}: ${{IF($[${{LEN(${{DIALSTATUS}})}}]?${{DIALSTATUS}}:full)}}, trying the next trunk)"]
-    out += [" same => n,Set(DIALSTATUS=CHANUNAVAIL)", " same => n,Return()", ""]
-    out += ["[cc-trunk-in]", "; Run first for every call from a carrier: counts it against its trunk's limit.",
-            "exten => s,1,Set(GROUP(cc-trunks)=${CHANNEL(endpoint)})"]
+                f" same => n,Set(CALLERID(num)={t['caller_id'] or '${OUTBOUND_CID}'})"] + format_lines(t) + [
+                f" same => n,Dial(PJSIP/${{D}}@{e},${{ARG2}},${{ARG3}})",
+                ' same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?' + f"{label}{i})",
+                " same => n,Return()", f" same => n({label}{i}),NoOp({t['name']}: ${{IF($[${{LEN(${{DIALSTATUS}})}}]?${{DIALSTATUS}}:full)}}, trying the next trunk)"]
+    return out + [" same => n,Set(DIALSTATUS=CHANUNAVAIL)", " same => n,Return()", ""]
+
+
+def dialplan(db: Session) -> list[str]:
+    """cc-dial-out: every enabled outbound trunk in failover order (call forwarding). cc-out-N: the trunks that carry destination N.
+    cc-outbound: the destinations agents may call (Phone system > Outbound dialing); everything else is refused.
+    cc-trunk-in / cc-e164: count incoming calls per trunk, refuse those over its limit, and write the called number (DID) and
+    the caller's number in E.164 whatever format the carrier uses. cc-trunk-test: one test call through one trunk."""
+    from . import dialing
+    tel = settings_store.get(db, "telephony")
+    ts = [t for t in active(db) if t["outbound"]]
+    out = ["[cc-dial-out]", "; ARG1 = number (E.164), ARG2 = ring seconds, ARG3 = Dial() options. Sets DIALSTATUS; CHANUNAVAIL if no trunk could take it.",
+           "exten => s,1,NoOp(Outbound ${ARG1}: " + (", ".join(t["name"] for t in ts) or "no trunk enabled") + ")"] + _dial_block(ts, "next")
+    dests = [d for d in dialing.destinations(tel) if d["enabled"]]
+    for k, d in enumerate(dests):
+        dts = [t for t in ts if carries(t, d["prefix"])]
+        out += [f"[cc-out-{k}]", f"; {d['name']} ({d['prefix']}): " + (", ".join(t["name"] for t in dts) or "no trunk carries it"),
+                "exten => s,1,NoOp(Outbound ${ARG1} to " + re.sub(r"[^A-Za-z0-9 &.-]", "", d["name"]) + ")"] + _dial_block(dts, "next")
+    bl = "|".join(re.escape(p[1:]) for p in dialing.blocked(tel)) or "NONE"
+    mx = int(tel.get("max_outbound_calls") or 0)
+    out += ["[cc-outbound]", "; Outside numbers agents may call: only these destinations; the blocked prefixes never (toll-fraud protection)."]
+    for k, d in sorted(enumerate(dests), key=lambda x: -len(x[1]["prefix"])):
+        pat = "_+1NXXNXXXXXX" if d["prefix"] == "+1" else f"_{d['prefix']}" + "X" * max(1, 7 - len(d["prefix"]) + 1) + "."
+        out.append(f"exten => {pat},1,Gosub(cc-out,s,1(${{EXTEN}},{k}))")
+    home = dialing.cc_of(tel.get("home_country") or "US")
+    if home == "1":
+        out += ["exten => _NXXNXXXXXX,1,Goto(+1${EXTEN},1)                    ; 10 digits from a desk phone", "exten => _1NXXNXXXXXX,1,Goto(+${EXTEN},1)"]
+    elif home:
+        out += [f"exten => _0XXXXXXX.,1,Goto(+{home}${{EXTEN:1}},1)           ; national number from a desk phone"]
+    out += ["exten => _00X.,1,Goto(+${EXTEN:2},1)                          ; international with 00", "",
+            "[cc-out]", "; ARG1 = E.164 number, ARG2 = destination. Checks, records, then tries the destination's trunks.",
+            "exten => s,1,NoOp(Outbound ${ARG1} by ${CHANNEL(endpoint)} · ${CC_CALL_ID})",
+            f' same => n,GotoIf($[${{REGEX("^[+]({bl})" ${{ARG1}})}}]?blocked)', ' same => n,GotoIf($[${LEN(${ARG1})} > 16]?blocked)']
+    if mx:
+        out.append(f" same => n,GotoIf($[${{GROUP_COUNT(out@cc-outbound)}} >= {mx}]?busy)")
+    out += [" same => n,Set(GROUP(cc-outbound)=out)", " same => n,Set(CC_T0=${EPOCH})", " same => n,Set(CC_DIR=out)",
+            " same => n,Set(CC_AGENT_EXT=${CHANNEL(endpoint)})", " same => n,Set(CHANNEL(hangup_handler_push)=cc-report,s,1)",
+            ' same => n,GosubIf($["${RECORD_CALLS}"="yes"]?cc-record,s,1)',
+            " same => n,AGI(${CALL_EVENT},event=dialing,caller=${ARG1},agent_ext=${CC_AGENT_EXT})", " same => n,Set(CDR(userfield)=${CC_CALL_ID})",
+            " same => n,Gosub(cc-out-${ARG2},s,1(${ARG1},60,T))", ' same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?blocked)', " same => n,Hangup()",
+            " same => n(busy),Playback(all-circuits-busy-now)", " same => n,Hangup(34)",
+            " same => n(blocked),Playback(ss-noservice)", " same => n,Hangup()", ""]
+    # inbound: limits and number formats
+    out += ["[cc-trunk-in]", "; Run first for every call from a carrier: counts it against its trunk's limit, then sets CC_DID and the caller's",
+            "; number in E.164 (ARG1 = the number the carrier sent). Carriers that write national numbers get their country's code.",
+            "exten => s,1,Set(GROUP(cc-trunks)=${CHANNEL(endpoint)})", " same => n,Set(CC_NCC=)"]
     for t in active(db):
+        e = endpoint(t)
         if t["max_channels"]:
-            e = endpoint(t)
             out.append(f' same => n,GotoIf($["${{CHANNEL(endpoint)}}" = "{e}" & ${{GROUP_COUNT({e}@cc-trunks)}} > {t["max_channels"]}]?full)')
-    out += [" same => n,Return()", " same => n(full),NoOp(Trunk ${CHANNEL(endpoint)} is at its call limit)", " same => n,Hangup(34)", ""]
+        if t.get("country"):
+            out.append(f' same => n,ExecIf($["${{CHANNEL(endpoint)}}" = "{e}"]?Set(CC_NCC={dialing.cc_of(t["country"])}))')
+    out += [" same => n,Gosub(cc-e164,s,1(${ARG1},${CC_NCC}))", " same => n,Set(CC_DID=${GOSUB_RETVAL})",
+            ' same => n,ExecIf($["${CALLERID(num)}" != ""]?Gosub(cc-e164,s,1(${CALLERID(num)},${CC_NCC})))',
+            ' same => n,ExecIf($["${CALLERID(num)}" != ""]?Set(CALLERID(num)=${GOSUB_RETVAL}))',
+            " same => n,Return()", " same => n(full),NoOp(Trunk ${CHANNEL(endpoint)} is at its call limit)", " same => n,Hangup(34)", "",
+            "[cc-e164]", "; ARG1 = a number as a carrier wrote it, ARG2 = the carrier's country code (or empty). Returns E.164.",
+            "exten => s,1,Set(LOCAL(N)=${FILTER(+0123456789,${ARG1})})", ' same => n,GotoIf($["${N:0:1}" = "+"]?done)',
+            ' same => n,GotoIf($["${N:0:2}" = "00"]?intl)', ' same => n,GotoIf($["${ARG2}" != "" & "${N:0:1}" = "0"]?nat)',
+            ' same => n,GotoIf($["${ARG2}" != "" & ${LEN(${N})} <= 10 & "${N:0:${LEN(${ARG2})}}" != "${ARG2}"]?bare)',
+            ' same => n,GotoIf($["${ARG2}" = "" & ${LEN(${N})} = 10]?nanp)', " same => n,Set(LOCAL(N)=+${N})", " same => n,Goto(done)",
+            " same => n(intl),Set(LOCAL(N)=+${N:2})", " same => n,Goto(done)", " same => n(nat),Set(LOCAL(N)=+${ARG2}${N:1})", " same => n,Goto(done)",
+            " same => n(bare),Set(LOCAL(N)=+${ARG2}${N})", " same => n,Goto(done)", " same => n(nanp),Set(LOCAL(N)=+1${N})",
+            " same => n(done),Return(${N})", ""]
+    # test calls (Phone system > SIP trunks > Test call): Local/<id>*<trunk>*<digits>@cc-trunk-test
+    out += ["[cc-trunk-test]", "; One test call through one trunk. The result goes into the global CCTEST_<id>, which the platform reads (ARI).",
+            "exten => _X.,1,Set(TID=${CUT(EXTEN,*,1)})", " same => n,Set(TT=${CUT(EXTEN,*,2)})", " same => n,Set(N=+${CUT(EXTEN,*,3)})",
+            " same => n,Set(GLOBAL(CCTEST_${TID})=dialing)", " same => n,Set(D=)"]
+    for t in stored(db):
+        if not t["enabled"] or not t["outbound"]:
+            continue
+        out += [f' same => n,GotoIf($["${{TT}}" != "{t["id"]}"]?not_{t["id"]})'] + [x.replace("ARG1", "N") for x in format_lines(t, "N")] + [
+                f" same => n,Set(EP={endpoint(t)})", f" same => n,Set(CALLERID(num)={t['caller_id'] or '${OUTBOUND_CID}'})", " same => n,Goto(dial)",
+                f" same => n(not_{t['id']}),NoOp()"]
+    out += [' same => n,Set(GLOBAL(CCTEST_${TID})=NOTRUNK||0|)', " same => n,Hangup()",
+            " same => n(dial),Set(CHANNEL(hangup_handler_push)=cc-trunk-test-done,s,1(${TID}))   ; also when the 6-second limit ends the call",
+            " same => n,Dial(PJSIP/${D}@${EP},30,gL(6000))", " same => n,Hangup()", "",
+            "[cc-trunk-test-done]", "exten => s,1,Set(K=${HANGUPCAUSE_KEYS()})",
+            " same => n,Set(GLOBAL(CCTEST_${ARG1})=${IF($[${LEN(${DIALSTATUS})}]?${DIALSTATUS}:CANCEL)}|${HANGUPCAUSE}|${ANSWEREDTIME}|${HANGUPCAUSE(${K},tech)})",
+            " same => n,Return()", "",
+            "[cc-trunk-test-hold]", "; The other end of a test call: silence until the test cuts it.", "exten => s,1,Answer()", " same => n,Wait(10)", " same => n,Hangup()", ""]
     return out
 
 
@@ -459,3 +576,76 @@ def test(t: dict) -> list[dict]:
     except OSError as e:
         steps.append({"step": "Network", "result": "fail", "detail": f"Could not reach {ip}:{port}: {e.strerror or e}"})
     return steps
+
+
+def render_number(t: dict, n: str) -> str:
+    """How this carrier receives the E.164 number n (same rules as format_lines)."""
+    from . import dialing
+    f, tech = t.get("number_format") or "e164_plus", t.get("tech_prefix") or ""
+    if f == "e164":
+        return tech + n[1:]
+    if f == "intl00":
+        return tech + "00" + n[1:]
+    if f == "national":
+        cc = dialing.cc_of(t["country"])
+        return tech + ("0" + n[1 + len(cc):] if n.startswith("+" + cc) else "00" + n[1:])
+    return tech + n
+
+
+DIALSTATUS_TEXT = {"ANSWER": "Answered: the carrier connected the call", "BUSY": "Busy: the carrier reached the number and it was busy",
+                   "NOANSWER": "Rang with no answer: the carrier reached the number", "CANCEL": "Cancelled",
+                   "CONGESTION": "Refused by the carrier", "CHANUNAVAIL": "The carrier couldn't be reached, or refused the call",
+                   "NOTRUNK": "This trunk isn't in the phone system yet (it applies changes within a minute)"}
+CAUSES = {1: "unallocated number", 3: "no route to destination", 16: "normal clearing", 17: "user busy", 18: "no user responding",
+          19: "no answer", 21: "call rejected (often: not allowed, or caller ID refused)", 27: "destination out of order", 28: "invalid number format",
+          34: "no circuit available (carrier capacity)", 38: "network out of order", 41: "temporary failure", 42: "switching equipment congestion",
+          50: "facility not subscribed (destination not on the carrier's plan)", 57: "bearer capability not authorized", 58: "bearer capability not available",
+          65: "codec not supported", 88: "incompatible destination", 102: "timeout", 127: "interworking, unspecified"}
+
+
+async def test_call(t: dict, n: str, wait_s: int = 45) -> dict:
+    """One real call through this trunk via ARI (Local channel into [cc-trunk-test]); answered calls are cut after 6 seconds.
+    The dialplan writes DIALSTATUS|cause|seconds|SIP reason into the global CCTEST_<id>, which this polls."""
+    import asyncio
+
+    import httpx
+    url = os.environ.get("CC_ARI_URL", "").rstrip("/")
+    if not url:
+        return {"ok": False, "result": "not_connected", "detail": "The phone system isn't connected to the platform (CC_ARI_URL)."}
+    auth = (os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", ""))
+    tid = str(int(time.time() * 1000) % 10 ** 10) + f"{_secrets.randbelow(100):02d}"
+    ext = f"{tid}*{t['id']}*{n[1:]}"
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=6) as c:
+            r = await c.post(f"{url}/ari/channels", auth=auth, params={"endpoint": f"Local/{ext}@cc-trunk-test/n", "context": "cc-trunk-test-hold",
+                                                                         "extension": "s", "priority": 1, "timeout": 40,
+                                                                         "callerId": f"Trunk test <{t.get('caller_id') or ''}>"})
+            if r.status_code >= 400:
+                return {"ok": False, "result": "refused", "detail": f"The phone system refused the test call (HTTP {r.status_code}): {r.text[:120]}"}
+            val, ring_at = "", None
+            while time.monotonic() - t0 < wait_s:
+                await asyncio.sleep(1)
+                g = await c.get(f"{url}/ari/asterisk/variable", auth=auth, params={"variable": f"CCTEST_{tid}"})
+                val = (g.json().get("value") or "") if g.status_code == 200 else ""
+                if val and val != "dialing":
+                    break
+            await c.post(f"{url}/ari/asterisk/variable", auth=auth, params={"variable": f"CCTEST_{tid}", "value": ""})
+    except httpx.HTTPError as e:
+        return {"ok": False, "result": "not_connected", "detail": f"The phone system isn't answering ({type(e).__name__})."}
+    secs = round(time.monotonic() - t0, 1)
+    if not val or val == "dialing":
+        return {"ok": False, "result": "timeout", "detail": f"No result after {wait_s} s: the call may still be ringing at the carrier."}
+    st, cause, talk, sip = (val.split("|") + ["", "", "", ""])[:4]
+    try:
+        cause_i = int(cause or 0)
+    except ValueError:
+        cause_i = 0
+    words = DIALSTATUS_TEXT.get(st, st)
+    extra = []
+    if sip:
+        extra.append(sip.strip())
+    if cause_i and st != "ANSWER":
+        extra.append(f"cause {cause_i}: {CAUSES.get(cause_i, 'see Q.850')}")
+    return {"ok": st == "ANSWER", "result": st.lower(), "detail": words + (f" ({'; '.join(extra)})" if extra else "") + ".",
+            "sent_as": render_number(t, n), "number": n, "seconds": secs, "answered_seconds": int(talk or 0) if str(talk or "").isdigit() else 0}

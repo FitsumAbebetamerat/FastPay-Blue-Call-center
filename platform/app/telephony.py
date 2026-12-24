@@ -6,6 +6,7 @@ telephony network. Templates for Asterisk are in infra/asterisk/.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -17,9 +18,9 @@ from .sla import _cal, _is_workday, _at
 
 
 def in_business_hours(db: Session, now_utc: datetime) -> bool:
+    from .sla import is_open
     tz, cal = _cal(db)
-    t = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
-    return _is_workday(t.date(), cal) and _at(t.date(), cal["start"], tz) <= t < _at(t.date(), cal["end"], tz)
+    return is_open(now_utc, cal, tz)
 
 
 def decide_route(db: Session, language: str, intent: str, agents_free: int, queue_length: int = 0, now: datetime | None = None) -> dict:
@@ -52,7 +53,7 @@ def ingest_call_event(db: Session, ev: dict) -> Call:
         c = Call(external_id=ext, started_at=started, language=ev.get("language", "English"), queue=ev.get("queue", "CS-English"), intent=ev.get("intent", "Unknown"),
                  handled_by=ev.get("handled_by", "abandoned"), wait_s=0, handle_s=0)
         db.add(c)
-    for k in ("language", "queue", "intent", "handled_by", "disposition", "transcript", "summary"):
+    for k in ("language", "queue", "intent", "handled_by", "disposition", "transcript", "summary", "service_line"):
         if ev.get(k) is not None:
             setattr(c, k, ev[k])
     for k in ("wait_s", "handle_s", "csat"):
@@ -89,7 +90,13 @@ def directory(db: Session) -> dict:
 
 
 def normalise_number(raw: str, cfg: dict) -> str:
-    """Return the number in E.164 (+1NXXNXXXXXX) or raise ValueError with a reason the agent can read."""
+    """Return the number in E.164 or raise ValueError with a reason the agent can read: allowed destinations only
+    (Phone system > Outbound dialing), blocked prefixes never."""
+    from .dialing import normalise
+    return normalise(raw, cfg)
+
+
+def _old_normalise_number(raw: str, cfg: dict) -> str:   # before 8.4.6: +1 only (kept for reference in tests)
     digits = "".join(c for c in str(raw) if c.isdigit())
     if len(digits) == 10:
         digits = "1" + digits
@@ -219,6 +226,8 @@ def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
             ev["intent"] = d["intent"][:40]
         if d.get("caller"):
             ev["caller_phone"] = d["caller"]
+    if d.get("service"):
+        ev["service_line"] = re.sub(r"[^A-Za-z0-9 &/().,'-]", "", d["service"])[:40]
     if agent:
         ev["agent_username"] = agent.username
     existing = db.scalar(select(Call).where(Call.external_id == uid[:80]))

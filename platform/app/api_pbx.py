@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from . import pbx, phone, regional, settings_store
 from .api_v2 import telephony_auth
 from .db import get_db
-from .models import Call, User
+from .models import AuditLog, Call, User
 from .security import audit, current_user, mask_phone, require
 
 router = APIRouter(prefix="/api")
@@ -181,7 +181,10 @@ def pbx_config(db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------ SIP trunks (administrators)
+from . import dialing  # noqa: E402
 from . import trunks as tk  # noqa: E402
+
+MAX_TRUNKS = 500
 
 # Own router, registered before `router`: /api/pbx/{section} would otherwise catch /api/pbx/trunks.
 trunk_router = APIRouter(prefix="/api")
@@ -191,7 +194,8 @@ def _trunk_rows(db: Session) -> dict:
     st = settings_store.get(db, "pbx_status")
     return {"trunks": [dict(tk.public(t), status=tk.status_for(t, st), endpoint=tk.endpoint(t)) for t in tk.stored(db)],
             "status_at": st.get("at"), "presets": tk.PRESETS, "transports": tk.TRANSPORTS, "auth_modes": tk.AUTH_MODES,
-            "codecs": tk.CODECS, "dtmf": tk.DTMF, "media": tk.MEDIA}
+            "codecs": tk.CODECS, "dtmf": tk.DTMF, "media": tk.MEDIA, "number_formats": tk.NUMBER_FORMATS,
+            "countries": {k: {"name": v[0], "code": "+" + v[1]} for k, v in dialing.COUNTRIES.items()}, "max_trunks": MAX_TRUNKS}
 
 
 def _put_trunks(db: Session, me: User, request: Request, lst: list[dict], summary: str):
@@ -208,8 +212,8 @@ def get_trunks(user: User = Depends(require("admin")), db: Session = Depends(get
 @trunk_router.post("/pbx/trunks")
 def add_trunk(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     lst = tk.stored(db)
-    if len(lst) >= 20:
-        raise HTTPException(422, "At most 20 trunks")
+    if len(lst) >= MAX_TRUNKS:
+        raise HTTPException(422, f"At most {MAX_TRUNKS} trunks on one phone system")
     try:
         t = tk.validate(value, None, lst)
     except tk.Invalid as e:
@@ -285,3 +289,111 @@ def pbx_status(value: dict = Body(...), db: Session = Depends(get_db)):
             mailer.alert(db, f"SIP trunk {t['name']} is working again", "info", tk.status_for(t, st)["text"], "/pbx#trunks", ref=f"trunk:{t['id']}")
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ outbound dialing by country (administrators)
+def _dialing_state(db: Session) -> dict:
+    tel = settings_store.get(db, "telephony")
+    ts = [t for t in tk.active(db) if t["outbound"]]
+    dests = []
+    for d in dialing.destinations(tel):
+        dests.append({**d, "trunks": [t["name"] for t in ts if tk.carries(t, d["prefix"])]})
+    return {"home_country": tel.get("home_country") or "US", "destinations": dests, "blocked_prefixes": dialing.blocked(tel),
+            "max_outbound_calls": int(tel.get("max_outbound_calls") or 0),
+            "countries": {k: {"name": v[0], "code": "+" + v[1]} for k, v in dialing.COUNTRIES.items()}}
+
+
+@trunk_router.get("/pbx/dialing")
+def get_dialing(user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    return _dialing_state(db)
+
+
+@trunk_router.post("/pbx/dialing")
+def put_dialing(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    try:
+        new = dialing.validate(value, tk.stored(db))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    old = settings_store.get(db, "telephony")
+    settings_store.put(db, "telephony", new, user.username)
+    on = lambda c: {d["prefix"] for d in dialing.destinations(c) if d["enabled"]}
+    added, removed = sorted(on(new) - on(old)), sorted(on(old) - on(new))
+    audit(db, user, "dialing_changed", "telephony", f"home {new['home_country']}; on: {', '.join(added) or '-'}; off: {', '.join(removed) or '-'}; "
+          f"blocked {len(new['blocked_prefixes'])}; max calls {new['max_outbound_calls']}", _ip(request))
+    db.commit()
+    return _dialing_state(db)
+
+
+@trunk_router.get("/pbx/route-check")
+def route_check(number: str, user: User = Depends(require("admin", "manager")), db: Session = Depends(get_db)):
+    """Which carrier would carry a call to this number, and why (or why not)."""
+    tel = settings_store.get(db, "telephony")
+    try:
+        n = dialing.e164(number, tel.get("home_country") or "US")
+    except ValueError as e:
+        return {"ok": False, "detail": str(e)}
+    co = dialing.country_of(n)
+    try:
+        rule = dialing.check_outbound(n, tel)
+    except ValueError as e:
+        return {"ok": False, "number": n, "country": co[1] if co else None, "detail": str(e)}
+    ts = [t for t in tk.active(db) if t["outbound"] and tk.carries(t, n)]
+    if not ts:
+        return {"ok": False, "number": n, "country": co[1] if co else None, "detail": f"Allowed ({rule}), but no enabled carrier carries it: add {rule} to a carrier's destinations."}
+    st = settings_store.get(db, "pbx_status")
+    return {"ok": True, "number": n, "country": co[1] if co else None, "rule": rule,
+            "trunks": [{"name": t["name"], "status": tk.status_for(t, st)["text"], "sends": tk.render_number(t, n)} for t in ts],
+            "detail": f"{n} ({co[1] if co else 'unknown country'}) goes out through " + " → ".join(t["name"] for t in ts) + " (failover order)."}
+
+
+@trunk_router.post("/pbx/trunks/{tid}/test-call")
+async def test_call(tid: str, request: Request, number: str = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """A real call through this one trunk (answered calls are cut after 6 seconds): what the carrier answered, in plain words."""
+    t = next((t for t in tk.stored(db) if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "No such trunk")
+    if not (t["enabled"] and t["outbound"]):
+        raise HTTPException(422, "This trunk is switched off or not used for outgoing calls.")
+    tel = settings_store.get(db, "telephony")
+    try:
+        n = dialing.e164(number, tel.get("home_country") or "US")
+        for p in dialing.blocked(tel):
+            if n.startswith(p):
+                raise ValueError(f"{p} numbers are blocked (premium rate or high fraud).")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    r = await tk.test_call(t, n)
+    audit(db, user, "trunk_test_call", t["name"], f"{n}: {r['result']} {r.get('detail', '')}"[:500], _ip(request))
+    db.commit()
+    return r
+
+
+@trunk_router.post("/telephony/import-carriers", dependencies=[Depends(telephony_auth)])
+def import_carriers(carriers: list[dict] = Body(..., embed=True), db: Session = Depends(get_db)):
+    """Upgrade from the old fixed CARRIER1/CARRIER2 slots in pbx.env: the PBX sends them once (passwords already sealed with
+    PHONE_SECRET, so they never travel in clear). Only when no trunk exists yet."""
+    lst = tk.stored(db)
+    if lst:
+        return {"imported": 0, "reason": "trunks already set up"}
+    new = []
+    for c in carriers[:2]:
+        host = str(c.get("host") or "").strip().lower()
+        if not host or "change-me" in host or host.endswith(".invalid"):
+            continue
+        slot = int(c.get("slot") or len(new) + 1)
+        v = {"name": f"Carrier {slot} (from pbx.env)", "host": host, "port": 5061, "transport": "tls", "auth": "register",
+             "username": str(c.get("user") or ""), "signalling_ips": [x for x in str(c.get("signalling") or "").split() if x and "CHANGE" not in x],
+             "media": "srtp", "enabled": True}
+        try:
+            t = tk.validate(v | {"password": "placeholder-replaced-below"}, None, lst + new)
+        except tk.Invalid:
+            continue
+        if c.get("secret"):
+            t["secret"] = str(c["secret"])
+        new.append(t)
+    if new:
+        settings_store.put(db, "trunks", {"list": new}, "pbx")
+        db.add(AuditLog(username="pbx", role="system", action="trunk_changed", target="trunks",
+                        detail="imported from pbx.env: " + ", ".join(f"{t['name']} {t['host']}" for t in new)))
+        db.commit()
+    return {"imported": len(new)}

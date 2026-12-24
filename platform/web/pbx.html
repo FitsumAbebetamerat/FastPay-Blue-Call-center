@@ -130,7 +130,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
 <div class="app">
 <aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Phone system</small></div>
   <nav id="tabs" aria-label="Sections">
-    <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP trunks</a>
+    <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP carriers &amp; trunks</a><a href="#dialing" data-admin hidden>Outbound dialing</a>
     <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
     <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist &amp; speed dials</a>
   </nav>
@@ -152,6 +152,19 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
         <div class="row" style="margin-top:14px"><button id="trunkAdd">Add a SIP trunk</button><span class="note" id="trunkAt"></span></div>
         <div id="trunkEd"></div>
         <div class="msgline" id="trunkMsg" role="status"></div></div>
+    </section>
+
+    <section class="sec" id="s-dialing" hidden>
+      <div class="card"><h2>Outbound dialing</h2><p class="note">Which countries agents may call, and which carrier takes each. Only countries switched on here can be dialled, from the browser phone, desk phones and click-to-call. Blocked prefixes are never dialled, even inside an allowed country (premium rate, high-fraud destinations).</p>
+        <div class="grid"><label class="f">Home country <span class="hint">how short numbers typed on a desk phone are read</span><select id="dHome"></select></label>
+          <label class="f">Most outside calls at once <span class="hint">0 = no limit; stops toll fraud running up a bill</span><input id="dMax" type="number" min="0" max="10000"></label></div>
+        <h3 style="margin:16px 0 6px;font-size:15px">Destinations</h3>
+        <div class="scroll"><table><thead><tr><th>Allowed</th><th>Prefix</th><th>Name</th><th>Carriers (failover order)</th><th></th></tr></thead><tbody id="dRows"></tbody></table></div>
+        <div class="row" style="margin-top:8px"><select id="dAddSel" aria-label="Country to add"></select><button class="ghost" id="dAdd">Add country</button></div>
+        <label class="f" style="margin-top:14px">Blocked prefixes <span class="hint">one per line, e.g. +1900 or +1876</span><textarea id="dBlocked" rows="4" spellcheck="false" style="width:100%;font:inherit;font-size:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-sizing:border-box"></textarea></label>
+        <div class="row" style="margin-top:10px"><button id="dSave">Save outbound dialing</button></div><div class="msgline" id="dMsg" role="status"></div>
+        <h3 style="margin:18px 0 6px;font-size:15px">Check a number</h3><p class="note">Which carrier would carry a call, how the number is sent, or why it would be refused.</p>
+        <div class="row"><input id="rcN" placeholder="0911 23 45 67 or +1 202 555 0123" style="flex:1;max-width:320px"><button class="ghost" id="rcGo">Check</button></div><div id="rcOut" class="msgline"></div></div>
     </section>
 
     <section class="sec" id="s-ext">
@@ -266,10 +279,12 @@ $('#q').addEventListener('input',renderExt);
 
 /* ---------------- numbers */
 const renderNums=()=>{$('#numList').innerHTML=C.numbers.map((n,i)=>`<div class="item" data-i="${i}" style="margin-bottom:10px"><div class="grid">
- <label class="f">Phone number<input data-f="number" value="${esc(n.number)}" placeholder="+1 800 …"></label><label class="f">Name<input data-f="name" value="${esc(n.name||'')}"></label></div>
+ <label class="f">Phone number ${n.country?`<span class="hint">${esc(n.country)}</span>`:''}<input data-f="number" value="${esc(n.number)}" placeholder="+251 11 618 0000 or +1 800 …"></label><label class="f">Name<input data-f="name" value="${esc(n.name||'')}"></label>
+ <label class="f">Service line <span class="hint">reports and screen pop</span><input data-f="service" value="${esc(n.service||'')}" maxlength="40" placeholder="e.g. Remittance support"></label>
+ <label class="f">Language <span class="hint">optional</span><select data-f="language"><option value="">Caller chooses</option>${['English','Amharic','Afaan Oromo','Tigrinya','Arabic','French'].map(l=>`<option ${l===n.language?'selected':''}>${l}</option>`).join('')}</select></label></div>
  <div class="grid" style="margin-top:8px"><label class="f">When open, calls go to${destEd(n.open,'When open')}</label><label class="f">When closed, calls go to${destEd(n.closed,'When closed')}</label></div>
  <div class="row" style="margin:8px 0 0"><button class="x" data-del="numbers" data-i="${i}">Remove</button></div></div>`).join('')||'<p class="mute">No numbers yet: every call goes to the IVR.</p>'};
-const readNums=()=>$$('#numList .item').map(el=>{const ds=el.querySelectorAll('[data-dest]');return {number:el.querySelector('[data-f=number]').value.trim(),name:el.querySelector('[data-f=name]').value.trim(),open:readDest(ds[0]),closed:readDest(ds[1])}});
+const readNums=()=>$$('#numList .item').map(el=>{const ds=el.querySelectorAll('[data-dest]');return {number:el.querySelector('[data-f=number]').value.trim(),name:el.querySelector('[data-f=name]').value.trim(),service:el.querySelector('[data-f=service]').value.trim(),language:el.querySelector('[data-f=language]').value,open:readDest(ds[0]),closed:readDest(ds[1])}});
 $('#numAdd').onclick=()=>{C.numbers=readNums();C.numbers.push({number:'',name:'',open:{type:'ivr'},closed:{type:'ivr'}});renderNums()};
 $('#numSave').onclick=()=>save('numbers',readNums(),'#numMsg',renderNums);
 
@@ -342,7 +357,7 @@ $('#bSave').onclick=()=>save('blocklist',readList('#bList',['number','note']),'#
 $('#sSave').onclick=()=>save('speed_dials',readList('#sList',['code','name','number']),'#sMsg',renderLists);
 
 /* ---------------- SIP trunks (administrators) */
-let T=null,tEdit=null,tests={};
+let T=null,tEdit=null,tests={},tc=null,tcRes={};
 const LV={good:'good',warn:'warn',bad:'bad',unknown:'',off:''};
 const loadTrunks=()=>api('/api/pbx/trunks').then(d=>{T=d;renderTrunks();renderStart()});
 const opts=(o,v)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
@@ -350,16 +365,18 @@ const renderTrunks=()=>{if(!T)return;
  $('#trunkAt').textContent=T.status_at?`Status from the phone server at ${ccTime.time(T.status_at)}; updates every minute.`:'Waiting for the first status report from the phone server.';
  $('#trunkList').innerHTML=T.trunks.length?T.trunks.map((t,i)=>`<div class="trunk"><div class="hd"><span class="prio" title="Failover order">${i+1}</span><b>${esc(t.name)}</b>
    <span class="pill ${LV[t.status.level]||''}">${esc(t.status.text)}</span>
-   <span class="acts"><button class="ghost" data-tt="${t.id}">Test connection</button><button class="ghost" data-te="${t.id}">Change</button>
+   <span class="acts"><button class="ghost" data-tt="${t.id}">Test connection</button>${t.outbound&&t.enabled?`<button class="ghost" data-tc="${t.id}">Test call</button>`:''}<button class="ghost" data-te="${t.id}">Change</button>
    <button class="ghost" data-tu="${i}" ${i?'':'disabled'} aria-label="Move ${esc(t.name)} up">\u2191</button><button class="ghost" data-td="${i}" ${i<T.trunks.length-1?'':'disabled'} aria-label="Move ${esc(t.name)} down">\u2193</button>
    <button class="x" data-tx="${t.id}">Remove</button></span></div>
    <div class="meta">${esc(T.presets[t.provider].label)} · ${esc(t.host)}:${t.port} ${t.transport.toUpperCase()} · ${esc(T.auth_modes[t.auth])}${t.auth!=='ip'?' ('+esc(t.username)+')':''} · ${t.media==='srtp'?'encrypted voice':'unencrypted voice'} · ${t.codecs.map(c=>T.codecs[c].split(' (')[0]).join(', ')}
-   ${t.max_channels?' · up to '+t.max_channels+' calls':''}${t.caller_id?' · caller ID '+esc(t.caller_id):''}${!t.inbound?' · no incoming':''}${!t.outbound?' · no outgoing':''}${!t.enabled?' · <b>switched off</b>':''}</div>
+   ${t.country?' · '+esc((T.countries[t.country]||{}).name||t.country):''}${t.outbound?' · carries '+(t.prefixes&&t.prefixes.length?esc(t.prefixes.join(' ')):'all allowed destinations')+' as '+esc((T.number_formats[t.number_format]||'').split(' (')[0]):''}${t.max_channels?' · up to '+t.max_channels+' calls':''}${t.caller_id?' · caller ID '+esc(t.caller_id):''}${!t.inbound?' · no incoming':''}${!t.outbound?' · no outgoing':''}${!t.enabled?' · <b>switched off</b>':''}</div>
+   ${tc===t.id?`<form class="row" data-tcf="${t.id}" style="margin-top:8px"><input name="n" placeholder="Number to call, e.g. +251 91 123 4567" style="flex:1;max-width:300px" required><button>Call now</button><span class="hint">A real call; if answered it is cut after 6 seconds.</span></form>`:''}
+   ${tcRes[t.id]?`<p class="msgline ${tcRes[t.id].ok?'ok':'bad'}" style="margin:6px 0 0">${esc(tcRes[t.id].detail)}${tcRes[t.id].sent_as?` Sent as ${esc(tcRes[t.id].sent_as)}.`:''}${tcRes[t.id].seconds?` ${tcRes[t.id].seconds} s.`:''}</p>`:''}
    ${tests[t.id]?`<ul class="tres">${tests[t.id].map(s=>`<li class="r-${s.result}"><b>${esc(s.step)}:</b> ${esc(s.detail)}</li>`).join('')}</ul>`:''}
    ${tEdit===t.id?trunkEditor(t):''}</div>`).join(''):'<p class="mute">No SIP trunks yet. Add your carrier to make and receive calls with the outside world.</p>';
  $('#trunkEd').innerHTML=tEdit==='new'?`<div class="trunk">${trunkEditor(null)}</div>`:''};
 const trunkEditor=t=>{const n=!t,pr=T.presets[(t&&t.provider)||'telnyx'];t=t||{provider:'telnyx',name:'',enabled:true,host:'',port:pr.port,transport:pr.transport,auth:pr.auth,username:'',auth_username:'',realm:'',register_expiry:3600,
-  outbound_proxy:'',from_domain:'',from_user:'',media:pr.media,codecs:pr.codecs,dtmf:pr.dtmf,signalling_ips:[],media_ips:[],caller_id:'',max_channels:0,inbound:true,outbound:true,password_set:false};
+  outbound_proxy:'',from_domain:'',from_user:'',media:pr.media,codecs:pr.codecs,dtmf:pr.dtmf,signalling_ips:[],media_ips:[],caller_id:'',max_channels:0,inbound:true,outbound:true,password_set:false,country:'',prefixes:[],number_format:'e164_plus',tech_prefix:''};
  const order=[...t.codecs,...Object.keys(T.codecs).filter(c=>!t.codecs.includes(c))];
  return `<form class="ted" data-tid="${n?'':t.id}" novalidate>
  <fieldset><legend>Carrier</legend><div class="grid">
@@ -387,6 +404,12 @@ const trunkEditor=t=>{const n=!t,pr=T.presets[(t&&t.provider)||'telnyx'];t=t||{p
   <label class="f"><span><input type="checkbox" name="outbound" ${t.outbound?'checked':''}> Outgoing calls</span></label>
   <label class="f">Caller ID <span class="hint">E.164; empty = default</span><input name="caller_id" value="${esc(t.caller_id)}" placeholder="+18005550100"></label>
   <label class="f">Most calls at once <span class="hint">0 = no limit</span><input name="max_channels" type="number" min="0" max="10000" value="${t.max_channels}"></label></div>
+  <div class="grid" style="margin-top:10px">
+  <label class="f">Carrier's country <span class="hint">e.g. Ethiopia for Ethio Telecom</span><select name="country"><option value="">Any / international</option>${Object.entries(T.countries).map(([k,c])=>`<option value="${k}" ${k===t.country?'selected':''}>${esc(c.name)} (${esc(c.code)})</option>`).join('')}</select></label>
+  <label class="f">Destinations it carries <span class="hint">prefixes, e.g. +251; empty = all allowed</span><input name="prefixes" value="${esc((t.prefixes||[]).join(' '))}" placeholder="+251" spellcheck="false"></label>
+  <label class="f">Number format it wants<select name="number_format">${opts(T.number_formats,t.number_format||'e164_plus')}</select></label>
+  <label class="f">Technical prefix <span class="hint">optional</span><input name="tech_prefix" value="${esc(t.tech_prefix||'')}" maxlength="8" inputmode="numeric"></label></div>
+  <p class="hint" style="margin:6px 0 0">Incoming numbers are turned into international format whatever the carrier sends (e.g. 0116180000 from an Ethiopian carrier becomes +251116180000), so Numbers and the blocklist always match.</p>
   <label class="f" style="margin-top:10px">Carrier's signalling IP addresses <span class="hint">from the carrier's portal, e.g. 54.172.60.0/30; one per line. Empty: the host's own address.</span><textarea name="signalling_ips" spellcheck="false">${esc(t.signalling_ips.join('\n'))}</textarea></label></fieldset>
  <fieldset><legend>Audio</legend><div class="grid">
   <label class="f">Voice encryption<select name="media">${opts(T.media,t.media)}</select></label>
@@ -395,7 +418,7 @@ const trunkEditor=t=>{const n=!t,pr=T.presets[(t&&t.provider)||'telnyx'];t=t||{p
   <div class="codecs">${order.map((c,i)=>`<label><input type="checkbox" name="codec" value="${c}" ${t.codecs.includes(c)?'checked':''}>${esc(T.codecs[c])}${i?`<button type="button" class="ghost" data-cup="${c}" aria-label="Prefer ${esc(T.codecs[c])}" style="min-height:24px;padding:0 6px">\u2191</button>`:''}</label>`).join('')}</div>
   <details><summary>Media IP addresses</summary><label class="f" style="margin-top:8px">If the carrier sends voice from other addresses than signalling<textarea name="media_ips" spellcheck="false">${esc(t.media_ips.join('\n'))}</textarea></label></details></fieldset>
  <div class="row"><button type="submit">${n?'Add trunk':'Save trunk'}</button><button type="button" class="ghost" data-tcancel>Cancel</button></div></form>`};
-const readTrunk=f=>{const v=Object.fromEntries(['provider','name','host','port','transport','auth','username','auth_username','realm','register_expiry','outbound_proxy','from_domain','from_user','caller_id','max_channels','media','dtmf']
+const readTrunk=f=>{const v=Object.fromEntries(['provider','name','host','port','transport','auth','username','auth_username','realm','register_expiry','outbound_proxy','from_domain','from_user','caller_id','max_channels','media','dtmf','country','prefixes','number_format','tech_prefix']
    .map(k=>[k,f.elements[k].value.trim()]));
  ['enabled','inbound','outbound'].forEach(k=>v[k]=f.elements[k].checked);
  v.codecs=[...f.querySelectorAll('input[name=codec]:checked')].map(x=>x.value);
@@ -418,11 +441,33 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  if(b.matches('[data-tcancel]')){tEdit=null;renderTrunks();return}
  if(b.id==='trunkAdd'){tEdit='new';renderTrunks();$('#trunkEd form').elements.name.focus();credShow($('#trunkEd form'));return}
  if(b.dataset.te){tEdit=tEdit===b.dataset.te?null:b.dataset.te;renderTrunks();const f=document.querySelector(`form.ted[data-tid="${b.dataset.te}"]`);if(f)credShow(f);return}
+ if(b.dataset.tc){tc=tc===b.dataset.tc?null:b.dataset.tc;renderTrunks();const f=document.querySelector(`[data-tcf="${b.dataset.tc}"] input`);if(f)f.focus();return}
  if(b.dataset.tt){const id=b.dataset.tt;b.disabled=true;b.textContent='Testing…';api(`/api/pbx/trunks/${id}/test`,{method:'POST'}).then(r=>{tests[id]=r.steps;renderTrunks()}).catch(err=>say('#trunkMsg',err.message)).finally(()=>{b.disabled=false});return}
  if(b.dataset.tu||b.dataset.td){const i=+(b.dataset.tu??b.dataset.td),j=b.dataset.tu?i-1:i+1,ids=T.trunks.map(t=>t.id);[ids[i],ids[j]]=[ids[j],ids[i]];
    api('/api/pbx/trunks/order',{method:'POST',body:JSON.stringify({ids})}).then(d=>{T=d;renderTrunks();say('#trunkMsg','Failover order saved.',true)}).catch(err=>say('#trunkMsg',err.message));return}
  if(b.dataset.tx){const t=T.trunks.find(x=>x.id===b.dataset.tx);if(!confirmRemove(b,t))return;
    api(`/api/pbx/trunks/${t.id}`,{method:'DELETE'}).then(d=>{T=d;renderTrunks();renderStart();say('#trunkMsg',`${t.name} removed.`,true)}).catch(err=>say('#trunkMsg',err.message))}});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-tcf]');if(!f)return;e.preventDefault();const id=f.dataset.tcf,btn=f.querySelector('button');btn.disabled=true;btn.textContent='Calling…';
+ tcRes[id]={ok:true,detail:'Calling through the carrier… (up to 45 seconds)'};
+ api(`/api/pbx/trunks/${id}/test-call`,{method:'POST',body:JSON.stringify({number:f.elements.n.value})}).then(r=>{tcRes[id]=r;tc=null;renderTrunks()}).catch(err=>{tcRes[id]={ok:false,detail:err.message};renderTrunks()})});
+/* ---------------- outbound dialing (administrators) */
+let DL=null;
+const dRender=()=>{if(!DL)return;const cs=DL.countries;
+ $('#dHome').innerHTML=Object.entries(cs).map(([k,c])=>`<option value="${k}" ${k===DL.home_country?'selected':''}>${esc(c.name)} (${esc(c.code)})</option>`).join('');
+ $('#dMax').value=DL.max_outbound_calls;$('#dBlocked').value=DL.blocked_prefixes.join('\n');
+ $('#dRows').innerHTML=DL.destinations.map((d,i)=>`<tr><td><input type="checkbox" data-dok="${i}" ${d.enabled?'checked':''} aria-label="Allow ${esc(d.name)}"></td><td><b>${esc(d.prefix)}</b></td><td><input data-dname="${i}" value="${esc(d.name)}" style="min-height:34px"></td>
+  <td>${d.trunks&&d.trunks.length?esc(d.trunks.join(' → ')):'<span class="bad">no carrier carries it</span>'}</td><td><button class="x" data-ddel="${i}">Remove</button></td></tr>`).join('');
+ const have=new Set(DL.destinations.map(d=>d.prefix));
+ $('#dAddSel').innerHTML=Object.entries(cs).filter(([k,c])=>!have.has(c.code)).map(([k,c])=>`<option value="${esc(c.code)}|${esc(c.name)}">${esc(c.name)} (${esc(c.code)})</option>`).join('')};
+const dRead=()=>({home_country:$('#dHome').value,max_outbound_calls:+$('#dMax').value||0,blocked_prefixes:$('#dBlocked').value.split(/[\s,;]+/).filter(Boolean),
+ destinations:DL.destinations.map((d,i)=>({prefix:d.prefix,name:(document.querySelector(`[data-dname="${i}"]`)||{}).value||d.name,enabled:!!(document.querySelector(`[data-dok="${i}"]`)||{}).checked}))});
+const dLoad=()=>api('/api/pbx/dialing').then(d=>{DL=d;dRender()});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!DL)return;
+ if(b.id==='dAdd'){const v=$('#dAddSel').value;if(!v)return;const [prefix,name]=v.split('|');DL={...DL,...dRead()};DL.destinations.push({prefix,name,enabled:true,trunks:[]});dRender();return}
+ if(b.dataset.ddel){DL={...DL,...dRead()};DL.destinations.splice(+b.dataset.ddel,1);dRender();return}
+ if(b.id==='dSave'){api('/api/pbx/dialing',{method:'POST',body:JSON.stringify({value:dRead()})}).then(d=>{DL=d;dRender();say('#dMsg','Saved. The phone system uses it within a minute.',true)}).catch(err=>say('#dMsg',err.message));return}
+ if(b.id==='rcGo'){api('/api/pbx/route-check?number='+encodeURIComponent($('#rcN').value)).then(r=>{const o=$('#rcOut');o.className='msgline '+(r.ok?'ok':'bad');
+   o.innerHTML=esc(r.detail)+(r.trunks?'<br>'+r.trunks.map(t=>`${esc(t.name)}: sent as <b>${esc(t.sends)}</b> · ${esc(t.status)}`).join('<br>'):'')}).catch(err=>say('#rcOut',err.message))}});
 const confirmRemove=(b,t)=>{if(b.dataset.sure)return true;b.dataset.sure='1';b.textContent='Select again to remove';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Remove'}},4000);return false};
 
 /* ---------------- get calls working */
@@ -443,7 +488,7 @@ const perms=()=>{const can=D.can;
  $('#s-features .card').classList.toggle('ro',!can.features);
  $('#who').textContent=can.routing?(can.features?'You can change everything here.':'You can change routing, queues, ring groups, hours, blocklist and speed dials. Features are for administrators.')
   :`You can change phone settings, queue skill levels and ring group members for ${can.team?'your team ('+can.team+')':'agents'}. Other settings are shown read-only.`};
-const renderAll=()=>{if(D.can.features){$$('[data-admin]').forEach(a=>a.hidden=false);loadTrunks().catch(e=>say('#trunkMsg',e.message))}renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
+const renderAll=()=>{if(D.can.features){$$('[data-admin]').forEach(a=>a.hidden=false);loadTrunks().catch(e=>say('#trunkMsg',e.message));dLoad().catch(e=>say('#dMsg',e.message))}renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
 const load=quiet=>api('/api/pbx').then(d=>{D=d;C=JSON.parse(JSON.stringify(d.config));if(!quiet)renderAll();else{renderQueues();renderExt()}
  $('#conn').textContent=d.connected?'FastPay Blue connected':'FastPay Blue not connected yet (practice)';});
 const show=h=>{const id=(h||(D&&D.can.features?'#start':'#ext')).slice(1);$$('.sec').forEach(s=>s.hidden=s.id!=='s-'+id);$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))};

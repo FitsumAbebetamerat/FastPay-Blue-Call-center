@@ -34,7 +34,7 @@ def login(server, user):
 
 # ---------------- sign-in and pages ----------------
 def test_login_sends_each_role_home(server):
-    for user, home in [("agent", "/agent"), ("supervisor", "/supervisor"), ("manager", "/manager"), ("compliance", "/compliance"), ("admin", "/admin")]:
+    for user, home in [("agent", "/workspace"), ("supervisor", "/workspace"), ("manager", "/workspace"), ("compliance", "/compliance"), ("admin", "/admin")]:
         _, loc = login(server, user)
         assert loc == home
 

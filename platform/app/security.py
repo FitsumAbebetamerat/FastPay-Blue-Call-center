@@ -22,9 +22,10 @@ from .db import get_db
 from .models import AuditLog, User
 
 ROLES = ("agent", "supervisor", "manager", "compliance", "admin", "office")
-HOME = {"agent": "/agent", "supervisor": "/supervisor", "manager": "/manager", "compliance": "/compliance", "admin": "/admin", "office": "/phone"}
+HOME = {"agent": "/workspace", "supervisor": "/workspace", "manager": "/workspace", "compliance": "/compliance", "admin": "/admin", "office": "/phone"}
 # Which pages each role may open
 PAGES = {
+    "/workspace": {"agent", "supervisor", "manager", "admin"},   # one screen per role: voice, WhatsApp, Telegram, email (8.4.6)
     "/agent": {"agent", "supervisor"},
     "/inbox": {"agent", "supervisor", "manager", "admin"},   # WhatsApp, Telegram and email conversations (8.4.4)
     "/supervisor": {"supervisor", "manager"},

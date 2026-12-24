@@ -169,6 +169,27 @@ def call_ended(db: Session, uniqueid: str):
     db.execute(delete(LiveCall).where(LiveCall.updated_at < _now() - STALE))   # calls whose hang-up never arrived
 
 
+def sweep(db: Session) -> dict:
+    """Live calls whose channel no longer exists in Asterisk (a hang-up report that never came): remove them, free the agent."""
+    import os
+    import httpx
+    url = os.environ.get("CC_ARI_URL", "").rstrip("/")
+    if not url:
+        return {"removed": 0}
+    try:
+        r = httpx.get(f"{url}/ari/channels", auth=(os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", "")), timeout=5)
+        alive = {c["id"] for c in r.json()} | {c.get("linkedid") for c in r.json()}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return {"removed": 0, "error": "phone system not answering"}
+    n = 0
+    for c in db.scalars(select(LiveCall).where(LiveCall.updated_at < _now() - timedelta(minutes=2))):
+        if c.uniqueid not in alive:
+            call_ended(db, c.uniqueid)
+            n += 1
+    db.flush()
+    return {"removed": n}
+
+
 def _secs(t: datetime | None) -> int | None:
     return int((_now() - t).total_seconds()) if t else None
 

@@ -60,7 +60,7 @@ button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
 .alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
 .grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
 .panel{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--soft)}
-.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.calc .tzt{width:100%;font-size:12.5px;margin-top:4px;border-collapse:collapse}.calc .tzt td{padding:2px 6px 2px 0;color:var(--mute);border:0}.calc .big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
 .days{display:flex;flex-wrap:wrap;gap:6px}.days label{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;min-height:42px;display:flex;gap:6px;align-items:center;cursor:pointer}
@@ -155,7 +155,7 @@ const DEF=()=>({
   {id:'P3',name:'Medium',resp:8,days:5,esc:75,to:'Team Supervisor',clock:'business'},
   {id:'P4',name:'Low',resp:24,days:10,esc:80,to:'Team Lead',clock:'business'}],
  cats:[['Sanctions alerts','P1','Compliance'],['Fraud investigations','P1','Fraud'],['Regulatory inquiries','P1','Compliance'],['AML alerts','P2','Compliance'],['PEP reviews','P2','Compliance'],['Failed transactions','P2','Operations'],['Delayed remittances','P2','Operations'],['Enhanced Due Diligence','P2','Compliance'],['Identity mismatches','P2','KYC'],['Refund requests','P3','Operations'],['Beneficiary disputes','P3','Customer Service'],['KYC failures','P3','KYC'],['Customer complaints','P3','Customer Service']].map(([name,priority,dept])=>({name,priority,dept,days:''})),
- cal:{tz:'Africa/Nairobi',days:[1,1,1,1,1,0,0],start:'08:00',end:'17:00',aiAllHours:true,holidays:[['2026-12-12','Jamhuri Day'],['2026-12-25','Christmas Day'],['2026-12-26','Boxing Day'],['2027-01-01',"New Year's Day"]]},
+ cal:{tz:'',days:[1,1,1,1,1,0,0],start:'08:00',end:'17:00',aiAllHours:true,holidays:[['2026-12-12','Jamhuri Day'],['2026-12-25','Christmas Day'],['2026-12-26','Boxing Day'],['2027-01-01',"New Year's Day"]]},
  project:{start:'2027-01-04'},
  phases:[['Core Platform & Contact Center',60,'P1','after'],['AI Contact Center',45,'P1','after'],['AI KYC & Customer Intelligence',50,'P2','after'],['AML & Compliance Intelligence',50,'P1','with'],['AI Fraud Intelligence',45,'P2','after'],['Advanced Analytics & Enterprise',40,'P3','after']].map(([name,days,priority,mode])=>({name,days,priority,mode,owner:''})),
  reviews:{base:{Low:1095,Medium:730,High:365,Critical:180},expiryNotice:30,overrides:[{country:'Example jurisdiction',risk:'High',days:180}]},
@@ -179,6 +179,7 @@ const DEF=()=>({
 });
 let S;try{S=JSON.parse(localStorage.getItem('rap-config'))}catch(e){}
 if(!S||!S.modules)S=DEF();else{const d=DEF();for(const k of Object.keys(d))if(S[k]===undefined)S[k]=d[k]}
+if(S.cal&&S.cal._tzv!==2){if(S.cal.tz==='Africa/Nairobi')S.cal.tz='';S.cal._tzv=2}   // 8.4.6: the old built-in zone gave wrong SLA times; empty = the system zone
 let tab=(location.hash||'').slice(1);if(!TABS.some(t=>t[0]===tab))tab='modules';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -193,7 +194,7 @@ const setP=(p,v)=>{const ks=p.split('.'),l=ks.pop();ks.reduce((o,k)=>o[k],S)[l]=
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const isWork=d=>!!S.cal.days[(d.getDay()+6)%7]&&!S.cal.holidays.some(h=>h[0]===ymd(d));
 const at=(d,hm)=>{const [h,m]=hm.split(':').map(Number);const x=new Date(d);x.setHours(h,m,0,0);return x};
-const hpd=()=>Math.max(0,(at(new Date(),S.cal.end)-at(new Date(),S.cal.start))/36e5);
+const hpd=()=>{const m=t=>{const[h,mm]=String(t).split(':').map(Number);return h*60+mm};const d=((m(S.cal.end)-m(S.cal.start))%1440+1440)%1440;return (d||1440)/60};   // a shift past midnight counts its real hours
 const firstWork=d=>{d=new Date(d);for(let i=0;i<800&&!isWork(d);i++)d.setDate(d.getDate()+1);return d};
 const addWork=(d,n)=>{d=new Date(d);let c=0,g=0;while(c<n&&g++<4000){d.setDate(d.getDate()+1);if(isWork(d))c++}return d};
 const addBiz=(start,hours,clock)=>{
@@ -345,7 +346,8 @@ priorities(){const now=new Date();now.setSeconds(0,0);const loc=new Date(now-now
 calendar(){return `<h2>Working calendar</h2><p class="mute">Business-hours SLA clocks, phase plans and human-agent rosters all count days from this calendar. Holidays don't count as working days.</p>
  <div class="grid2"><div class="panel"><div class="row"><div class="days">${DAYN.map((d,i)=>`<label>${chk(`cal.days.${i}`,S.cal.days[i],d+' working day')}${d}</label>`).join('')}</div></div>
  <div class="row"><label class="f">Day starts<input type="time" value="${S.cal.start}" data-p="cal.start" data-l="Working day start"></label><label class="f">Day ends<input type="time" value="${S.cal.end}" data-p="cal.end" data-l="Working day end"></label>
- <label class="f">Time zone${txt('cal.tz',S.cal.tz,'Time zone')}</label></div>
+ <label class="f">Time zone <span class="mute" style="font-weight:400">(empty = system zone, ${esc(ccTime.zone)})</span>${txt('cal.tz',S.cal.tz,'Time zone')}</label></div>
+ <p class="mute">A shift can run past midnight: set the end before the start, e.g. 22:00 to 06:00. Hours after midnight count for the day the shift started.</p>
  <p>${hpd()} working hours a day · ${S.cal.days.filter(Boolean).length} working days a week</p>
  <label style="display:flex;gap:10px;align-items:center">${chk('cal.aiAllHours',S.cal.aiAllHours,'AI voice agent answers 24/7')} AI voice agent answers 24/7. Calls outside working hours that need a person become cases and wait for the next working day.</label></div>
  <div class="panel"><h2>Holidays</h2><p class="mute">Sample dates, Kenya: replace them with your own for each country you operate in.</p>
@@ -448,13 +450,25 @@ log(){return `<div class="grid2"><div><h2>Change log</h2><p class="mute">Who cha
 const stats=()=>{const on=S.modules.filter(m=>m.on).length,sc=schedule(),end=new Date(Math.max(...sc.map(p=>p.en))),iss=issues().length;
  $('#stats').innerHTML=[[on+'/'+S.modules.length,'modules on'],[S.cal.days.filter(Boolean).length+'×'+hpd()+'h','working week'],[S.phases.length,'phases'],[fmtD(end).replace(/ \d{4}$/,''),'go-live, '+end.getFullYear()],[S.approvals.filter(a=>a.human).length,'actions need a person'],[iss,iss===1?'setting conflict':'setting conflicts',iss?'red':'']].map(([b,s,c])=>`<div class="stat"><b class="${c||''}">${esc(b)}</b><span>${esc(s)}</span></div>`).join('')};
 
-const calc=()=>{const o=$('#cOut');if(!o)return;const c=S.cats[$('#cCat').value],p=S.priorities.find(x=>x.id===c.priority);const v=$('#cAt').value;if(!v){o.innerHTML='';return}
- const t0=new Date(v),days=+c.days||+p.days,hrs=p.clock==='24x7'?days*24:days*hpd();
- const r=addBiz(t0,+p.resp,p.clock),d=addBiz(t0,hrs,p.clock),e=addBiz(t0,hrs*p.esc/100,p.clock);
- o.innerHTML=`<p><span class="tag ${p.id==='P1'?'red':''}">${esc(p.id)} ${esc(p.name)}</span> · ${esc(c.dept)} · ${p.clock==='24x7'?'clock runs 24/7':'working hours only'}</p>
- <p class="mute">First response by</p><div class="big">${esc(fmt(r))}</div>
- <p class="mute" style="margin-top:12px">Escalate to ${esc(p.to)} at</p><div class="big">${esc(fmt(e))}</div>
- <p class="mute" style="margin-top:12px">Resolve by (${days} ${p.clock==='24x7'?'calendar':'working'} day${days>1?'s':''})</p><div class="big" style="color:var(--red)">${esc(fmt(d))}</div>`};
+/* SLA clock: computed by the platform's SLA engine (the same one that sets real case deadlines), on UTC instants, in the
+   working calendar's zone. Shown three ways so nobody has to convert: your browser's zone, the calendar's zone, and UTC. */
+const zoneOff=(d,z)=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:z,timeZoneName:'longOffset'}).formatToParts(d).find(x=>x.type==='timeZoneName');return (p?p.value:'GMT').replace('GMT','UTC')||'UTC'};
+const fmtIn=(iso,z)=>{const d=new Date(iso);return d.toLocaleString('en-GB',{timeZone:z,hourCycle:'h23',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+const myZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+let calcSeq=0;
+const calc=async()=>{const o=$('#cOut');if(!o)return;const c=S.cats[$('#cCat').value],p=S.priorities.find(x=>x.id===c.priority);const v=$('#cAt').value;if(!v){o.innerHTML='';return}
+ const opened=new Date(v);if(isNaN(opened)){o.innerHTML='<p class="warn">Enter a date and time.</p>';return}
+ const days=+c.days||+p.days,seq=++calcSeq;o.innerHTML='<p class="mute">Working it out…</p>';
+ let r;try{r=await ccFetch('/api/sla/preview',{method:'POST',body:JSON.stringify({opened_at:opened.toISOString(),priority:{response_h:+p.resp,days,escalate_pct:+p.esc,clock:p.clock},
+   calendar:{timezone:S.cal.tz||'',workdays:S.cal.days.map(x=>x?1:0),start:S.cal.start,end:S.cal.end,holidays:S.cal.holidays.map(h=>h[0])}})})}
+ catch(err){if(seq===calcSeq)o.innerHTML=`<p class="warn">${esc(err.message)}</p>`;return}
+ if(seq!==calcSeq)return;
+ const zones=[[myZone,'Your browser'],[r.zone,'Business calendar'],['UTC','UTC']].filter((z,i,a)=>a.findIndex(y=>y[0]===z[0])===i);
+ const row=(label,iso,red)=>`<p class="mute" style="margin-top:12px">${label}</p><div class="big" ${red?'style="color:var(--red)"':''}>${esc(fmtIn(iso,myZone))}</div>
+  <table class="tzt"><tbody>${zones.map(([z,l])=>`<tr><td>${esc(l)}</td><td>${esc(z)} (${esc(zoneOff(new Date(iso),z))})</td><td>${esc(fmtIn(iso,z))}</td></tr>`).join('')}</tbody></table>`;
+ o.innerHTML=`<p><span class="tag ${p.id==='P1'?'red':''}">${esc(p.id)} ${esc(p.name)}</span> · ${esc(c.dept)} · ${p.clock==='24x7'?'clock runs 24/7':`working hours only (${esc(S.cal.start)}–${esc(S.cal.end)} ${esc(r.zone)}, ${r.hours_per_day} h a day)`}</p>
+ <p class="mute">Opened ${esc(fmtIn(r.opened_at,myZone))} your time (${esc(myZone)}, ${esc(zoneOff(opened,myZone))}) = ${esc(fmtIn(r.opened_at,'UTC'))} UTC</p>`
+  +row('First response by',r.first_response_by)+row(`Escalate to ${esc(p.to)} at`,r.escalate_at)+row(`Resolve by (${days} ${p.clock==='24x7'?'calendar':'working'} day${days>1?'s':''})`,r.due,true)};
 
 const render=()=>{
  $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${n}</a>`).join('');

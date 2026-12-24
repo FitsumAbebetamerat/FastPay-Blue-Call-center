@@ -12,7 +12,7 @@ import hashlib
 import hmac
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -181,13 +181,26 @@ def check(db: Session, c: dict) -> dict:
             if p != "off" and not (isinstance(p, int) and 0 <= p <= 9):
                 raise Invalid(f"queue_members {k} {e}: skill level must be 0 (first) to 9, or off")
     nums = set()
+    from . import dialing
     for n in c["numbers"]:
-        n["number"] = _external(db, n["number"]) if not n["number"].startswith("+") or len(n["number"]) != 12 else n["number"]
+        try:
+            n["number"] = dialing.did(n["number"])
+        except ValueError as e:
+            raise Invalid(str(e))
+        n["service"] = re.sub(r"[^A-Za-z0-9 &/().,'-]", "", str(n.get("service") or ""))[:40]
+        n["language"] = n.get("language") if n.get("language") in LANG_QUEUE else ""
+        co = dialing.country_of(n["number"])
+        n["country"] = co[0] if co else ""
         if n["number"] in nums:
             raise Invalid(f"Number {n['number']} is listed twice")
         nums.add(n["number"])
         n["open"], n["closed"] = check_dest(db, n.get("open") or {"type": "ivr"}, c), check_dest(db, n.get("closed") or {"type": "ivr"}, c)
-    c["blocklist"] = [{"number": _external(db, b["number"]) if b["number"].startswith("+") or b["number"].isdigit() else b["number"], "note": str(b.get("note", ""))[:80]}
+    def _bl(x):
+        try:
+            return dialing.did(x)
+        except ValueError as e:
+            raise Invalid(f"Blocklist: {e}")
+    c["blocklist"] = [{"number": _bl(b["number"]) if b["number"].startswith("+") or b["number"].isdigit() else b["number"], "note": str(b.get("note", ""))[:80]}
                       for b in c["blocklist"]]
     codes = set()
     for s in c["speed_dials"]:
@@ -242,22 +255,41 @@ DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 
+from .sla import zone_name as sla_zone  # noqa: E402
+
+
 def _hours_lines(cal: dict, tz: str = "UTC") -> list[str]:
+    """CC_OPEN for the working calendar in its zone. A shift that ends at or before it starts runs past midnight: the part after
+    midnight belongs to the day it started (that day's holiday closes it, the next day's doesn't)."""
+    def minus1(hm):
+        h, m = map(int, hm.split(":"))
+        t = (h * 60 + m - 1) % (24 * 60)
+        return f"{t // 60:02d}:{t % 60:02d}"
+    start, end = cal.get("start", "08:00"), cal.get("end", "17:00")
+    overnight = tuple(map(int, end.split(":"))) <= tuple(map(int, start.split(":")))
     lines = ["exten => s,1,Set(CC_OPEN=0)"]
     for h in cal.get("holidays") or []:
         try:
             d = date.fromisoformat(h)
         except ValueError:
             continue
-        lines.append(f" same => n,GotoIfTime(*,*,{d.day},{MONTHS[d.month - 1]},{tz}?closed)       ; holiday {h}")
-    start, end = cal.get("start", "08:00"), cal.get("end", "17:00")
-    eh, em = map(int, end.split(":"))
-    em -= 1
-    if em < 0:
-        eh, em = eh - 1, 59
-    for i, on in enumerate(cal.get("workdays", [1, 1, 1, 1, 1, 0, 0])):
-        if on:
-            lines.append(f" same => n,GotoIfTime({start}-{eh:02d}:{em:02d},{DAYS[i]},*,*,{tz}?open)")
+        if overnight:
+            n = d + timedelta(days=1)
+            lines.append(f" same => n,GotoIfTime({start}-23:59,*,{d.day},{MONTHS[d.month - 1]},{tz}?closed)       ; holiday {h}")
+            if end != "00:00":
+                lines.append(f" same => n,GotoIfTime(00:00-{minus1(end)},*,{n.day},{MONTHS[n.month - 1]},{tz}?closed)       ; holiday {h} (night shift)")
+        else:
+            lines.append(f" same => n,GotoIfTime(*,*,{d.day},{MONTHS[d.month - 1]},{tz}?closed)       ; holiday {h}")
+    days = cal.get("workdays", [1, 1, 1, 1, 1, 0, 0])
+    for i, on in enumerate(days):
+        if not on:
+            continue
+        if overnight:
+            lines.append(f" same => n,GotoIfTime({start}-23:59,{DAYS[i]},*,*,{tz}?open)")
+            if end != "00:00":
+                lines.append(f" same => n,GotoIfTime(00:00-{minus1(end)},{DAYS[(i + 1) % 7]},*,*,{tz}?open)   ; {DAYS[i]} night shift")
+        else:
+            lines.append(f" same => n,GotoIfTime({start}-{minus1(end)},{DAYS[i]},*,*,{tz}?open)")
     lines += [" same => n(closed),Set(CC_OPEN=0)", " same => n,Return()", " same => n(open),Set(CC_OPEN=1)", " same => n,Return()"]
     return lines
 
@@ -333,10 +365,13 @@ def generate(db: Session) -> dict[str, str]:
 
     # --- dialplan
     dp = [head]
-    dp += ["[cc-hours]", "; Open or closed now (working calendar on the SLA page: days, hours, holidays). Sets CC_OPEN."] + _hours_lines(cal, tz_name(db)) + [""]
+    dp += ["[cc-hours]", "; Open or closed now (working calendar on the SLA page: days, hours, holidays). Sets CC_OPEN."] + _hours_lines(cal, sla_zone(db)) + [""]
     dp += ["[cc-numbers]", "; Which FastPay phone number goes where, open and closed. Unknown numbers go to the IVR."]
     for i, n in enumerate(c["numbers"]):
-        dp += [f"exten => {n['number']},1,NoOp({_safe(n.get('name', ''))})", f' same => n,GotoIf($["${{CC_OPEN}}"="1"]?cc-num-{i}-open,s,1:cc-num-{i}-closed,s,1)']
+        dp += [f"exten => {n['number']},1,NoOp({_safe(n.get('name', ''))})", f" same => n,Set(__CC_SERVICE={_safe(n.get('service') or n.get('name', ''))[:40]})"]
+        if n.get("language"):
+            dp.append(f" same => n,Set(__CC_NUMBER_LANG={n['language'].split()[0]})")
+        dp.append(f' same => n,GotoIf($["${{CC_OPEN}}"="1"]?cc-num-{i}-open,s,1:cc-num-{i}-closed,s,1)')
     dp += ["exten => _[+0-9].,1,Goto(cc-ivr,s,1)", ""]
     for i, n in enumerate(c["numbers"]):
         for when in ("open", "closed"):
@@ -473,4 +508,5 @@ def bundle(db: Session) -> dict:
     files["fastpay_dialplan.conf"] += f"\n[cc-version]\nexten => s,1,NoOp(fastpay-config-{version})\n"
     from . import trunks
     from . import channels
-    return {"version": version, "files": files, "firewall": {**trunks.firewall_ips(db), "whatsapp_calls": channels.calls_on(channels.cfg(db))}}
+    return {"version": version, "files": files, "firewall": {**trunks.firewall_ips(db), "whatsapp_calls": channels.calls_on(channels.cfg(db)),
+                                                                "trunks": len(trunks.stored(db))}}

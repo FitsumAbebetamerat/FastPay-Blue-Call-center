@@ -1,4 +1,6 @@
-# Phase status: 17 December 2026 (updated: staff access control, firewalls, call forecast, adverse media, vendor connectors, AI voice agent)
+# Phase status: 24 December 2026 (8.4.6: carriers in any country, SLA clock, Workspace by role)
+
+**8.4.6 (24 Dec 2026):** carriers in any country with destinations, number formats, test call and database storage (old pbx.env carriers imported once); outbound dialing by country with blocked prefixes and a call limit; inbound numbers in any format turned into +E.164 with service lines; SLA engine on UTC instants (overnight shifts, daylight saving, holidays) with a server-side calculator; Workspace for agents, supervisors (team, alerts, listen/whisper/barge, move calls) and managers (operations, carriers, routing). 193 platform tests. **Still not built:** emergency-number routing, live carrier test.
 
 **Built** = working code with automated tests (tested on SQLite and on PostgreSQL 16 as the restricted app account).
 **Not connected** = the integration point exists, but it needs an outside account, vendor or hardware we don't have yet. It is labelled as such in the product and never pretends to work.

@@ -2,6 +2,31 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.6 (24 December 2026): carriers in any country, SLA clock fix, Workspace
+
+Carriers in any country (Ethiopia first) set up from the page, the SLA clock right in every time zone, and one Workspace per role for calls, WhatsApp, Telegram and email.
+
+**Changed**
+- **SIP carriers in any country.** Phone system › SIP carriers & trunks takes any number of carriers (up to 500), each with its country, the destinations it carries (e.g. +251; empty = every allowed destination), the number format it wants (+E.164, E.164 without +, national such as 0911234567, or 00 international), an optional technical prefix, host, port, UDP/TCP/TLS, IP or registration sign-in, codec order, most calls at once, in/out, caller ID and signalling IP ranges. Turn on/off, reorder (failover order), remove.
+- **Outbound dialing** (new section): home country (how short numbers are read), allowed destination countries with the carriers that take each one in failover order, blocked prefixes (never dialled), and the most outside calls at once (toll-fraud limit). **Check a number** shows which carrier would take it, the digits it would send and that carrier's state, or why it would be refused. Replaces the fixed US/Canada rule.
+- **Test call** on each carrier: the phone system dials a number through that carrier only and reports the result in plain words with the SIP answer and cause (e.g. "Answered (SIP 200 OK). Sent as 0911234567", "SIP 404 Not Found; cause 1: unallocated number"). Blocked or not-allowed numbers are refused. **Test connection** (OPTIONS ping, registration state and round-trip time) as before.
+- **Incoming numbers from any country**: whatever a carrier sends (0116180000 from an Ethiopian carrier, 251116180000, +251116180000) becomes +E.164, so Numbers, the blocklist and customer matching always work. Numbers gain a **service line** and **language**; service lines appear in call records and reports.
+- **Carrier settings move from pbx.env into the database.** On the first sync after updating, the phone server sends its old `CC_TRUNK_*` carriers to the platform once (password sealed), only if no carriers exist yet. Changes reach the phone system within a minute with a reload that keeps calls up; a bad config is rolled back.
+- **SLA clock fixed.** Deadlines are worked out on UTC instants in the business calendar's time zone (or the server's zone if none is set), so the browser's zone no longer changes the answer. Overnight shifts (e.g. 22:00–06:00), daylight-saving gaps, weekends and holidays are handled. The Admin & API setup calculator asks the server and shows each deadline in your browser's zone, the business calendar's zone and UTC, with offsets. A stale default zone (Africa/Nairobi) is cleared to the system zone.
+- **Workspace** (new home page for agents, supervisors and managers): one page with Voice, WhatsApp, Telegram, Email and All messages, with counts.
+  - **Agents**: softphone and dial box, the current call with caller and customer, recent calls, wrap-up with disposition codes, note, resolved, link to a customer and an optional case; customer and transfer lookup; knowledge base; the full Inbox with quick replies.
+  - **Supervisors** add **Team**: calls now with Listen / Whisper / Barge in and **Move to** an agent or queue (waiting or ringing calls), agents with status, phone and load per channel (pause/resume), SLA alerts (breached before at-risk) for calls, conversations and cases with reassignment, unassigned counts.
+  - **Managers** add **Operations**: calls, answer rate, service level, handle time by service line; messaging per channel (first-reply median and within-target); case SLA; carrier health; queue membership, ring and wait settings, first-reply targets and routing settings.
+  - Dispositions and first-reply targets are set by administrators and managers.
+- Phone server: Asterisk manager interface (AMI) turned on for one restricted user (`call` permission only, app server address only, port 5038 in the firewall) so supervisors can move calls. The installer creates its password in both env files. Live board rows for calls that ended without a hang-up event are cleared every 2 minutes.
+- Database: migration 0010 (calls.service_line). Laptop installs add the column by themselves.
+
+**Tested**
+- 15 new tests (193 platform tests pass): number formats in and out, destinations and blocked prefixes, generated dialplan, test call without a phone system, pbx.env import, 500 carriers; SLA over weekends, holidays, daylight saving (both directions), overnight shifts and different server zones; the preview API; Workspace by role, wrap-up and case, SLA alerts and reassignment, Operations figures, moving calls through a stand-in AMI and who may move what.
+- On the running system with real Asterisk 24 and two stand-in carriers (one "Ethio Telecom" in national format, one TLS with SRTP): Check a number for +251 and +44; test calls answered through each carrier and refused with SIP 404; an Ethiopian inbound call (0116180000) became +251116180000, took its service line and rang the agent's Workspace (242/242 voice packets); the supervisor listened in; a waiting queue call was moved to an agent (292/292); the agent dialled +251 91 123 4567 from the Workspace and the carrier got 0911234567 (391/391). The SLA calculator gave the same UTC deadlines in browsers set to Tokyo, Los Angeles and Addis Ababa.
+
+**Known limits**: not yet tried with a real Ethio Telecom or other live carrier. Emergency numbers are not routed specially yet: don't open live outbound calling before that is set up. Supervisors' "Move to" works for waiting and ringing calls; an answered call is moved by the agent's own transfer.
+
 ## 8.4.5 (24 December 2026): voice on WhatsApp and Telegram
 
 Voice and text on both channels: voice messages both ways on WhatsApp and Telegram, WhatsApp voice calls both ways through the phone system, and files from agents.

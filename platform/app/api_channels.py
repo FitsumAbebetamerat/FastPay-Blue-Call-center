@@ -86,7 +86,7 @@ def inbox(view: str = Query("mine", pattern="^(mine|unassigned|all|closed)$"), c
                           Conversation.contact_handle.ilike(like) if sees_full_pii(user) else false()))
     rows = list(db.scalars(st.order_by(Conversation.last_message_at.desc()).limit(200)))
     c = channels.cfg(db)
-    return {"items": [_row(db, r, user) for r in rows], "counts": channels.counts(db, user),
+    return {"items": [_row(db, r, user) for r in rows], "counts": channels.counts(db, user, channel),
             "channels": {k: bool(c[k].get("enabled")) for k in channels.NAMES}, "lead": user.role in LEADS, "me": user.username}
 
 

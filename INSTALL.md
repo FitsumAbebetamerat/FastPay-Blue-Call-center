@@ -124,6 +124,11 @@ was tested: `infra/asterisk/README.md`. Then set `CC_ARI_URL`, `CC_ARI_USER`, `C
 `CC_PHONE_SECRET` (same as `PHONE_SECRET` on the PBX) and `CC_PBX_PRIVATE_IP` here. Staff phones then appear on
 FastPay Blue within 5 minutes; each person's phone type (in the page, desk phone/app, none) is on **Staff & access**.
 
+From 8.4.6 the carriers live in the platform (**Phone system › SIP carriers & trunks** and **Outbound dialing**), not in
+`pbx.env`: on the first sync the phone server copies any old `CC_TRUNK_*` carriers across once. Also set
+`CC_AMI_HOST` (phone server private address) and the same `CC_AMI_PASSWORD` in both env files so supervisors can move
+calls from the Workspace (the FastPay Blue installer does this itself); the firewall opens 5038 to the app server only.
+
 Start everything:
 
 ```bash

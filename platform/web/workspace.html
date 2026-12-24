@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace · FastPay Blue CC VoIP Phone System</title>
+<link rel="stylesheet" href="/static/inbox.css">
+<style>
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px;gap:16px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+.shell{display:flex;flex-direction:column;height:100vh;min-height:0}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 150px 10px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top h1{font-size:19px}.role{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--brand)}
+.tabs{display:flex;gap:2px;margin-left:8px}.tabs button{background:transparent;color:var(--mute);border:0;border-bottom:2px solid transparent;border-radius:0;min-height:38px;padding:4px 12px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--brand)}
+.status{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13px}.status select{width:auto;min-height:34px;padding:4px 8px}
+.sdot{width:10px;height:10px;border-radius:50%;background:var(--mute)}.sdot.available{background:#17b26a}.sdot.on_call{background:#f79009}.sdot.break,.sdot.wrap_up{background:#f79009}
+.chbar{display:flex;gap:6px;padding:8px 18px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+.chbar button{display:flex;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:40px;font-weight:600;white-space:nowrap}
+.chbar button.on{border-color:var(--brand);background:var(--tint);color:var(--brand)}.chbar button[disabled]{opacity:.45}
+.chbar .ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10.5px;font-weight:800}
+.ico.voice{background:var(--brand)}.ico.whatsapp{background:var(--wa)}.ico.telegram{background:var(--tg)}.ico.email{background:var(--em)}.ico.all{background:var(--ink);color:var(--bg)}
+.chbar .n{font-variant-numeric:tabular-nums;font-size:12px;font-weight:700;background:var(--soft);border-radius:999px;padding:0 7px;color:var(--mute)}
+.chbar .n.hot{background:var(--danger);color:#fff}
+.view{flex:1;min-height:0;display:none}.view.on{display:grid}
+#vInbox{grid-template-columns:330px minmax(0,1fr) 290px}
+#vVoice{grid-template-columns:330px minmax(0,1fr) 290px}
+.scrollv{overflow-y:auto;min-height:0}
+.pad{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+.sec h2{font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.now{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--panel)}
+.now.live{border-color:#17b26a;box-shadow:0 0 0 3px color-mix(in srgb,#17b26a 15%,transparent)}
+.big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.citem{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;text-align:left;width:100%;color:inherit;font-weight:400;min-height:0}
+.citem:hover{background:var(--soft)}.citem.on{border-color:var(--brand);background:var(--tint)}.citem .d{font-size:16px}
+.citem small{display:block;color:var(--mute);font-size:12px}.tagw{font-size:11.5px;font-weight:700;color:light-dark(#b54708,#fdb022)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}.kpi span{display:block;color:var(--mute);font-size:12.5px}
+.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.kpi b.bad{color:var(--danger)}.kpi small{display:block;color:var(--mute);font-size:12px}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}table.t th{text-align:left;color:var(--mute);font-weight:600;font-size:12.5px;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}table.t td.n{font-variant-numeric:tabular-nums;text-align:right}
+table.t select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
+.alert{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.alert.breach{border-color:color-mix(in srgb,var(--danger) 45%,transparent);background:color-mix(in srgb,var(--danger) 6%,var(--panel))}
+.alert.risk{border-color:color-mix(in srgb,#f79009 45%,transparent)}.alert .lv{font-size:11.5px;font-weight:800;text-transform:uppercase}.alert.breach .lv{color:var(--danger)}.alert.risk .lv{color:light-dark(#b54708,#fdb022)}
+.alert small{display:block;color:var(--mute);font-size:12px}.alert select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
+.grid2w{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px;align-items:start}
+.panelw{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px}
+.st-good{color:light-dark(#067647,#47cd89);font-weight:600}.st-bad{color:var(--danger);font-weight:600}.st-warn{color:light-dark(#b54708,#fdb022);font-weight:600}.st-off,.st-unknown{color:var(--mute)}
+.mono{font-variant-numeric:tabular-nums}
+.matrix td select{min-width:62px}
+.ops{padding:16px 18px;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:16px}
+#vTeam,#vOps{grid-template-columns:minmax(0,1fr)}
+.lim{color:var(--mute);font-size:12.5px}
+@media(max-width:1280px){#vInbox,#vVoice{grid-template-columns:300px minmax(0,1fr)}#vInbox .side,#vVoice .vside{display:none}}
+@media(max-width:900px){body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);height:auto}aside{height:auto}.shell{height:auto}.top{padding-right:18px}
+ #vInbox,#vVoice{grid-template-columns:minmax(0,1fr);height:calc(100vh - 120px)}#vInbox.thread .list-col{display:none}#vInbox:not(.thread) .mid{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Workspace</small></div></aside>
+<div class="shell">
+ <div class="top">
+  <h1>Workspace</h1><span class="role" id="role"></span>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="status" id="statusBox"></div>
+ </div>
+ <div class="chbar" id="chbar" role="tablist" aria-label="Channels"></div>
+
+ <!-- Voice -->
+ <section class="view" id="vVoice" aria-label="Voice">
+  <div class="col scrollv"><div class="pad">
+   <div class="sec"><h2>Now</h2><div id="nowBox"></div></div>
+   <div class="sec"><h2>Call a number</h2><form id="dialF" class="row"><input id="dialN" placeholder="+251 91 123 4567 or +1 202 555 0123" style="flex:1" autocomplete="off"><button>Call</button></form><p class="lim" style="margin:4px 0 0">Only the countries switched on for outbound calls can be dialled.</p></div>
+   <div class="sec"><h2>My calls, last 24 h <button class="sm ghost" data-w="reloadCalls">Refresh</button></h2><div id="callList" style="display:flex;flex-direction:column;gap:6px"></div></div>
+  </div></div>
+  <div class="col mid scrollv"><div class="pad" id="callDetail"><div class="placeholder"><div><b>Pick a call</b><br>Your current call and your recent calls are on the left. Wrap them up here.</div></div></div></div>
+  <div class="col vside scrollv" style="border-right:0"><div class="pad" id="vSide"></div></div>
+ </section>
+
+ <!-- Messages: the Inbox component -->
+ <section class="view" id="vInbox" data-inbox-root aria-label="Messages">
+  <section class="col list-col" aria-label="Conversations">
+   <div class="head">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 id="inboxTitle" style="font-size:17px">Messages</h1><button class="sm" id="newBtn" type="button">New message</button></div>
+    <div class="views" id="views" role="tablist"></div>
+    <div class="chips" id="chips" hidden></div>
+    <input id="q" type="search" placeholder="Search name, customer ID or subject" aria-label="Search conversations">
+   </div>
+   <div class="list" id="list" aria-live="polite"></div>
+  </section>
+  <section class="col mid" id="thread" aria-label="Conversation"><div class="placeholder" id="ph"><div><b>Pick a conversation</b><br>WhatsApp, Telegram and email in one place.</div></div></section>
+  <section class="col side" id="side" aria-label="Customer" hidden></section>
+ </section>
+
+ <section class="view" id="vTeam" aria-label="Team"><div class="ops" id="teamBox"><p class="mute">Loading…</p></div></section>
+ <section class="view" id="vOps" aria-label="Operations"><div class="ops" id="opsBox"><p class="mute">Loading…</p></div></section>
+</div>
+</div>
+
+<dialog id="newDlg"><form method="dialog" id="newForm">
+ <h2>New message</h2>
+ <label class="f">Channel<select name="channel"><option value="email">Email</option><option value="whatsapp">WhatsApp (approved template)</option></select></label>
+ <label class="f"><span id="toLbl">Email address</span><input name="to" required autocomplete="off"></label>
+ <label class="f" data-for="email">Subject<input name="subject" maxlength="200"></label>
+ <label class="f" data-for="whatsapp">Template<select name="template"></select></label>
+ <div id="newParams" data-for="whatsapp"></div>
+ <label class="f" data-for="email">Message<textarea name="text" rows="6"></textarea></label>
+ <label class="f">Customer ID <span style="font-weight:400">(optional)</span><input name="customer_id" placeholder="e.g. C-100289"></label>
+ <p class="err" id="newErr" role="alert"></p>
+ <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" value="cancel" formnovalidate type="submit">Cancel</button><button id="newSend" type="button">Send</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/static/inbox.js"></script>
+<script>
+(() => {
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3000)};
+const mmss=s=>s==null?'–':`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+const left=iso=>{if(!iso)return '';const s=Math.round((new Date(iso)-Date.now())/1000);const a=Math.abs(s),h=Math.floor(a/3600),m=Math.floor(a%3600/60);return (s<0?'overdue by ':'in ')+(h?h+' h ':'')+m+' min'};
+const CH={voice:['☎','Voice'],whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],all:['∑','All messages']};
+const STATUSC={good:'st-good',bad:'st-bad',warn:'st-warn',off:'st-off',unknown:'st-unknown'};
+let W=null,tab='work',chan='voice',sel=null,calls=[],team=null,opsD=null,opsDays=1,vSideCust=null,lastPop=null;
+
+/* ---------------- shell: role, tabs, status, channel bar */
+function shell(){
+  $('#role').textContent={agent:'CC Agent',supervisor:'CC Supervisor',manager:'CC Manager',admin:'Administrator'}[W.role]||W.role;
+  const tabs=[['work','My work']];if(W.can.team)tabs.push(['team','Team']);if(W.can.ops)tabs.push(['ops','Operations']);
+  $('#tabs').innerHTML=tabs.map(([k,l])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-w="tab" data-k="${k}">${l}${k==='team'&&team?` <span class="n ${team.alerts.filter(a=>a.level==='breach').length?'hot':''}" style="font-size:11px;padding:0 6px;border-radius:999px">${team.alerts.length}</span>`:''}</button>`).join('');
+  $('#statusBox').innerHTML=W.can.voice?`<span class="sdot ${esc(W.me.status)}"></span><select id="myStatus" aria-label="My status">${Object.entries(W.statuses).map(([k,l])=>`<option value="${k}" ${k===W.me.status?'selected':''}>${esc(l)}</option>`).join('')}${W.me.status==='on_call'?'<option selected disabled>On a call</option>':''}</select><span class="lim">ext ${esc(W.me.ext)}</span>`:'';
+  const c=W.channels,v=c.voice;
+  const items=[['voice',v.waiting,v.waiting>0&&v.longest_wait_s>30,!v.enabled&&false],...['whatsapp','telegram','email'].map(k=>[k,c[k].unread||c[k].unassigned,c[k].unread>0,!c[k].enabled]),['all',['whatsapp','telegram','email'].reduce((a,k)=>a+(c[k].unread||0),0),false,false]];
+  $('#chbar').innerHTML=tab!=='work'?'':items.map(([k,n,hot,off])=>`<button role="tab" aria-selected="${k===chan}" class="${k===chan?'on':''}" data-w="chan" data-k="${k}" ${off?'disabled title="Not connected (System settings › Messaging channels)"':''}><span class="ico ${k}">${CH[k][0]}</span>${CH[k][1]}<span class="n ${hot?'hot':''}" title="${k==='voice'?'callers waiting in your queues':'unread / waiting'}">${n||0}</span></button>`).join('');
+  $('#chbar').style.display=tab==='work'?'flex':'none';
+  for(const [id,on] of [['vVoice',tab==='work'&&chan==='voice'],['vInbox',tab==='work'&&chan!=='voice'],['vTeam',tab==='team'],['vOps',tab==='ops']])$('#'+id).classList.toggle('on',on);
+}
+async function loadW(){W=await ccFetch('/api/workspace');shell();if(tab==='work'&&chan==='voice')drawNow()}
+
+/* ---------------- voice: now, recent calls, wrap-up, side panel */
+function myPhone(){return window.ccPhone?window.ccPhone.state():null}
+function drawNow(){
+  if(!W)return;
+  const st=myPhone(),mc=W.channels.voice.my_call,box=$('#nowBox');if(!box)return;
+  const live=st&&st.inCall&&st.call;
+  if(live){const c=st.call;box.innerHTML=`<div class="now live"><div class="row" style="justify-content:space-between"><b>${c.dir==='in'?'Incoming call':'Outgoing call'}</b><span class="tagw">${esc(c.state||'')}</span></div>
+    <div class="big" style="margin:4px 0">${esc(c.label||'Caller')}</div>${mc?`<div class="lim">${esc(mc.queue||'')} · ${esc(mc.language||'')}${mc.customer?` · ${esc(mc.customer.name)} (${esc(mc.customer.id)})`:''} · ${mmss(mc.talk_seconds)}</div>`:''}
+    <div class="row" style="margin-top:8px"><button class="sm" data-w="openLive">Open the call</button></div></div>`;lastPop=c.id}
+  else box.innerHTML=`<div class="now"><div class="lim">${st&&st.registered?`Phone ready · ext ${esc(st.extension||W.me.ext)}`:'Your browser phone is starting… (bottom right)'}</div>
+    <div class="row" style="margin-top:6px"><span class="big">${W.channels.voice.waiting}</span><span class="lim">caller${W.channels.voice.waiting===1?'':'s'} waiting in your queues${W.channels.voice.waiting?` · longest ${mmss(W.channels.voice.longest_wait_s)}`:''}</span></div>
+    ${W.me.status!=='available'&&W.can.voice?`<div class="lim" style="margin-top:6px">You're <b>${esc(W.statuses[W.me.status]||W.me.status)}</b>: queue calls don't ring you. Set <b>Available</b> at the top to take calls.</div>`:''}</div>`;
+}
+async function loadCalls(){calls=await ccFetch('/api/workspace/calls');const b=$('#callList');if(!b)return;
+  b.innerHTML=calls.length?calls.map(k=>`<button class="citem ${sel&&sel.uniqueid===k.uniqueid?'on':''}" data-w="call" data-id="${esc(k.uniqueid)}"><span class="d">${k.direction==='outbound'?'↗':'↙'}</span>
+   <span><b>${esc(k.customer?k.customer.name:k.direction==='outbound'?'Outgoing call':'Caller')}</b><small>${esc(ccTime.short(k.at))} · ${mmss(k.seconds)}${k.service?' · '+esc(k.service):k.queue&&k.queue!=='Outbound'?' · '+esc(k.queue):''}</small></span>
+   <span>${(()=>{const d=W.dispositions.find(x=>x.code===k.disposition);return d?`<small>${esc(d.label)}</small>`:`<span class="tagw">Wrap up</span>${k.disposition?`<small>${esc({answered:'answered',no_answer:'no answer',abandoned:'caller hung up'}[k.disposition]||k.disposition.replace(/_/g,' '))}</small>`:''}`})()}</span></button>`).join(''):'<p class="lim">No calls in the last 24 hours.</p>'}
+function callDetail(){
+  const k=sel,box=$('#callDetail');if(!k){return}
+  const d=W.dispositions;
+  box.innerHTML=`<div class="sec"><h2>${k.live?'Current call':'Call'} · ${esc(ccTime.short(k.at||new Date().toISOString()))}</h2>
+   <div class="now"><div class="big">${esc(k.customer?k.customer.name:k.label||'Caller')}</div><div class="lim">${k.customer?esc(k.customer.id)+' · ':''}${esc(k.direction==='outbound'?'Outgoing':'Incoming')}${k.queue?' · '+esc(k.queue):''}${k.service?' · '+esc(k.service):''}${k.seconds!=null?' · '+mmss(k.seconds):''}</div>
+   ${k.customer?`<div class="row" style="margin-top:8px"><button class="sm ghost" data-w="redial" data-cust="${esc(k.customer.id)}">Call back</button><button class="sm ghost" data-w="showCust" data-cust="${esc(k.customer.id)}">Customer details</button></div>`:''}</div></div>
+   <div class="sec"><h2>Wrap-up</h2><form id="wrapF" style="display:flex;flex-direction:column;gap:10px">
+    <label class="f">Outcome<select name="disposition" required><option value="" disabled ${k.disposition?'':'selected'}>Choose…</option>${d.map(x=>`<option value="${esc(x.code)}" ${x.code===k.disposition?'selected':''}>${esc(x.label)}${x.case?' (opens a case)':''}</option>`).join('')}</select></label>
+    <label class="f">Note<textarea name="note" rows="3" maxlength="2000" placeholder="What the customer needed and what you did">${esc(k.note||'')}</textarea></label>
+    <div class="row"><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" name="resolved" ${k.resolved?'checked':''} style="width:18px;height:18px"> Resolved on this call</label></div>
+    <div class="row"><label class="f" style="flex:1">Customer ID <span style="font-weight:400">(optional)</span><input name="customer_id" value="${esc(k.customer?k.customer.id:(vSideCust?vSideCust.id:''))}" placeholder="C-100000"></label>
+     <label class="f" style="flex:1">Open a case <span style="font-weight:400">(optional)</span><select name="case_category"><option value="">No case</option>${W.case_types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></label></div>
+    ${W.can.voice?`<label class="f">Then<select name="next_status"><option value="available">Available for the next call</option><option value="wrap_up">Stay in after-call work</option><option value="break">Take a break</option></select></label>`:''}
+    <div class="row"><button>Save wrap-up</button><span class="lim" id="wrapMsg" role="status"></span></div></form></div>`;
+}
+function drawSide(){
+  const b=$('#vSide');if(!b)return;const c=vSideCust;
+  b.innerHTML=`<div class="card"><h2>Customer</h2>${c?`<dl><dt>Name</dt><dd>${esc(c.name)}</dd><dt>ID</dt><dd>${esc(c.id)}</dd><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Country</dt><dd>${esc(c.country)}</dd><dt>KYC</dt><dd>${esc(c.kyc)}</dd><dt>Account</dt><dd>${esc(c.account)}</dd><dt>Risk</dt><dd><span class="pill r-${esc(c.risk)}">${esc(c.risk)}</span></dd></dl><div class="row" style="margin-top:8px"><button class="sm ghost" data-w="clearCust">Clear</button></div>`
+   :`<form id="custF" class="row"><input id="custQ" placeholder="Customer ID or phone" style="flex:1"><button class="sm">Find</button></form><div class="res" id="custRes"></div>`}</div>
+   <div class="card"><h2>Transfer / payout lookup</h2><form id="lkF" class="row"><input id="lkRef" placeholder="Transfer reference" style="flex:1" pattern="[A-Za-z0-9]{1,30}" required><button class="sm">Check</button></form><div id="lkOut" style="margin-top:8px;font-size:13.5px"></div></div>
+   <div class="card"><h2>Ask the knowledge base</h2><form id="kbF" style="display:flex;flex-direction:column;gap:6px"><textarea id="kbQ" rows="2" placeholder="Question" required minlength="3"></textarea><button class="sm">Ask</button></form><div id="kbOut" style="margin-top:8px;font-size:13.5px"></div></div>`;
+}
+
+/* ---------------- team (supervisors and managers) */
+function drawTeam(){
+  const T=team,b=T.board,box=$('#teamBox');if(!box)return;
+  const sl=b.today.service_level_pct;
+  const ag=T.assignable,qs=T.queues;
+  const agentOpts=(cur,withNone)=>(withNone?'<option value="">Unassigned</option>':'<option value="">Move to…</option>')+ag.map(a=>`<option value="${esc(a.username)}" ${a.username===cur?'selected':''}>${esc(a.name)}</option>`).join('');
+  box.innerHTML=`<div class="kpis">${[['Waiting now',b.counts.waiting,b.counts.waiting>0],['Talking',b.counts.talking],['In IVR / AI',b.counts.in_ivr+b.counts.with_ai],['Agents available',b.counts.available],
+     ['Service level today',sl==null?'–':sl+'%',sl!=null&&sl<80,`answered within ${b.today.service_level_seconds} s`],['Abandoned today',b.today.abandoned,b.today.abandoned>0],
+     ...['whatsapp','telegram','email'].map(k=>[CH[k][1]+' unassigned',T.unassigned[k],T.unassigned[k]>0])].map(([l,v,bad,sm])=>`<div class="kpi"><span>${esc(l)}</span><b class="${bad?'bad':''}">${esc(v)}</b>${sm?`<small>${esc(sm)}</small>`:''}</div>`).join('')}</div>
+   <div class="grid2w">
+    <div class="panelw"><div class="sec"><h2>SLA alerts <span class="lim">${T.alerts.length} · breached first</span></h2><div style="display:flex;flex-direction:column;gap:6px">${T.alerts.length?T.alerts.slice(0,40).map(a=>`<div class="alert ${a.level}"><span class="lv">${a.level==='breach'?'Breached':'At risk'}</span>
+      <span><b>${esc(a.title)}</b><small>${a.due?`Due ${esc(ccTime.short(a.due))} (${esc(left(a.due))})`:''}${a.owner?` · ${esc(a.owner)}`:a.kind!=='call'?' · nobody yet':''}</small></span>
+      <span>${a.kind==='conversation'?`<select data-w="reassignConv" data-id="${esc(a.id)}" aria-label="Reassign conversation">${agentOpts(a.owner_username,true)}</select>`
+        :a.kind==='case'?`<select data-w="reassignCase" data-id="${esc(a.id)}" aria-label="Reassign case"><option value="">Reassign…</option>${ag.map(x=>`<option value="${x.id}" ${x.id===a.owner_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`
+        :T.can_move_calls?`<select data-w="moveCall" data-id="${esc(a.id)}" aria-label="Move the call"><option value="">Move to…</option>${ag.map(x=>`<option value="agent:${esc(x.username)}">${esc(x.name)}</option>`).join('')}${qs.map(q=>`<option value="queue:${esc(q)}">Queue ${esc(q)}</option>`).join('')}</select>`:''}</span></div>`).join(''):'<p class="lim">Nothing at risk.</p>'}</div></div></div>
+    <div class="panelw"><div class="sec"><h2>Calls now</h2>${b.calls.length?`<table class="t"><thead><tr><th>State</th><th>Caller</th><th>Queue</th><th class="n">Time</th><th>Agent</th><th></th></tr></thead><tbody>${b.calls.map(c=>`<tr>
+      <td>${esc({ivr:'IVR',waiting:'Waiting',ai:'AI agent',talking:'Talking',dialing:'Outbound',parked:'Parked'}[c.state]||c.state)}${c.priority>5?' <b class="st-bad">!</b>':''}</td><td>${esc(c.customer?c.customer.name:c.caller||'–')}</td><td>${esc(c.queue||'–')}</td>
+      <td class="n">${mmss(c.state==='waiting'?c.waiting_seconds:c.talk_seconds??c.seconds)}</td><td>${esc(c.agent?c.agent.name||c.agent.ext:'–')}</td>
+      <td><div class="row">${c.state==='talking'&&c.agent&&c.agent.ext?['listen','coach','join'].map(m=>`<button class="sm ghost" data-w="mon" data-m="${m}" data-ext="${esc(c.agent.ext)}" data-name="${esc(c.agent.name||c.agent.ext)}">${{listen:'Listen',coach:'Whisper',join:'Barge in'}[m]}</button>`).join(''):''}
+       ${T.can_move_calls&&(c.state==='waiting'||c.state==='talking')&&c.direction==='inbound'?`<select data-w="moveCall" data-id="${esc(c.id)}" aria-label="Move the call"><option value="">Move to…</option>${ag.map(x=>`<option value="agent:${esc(x.username)}">${esc(x.name)}</option>`).join('')}${qs.map(q=>`<option value="queue:${esc(q)}">Queue ${esc(q)}</option>`).join('')}</select>`:''}</div></td></tr>`).join('')}</tbody></table>`:'<p class="lim">No calls right now.</p>'}
+     ${b.queues.length?`<h2 style="margin-top:14px">Queues</h2><table class="t"><thead><tr><th>Queue</th><th class="n">Waiting</th><th class="n">Longest</th></tr></thead><tbody>${b.queues.map(q=>`<tr><td>${esc(q.queue)}</td><td class="n">${q.waiting}</td><td class="n">${mmss(q.longest_seconds)}</td></tr>`).join('')}</tbody></table>`:''}</div></div>
+   </div>
+   <div class="panelw"><div class="sec"><h2>Agents: presence and channel load</h2><table class="t"><thead><tr><th>Name</th><th>Status</th><th>Voice</th><th class="n">WhatsApp</th><th class="n">Telegram</th><th class="n">Email</th><th class="n">Open</th><th></th></tr></thead><tbody>
+    ${b.staff.filter(s=>['agent','supervisor'].includes(s.role)).map(s=>`<tr><td><b>${esc(s.name)}</b> <span class="lim">${esc(s.ext)}</span></td><td><span class="sdot ${esc(s.status)}" style="display:inline-block"></span> ${esc(W.statuses[s.status]||({on_call:'On a call'}[s.status])||s.status)}</td>
+     <td>${s.on_call?`On a call · ${mmss(s.talk_seconds)}`:(b.phones_online?(b.phones_online.includes(s.ext)?'Phone online':'<span class="lim">Phone offline</span>'):'')}</td>
+     ${['whatsapp','telegram','email'].map(k=>`<td class="n">${s.load[k]||0}</td>`).join('')}<td class="n"><b>${s.open_conversations}</b></td>
+     <td><div class="row">${s.status==='available'||s.status==='on_call'?`<button class="sm ghost" data-w="pause" data-id="${s.id}">Pause</button>`:`<button class="sm ghost" data-w="resume" data-id="${s.id}">Resume</button>`}</div></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+/* ---------------- operations (managers) */
+function drawOps(){
+  const O=opsD,v=O.voice,box=$('#opsBox');if(!box)return;
+  const k=(l,val,sm,bad)=>`<div class="kpi"><span>${esc(l)}</span><b class="${bad?'bad':''}">${esc(val??'–')}</b>${sm?`<small>${esc(sm)}</small>`:''}</div>`;
+  const m=O.messaging,c=O.cases,R=O.routing;
+  box.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:16px">Contact center: ${O.days===1?'today':'last '+O.days+' days'}</h2>
+    <select id="opsDays" style="width:auto">${[[1,'Today'],[7,'Last 7 days'],[30,'Last 30 days']].map(([d,l])=>`<option value="${d}" ${d===O.days?'selected':''}>${l}</option>`).join('')}</select></div>
+   <div class="kpis">${k('Calls in',v.inbound)}${k('Calls out',v.outbound)}${k('Answered by people',v.answered_by_people)}${k('Handled by AI',v.by_ai)}
+    ${k('Abandoned',v.abandon_pct==null?'–':v.abandon_pct+'%',`${v.abandoned} calls`,v.abandon_pct>5)}${k('Service level',v.service_level_pct==null?'–':v.service_level_pct+'%',`within ${v.service_level_seconds} s`,v.service_level_pct!=null&&v.service_level_pct<80)}
+    ${k('Average speed of answer',v.asa_s==null?'–':mmss(v.asa_s))}${k('Average handle time',v.aht_s==null?'–':mmss(v.aht_s))}</div>
+   <div class="grid2w">
+    <div class="panelw"><div class="sec"><h2>Messaging channels</h2><table class="t"><thead><tr><th>Channel</th><th class="n">Conversations</th><th class="n">In</th><th class="n">Out</th><th class="n">First reply (median)</th><th class="n">Within target</th><th class="n">Open now</th></tr></thead><tbody>
+     ${['whatsapp','telegram','email'].map(x=>{const r=m[x];return `<tr><td><b>${CH[x][1]}</b>${O.carriers.channels[x]?'':' <span class="lim">(off)</span>'}</td><td class="n">${r.conversations}</td><td class="n">${r.messages_in}</td><td class="n">${r.messages_out}</td>
+      <td class="n">${r.first_response_median_min==null?'–':r.first_response_median_min+' min'}</td><td class="n ${r.first_response_within_target_pct!=null&&r.first_response_within_target_pct<80?'st-bad':''}">${r.first_response_within_target_pct==null?'–':r.first_response_within_target_pct+'%'} <span class="lim">(${r.target_min} min)</span></td><td class="n">${r.open_now}</td></tr>`}).join('')}</tbody></table></div></div>
+    <div class="panelw"><div class="sec"><h2>Calls by service line</h2>${v.by_service.length?`<table class="t"><thead><tr><th>Service line</th><th class="n">Calls</th><th class="n">Answered</th><th class="n">Abandoned</th></tr></thead><tbody>${v.by_service.map(s=>`<tr><td>${esc(s.service)}</td><td class="n">${s.calls}</td><td class="n">${s.answered}</td><td class="n">${s.abandoned}</td></tr>`).join('')}</tbody></table>`:'<p class="lim">No calls in this period.</p>'}
+     <p class="lim" style="margin-top:8px">Service lines are set per phone number on Phone system › Numbers.</p></div></div>
+    <div class="panelw"><div class="sec"><h2>SLA compliance (cases)</h2><div class="kpis">${k('Met, last 30 days',c.sla_met_30d_pct==null?'–':c.sla_met_30d_pct+'%',`${c.resolved_30d} resolved`,c.sla_met_30d_pct!=null&&c.sla_met_30d_pct<90)}${k('Open',c.open)}${k('Overdue',c.overdue,'',c.overdue>0)}</div>
+     <table class="t" style="margin-top:8px"><thead><tr><th>Priority</th><th class="n">Open</th><th class="n">Overdue</th></tr></thead><tbody>${c.by_priority.map(p=>`<tr><td>${esc(p.priority)}</td><td class="n">${p.open}</td><td class="n ${p.overdue?'st-bad':''}">${p.overdue}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="panelw"><div class="sec"><h2>Carriers and channels <span class="lim">${O.carriers.status_at?'phone server report '+esc(ccTime.time(O.carriers.status_at+'Z')):'no report from the phone server yet'}</span></h2>
+     ${O.carriers.trunks.length?`<table class="t"><thead><tr><th>Carrier</th><th>Country / destinations</th><th>Status</th></tr></thead><tbody>${O.carriers.trunks.map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.country||'–')} ${t.prefixes.length?esc(t.prefixes.join(' ')):'<span class="lim">all allowed</span>'}</td><td class="${STATUSC[t.status.level]||''}">${esc(t.status.text)}</td></tr>`).join('')}</tbody></table>`:'<p class="lim">No SIP carriers yet (Phone system › SIP trunks).</p>'}
+     <p style="margin-top:8px;font-size:13.5px">WhatsApp calls: <b>${O.carriers.whatsapp_calls?'on':'off'}</b> · ${['whatsapp','telegram','email'].map(x=>`${CH[x][1]} ${O.carriers.channels[x]?'<span class="st-good">on</span>':'<span class="lim">off</span>'}`).join(' · ')}</p></div></div>
+   </div>
+   <div class="panelw"><div class="sec"><h2>Queue routing <span class="lim">changes reach the phone system within a minute</span></h2>
+    <div style="overflow-x:auto"><table class="t matrix"><thead><tr><th>Agent</th>${R.queues.map(q=>`<th title="${esc(q.label)}">${esc(q.name)}</th>`).join('')}</tr></thead><tbody>
+    ${R.staff.map(s=>`<tr><td><b>${esc(s.name)}</b> <span class="lim">${esc(s.ext)}</span></td>${R.queues.map(q=>{const lv=q.members[s.ext];return `<td><select data-w="member" data-q="${esc(q.name)}" data-ext="${esc(s.ext)}" aria-label="${esc(s.name)} in ${esc(q.name)}"><option value="off" ${lv==null?'selected':''}>–</option>${[0,1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}" ${lv===n?'selected':''}>${n===0?'1st':n+1+(n===1?'nd':n===2?'rd':'th')}</option>`).join('')}</select></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="lim" style="margin-top:6px">1st = rung first in that queue; – = not in the queue.</p>
+    <h2 style="margin-top:14px">Queues</h2><table class="t"><thead><tr><th>Queue</th><th>Strategy</th><th>Ring each agent (s)</th><th>Longest wait (s)</th></tr></thead><tbody>${R.queues.map(q=>`<tr><td><b>${esc(q.name)}</b> <span class="lim">${esc(q.label)}</span></td><td>${esc(q.strategy)}</td>
+     <td><input type="number" min="5" max="120" value="${q.ring_seconds}" data-w="qset" data-q="${esc(q.name)}" data-f="ring_seconds" style="width:84px;min-height:32px"></td><td><input type="number" min="30" max="3600" value="${q.max_wait_seconds}" data-w="qset" data-q="${esc(q.name)}" data-f="max_wait_seconds" style="width:96px;min-height:32px"></td></tr>`).join('')}</tbody></table>
+    <h2 style="margin-top:14px">First-reply targets (SLA alerts)</h2><div class="row">${['whatsapp','telegram','email'].map(x=>`<label class="f">${CH[x][1]} (minutes)<input type="number" min="1" max="10080" value="${R.workspace.first_response_minutes[x]}" data-w="target" data-ch="${x}" style="width:110px"></label>`).join('')}
+     <label class="f">AI after hours<select data-w="routing" data-f="after_hours_ai"><option value="true" ${R.settings.after_hours_ai?'selected':''}>On</option><option value="false" ${R.settings.after_hours_ai?'':'selected'}>Off</option></select></label>
+     <label class="f">Most callers waiting per queue<input type="number" min="1" max="500" value="${R.settings.max_queue}" data-w="routing" data-f="max_queue" style="width:110px"></label></div></div></div>`;
+}
+
+/* ---------------- loading and refresh */
+async function loadTeam(){team=await ccFetch('/api/workspace/team');if(tab==='team')drawTeam();shell()}
+async function loadOps(){opsD=await ccFetch('/api/workspace/ops?days='+opsDays);if(tab==='ops')drawOps()}
+async function refresh(){if(document.hidden)return;try{await loadW();if(W.can.team&&(tab==='team'||!team))await loadTeam();if(tab==='ops')await loadOps();if(tab==='work'&&chan!=='voice')window.ccInbox&&ccInbox.reload()}catch(e){}}
+function setChan(k){chan=k;shell();if(k!=='voice'){$('#inboxTitle').textContent=CH[k][1];window.ccInbox.setChannel(k==='all'?'':k)}else{drawNow();loadCalls().catch(()=>{});drawSide()}}
+
+/* ---------------- events (data-w; the Inbox component uses data-act) */
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-w]');if(!t||t.tagName==='SELECT'||t.tagName==='INPUT')return;const w=t.dataset.w;
+  if(w==='tab'){tab=t.dataset.k;shell();if(tab==='team')loadTeam().catch(err=>toast(err.message));if(tab==='ops')loadOps().catch(err=>toast(err.message));if(tab==='work')setChan(chan)}
+  if(w==='chan')setChan(t.dataset.k);
+  if(w==='reloadCalls')loadCalls();
+  if(w==='call'){const k=calls.find(x=>x.uniqueid===t.dataset.id);sel={...k};if(k.customer){try{vSideCust=(await ccFetch('/api/workspace/customer-lookup?q='+encodeURIComponent(k.customer.id)))[0]||null}catch{}}drawSide();callDetail();loadCalls()}
+  if(w==='openLive'){const st=myPhone();if(!st||!st.call)return;let pop=null;try{pop=await ccFetch('/api/phone/call/'+encodeURIComponent(st.call.id))}catch{}
+    sel={uniqueid:st.call.id,live:true,label:st.call.label,direction:st.call.dir==='out'?'outbound':'inbound',queue:pop&&pop.queue,customer:pop&&pop.customer?{id:pop.customer.id,name:pop.customer.name}:null,at:new Date().toISOString()};
+    if(sel.customer){try{vSideCust=(await ccFetch('/api/workspace/customer-lookup?q='+encodeURIComponent(sel.customer.id)))[0]||null}catch{}}drawSide();callDetail()}
+  if(w==='redial'){try{const r=await ccFetch('/api/telephony/dial',{method:'POST',body:JSON.stringify({target_type:'customer',value:t.dataset.cust})});
+    if(r.mode==='practice')toast('Practice mode: the phone system isn\'t connected.');else toast('Calling '+(r.shown||'the customer')+'… your phone rings first.')}catch(err){toast(err.message)}}
+  if(w==='showCust'||w==='clearCust'){if(w==='clearCust')vSideCust=null;else{try{vSideCust=(await ccFetch('/api/workspace/customer-lookup?q='+encodeURIComponent(t.dataset.cust)))[0]||null}catch{}}drawSide()}
+  if(w==='pickCust'){vSideCust=JSON.parse(t.dataset.c);drawSide();if(sel){const f=$('#wrapF');if(f)f.customer_id.value=vSideCust.id}}
+  if(w==='mon'){if(!myPhone()||!myPhone().registered){toast('Your browser phone isn\'t ready yet.');return}
+    try{const r=await ccFetch('/api/live/monitor',{method:'POST',body:JSON.stringify({ext:t.dataset.ext,mode:t.dataset.m})});await window.ccPhone.call(r.dial,`${{listen:'Listening to',coach:'Whispering to',join:'In the call with'}[t.dataset.m]} ${t.dataset.name}`);toast('Connected. Hang up on your phone to stop.')}catch(err){toast(err.message)}}
+  if(w==='pause'||w==='resume'){try{await ccFetch(`/api/live/agents/${t.dataset.id}/${w}`,{method:'POST'});toast(w==='pause'?'Paused: no queue calls ring this agent.':'Back to calls.');loadTeam()}catch(err){toast(err.message)}}
+});
+document.addEventListener('change',async e=>{const t=e.target;const w=t.dataset&&t.dataset.w;
+  if(t.id==='myStatus'){try{const r=await ccFetch('/api/agent/status',{method:'POST',body:JSON.stringify({status:t.value})});W.me.status=r.status;shell();drawNow();toast('Status: '+W.statuses[r.status])}catch(err){toast(err.message)}return}
+  if(t.id==='opsDays'){opsDays=+t.value;loadOps();return}
+  if(!w)return;
+  try{
+   if(w==='reassignConv'){await ccFetch(`/api/inbox/${t.dataset.id}/assign`,{method:'POST',body:JSON.stringify({username:t.value||null})});toast(t.value?'Reassigned.':'Back to Unassigned.');loadTeam()}
+   if(w==='reassignCase'&&t.value){await ccFetch(`/api/cases/${t.dataset.id}/assign`,{method:'POST',body:JSON.stringify({assignee_id:+t.value})});toast('Case reassigned.');loadTeam()}
+   if(w==='moveCall'&&t.value){const [to,target]=t.value.split(':');const r=await ccFetch(`/api/live/calls/${t.dataset.id}/move`,{method:'POST',body:JSON.stringify({to,target})});toast(r.detail);setTimeout(loadTeam,1500)}
+   if(w==='member'){await ccFetch(`/api/pbx/queues/${encodeURIComponent(t.dataset.q)}/members`,{method:'POST',body:JSON.stringify({members:{[t.dataset.ext]:t.value==='off'?'off':+t.value}})});toast('Saved: the phone system picks it up within a minute.')}
+   if(w==='qset'){const P=await ccFetch('/api/pbx');const qs=P.config.queues.map(q=>q.name===t.dataset.q?{...q,[t.dataset.f]:+t.value}:q);await ccFetch('/api/pbx/queues',{method:'POST',body:JSON.stringify({value:qs})});toast('Queue saved.')}
+   if(w==='target'){const cur=opsD.routing.workspace.first_response_minutes;await ccFetch('/api/settings/workspace',{method:'POST',body:JSON.stringify({value:{first_response_minutes:{...cur,[t.dataset.ch]:+t.value}}})});toast('Target saved.');loadOps()}
+   if(w==='routing'){const v=t.dataset.f==='after_hours_ai'?t.value==='true':+t.value;await ccFetch('/api/settings/routing',{method:'POST',body:JSON.stringify({value:{[t.dataset.f]:v}})});toast('Routing saved.')}
+  }catch(err){toast(err.message);if(w==='member'||w==='qset')loadOps()}
+});
+document.addEventListener('submit',async e=>{const f=e.target;
+  if(f.id==='wrapF'){e.preventDefault();const d=Object.fromEntries(new FormData(f));const body={uniqueid:sel.uniqueid,disposition:d.disposition,note:d.note||'',resolved:!!d.resolved,customer_id:d.customer_id||null,case_category:d.case_category||null,next_status:d.next_status||null};
+    try{const r=await ccFetch('/api/workspace/wrapup',{method:'POST',body:JSON.stringify(body)});$('#wrapMsg').textContent='Saved'+(r.case_id?` · case ${r.case_id} opened`:'')+'.';sel.disposition=r.disposition;W.me.status=r.status;shell();loadCalls()}catch(err){$('#wrapMsg').textContent=err.message}}
+  if(f.id==='dialF'){e.preventDefault();const n=$('#dialN').value.trim();if(!n)return;if(!window.ccPhone){toast('Your browser phone isn\'t loaded.');return}
+    try{await window.ccPhone.call(n.replace(/[^+0-9*#]/g,''),n);toast('Calling '+n+'…')}catch(err){toast(err.message)}}
+  if(f.id==='custF'){e.preventDefault();const q=$('#custQ').value.trim();if(q.length<2)return;try{const r=await ccFetch('/api/workspace/customer-lookup?q='+encodeURIComponent(q));
+    $('#custRes').innerHTML=r.length?r.map(x=>`<button class="sm ghost" data-w="pickCust" data-c='${esc(JSON.stringify(x))}'>${esc(x.id)} · ${esc(x.name)} · ${esc(x.phone)}</button>`).join(''):'<span class="lim">No match.</span>'}catch(err){$('#custRes').textContent=err.message}}
+  if(f.id==='lkF'){e.preventDefault();const out=$('#lkOut'),ref=$('#lkRef').value.trim();out.textContent='Checking…';
+    try{const d=await ccFetch('/api/fastpay/v1/transactions/'+encodeURIComponent(ref));out.innerHTML=`<div><b>${esc(String(d.customerFacingStatus||'').replace('_',' '))}</b>${d.isFinal?'':' · not final'}</div><div>Say: “${esc(d.approvedMessage)}”</div>`+(d.receiveAmount?`<div class="lim">${esc(d.receiveAmount.amount)} ${esc(d.receiveAmount.currency)} · ${esc(d.paymentMethod||'')} ${esc(d.beneficiaryAccountMasked||'')}</div>`:'')}
+    catch(err){out.innerHTML=`<span class="st-bad">${esc(err.status===404?'No transfer with that reference.':err.message)}</span>`}}
+  if(f.id==='kbF'){e.preventDefault();const out=$('#kbOut');out.textContent='Looking…';try{const r=await ccFetch('/api/kb/ask',{method:'POST',body:JSON.stringify({question:$('#kbQ').value})});
+    out.innerHTML=r.not_found?esc(r.message||'Not covered by an approved document.'):`<p style="margin:0 0 4px">${esc(r.answer)}</p><span class="lim">Source: ${r.sources.map(s=>esc(s.doc)).join(', ')}</span>`}catch(err){out.textContent=err.message}}
+});
+window.addEventListener('ccphone',()=>{if(W&&tab==='work'&&chan==='voice')drawNow()});
+document.addEventListener('DOMContentLoaded',async()=>{try{await loadW()}catch(e){toast(e.message);return}
+  const h=location.hash.slice(1);if(['team','ops'].includes(h)&&(h==='team'?W.can.team:W.can.ops))tab=h;if(['whatsapp','telegram','email','all'].includes(h))chan=h;
+  shell();setChan(chan);if(tab==='team')loadTeam();if(tab==='ops')loadOps();else if(W.can.team)loadTeam().catch(()=>{});
+  setInterval(refresh,5000);setInterval(()=>{if(W&&tab==='work'&&chan==='voice')drawNow()},1000)});
+})();
+</script>
+</body>
+</html>

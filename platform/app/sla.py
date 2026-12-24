@@ -12,10 +12,22 @@ from . import settings_store
 from .models import Case, CaseNote
 
 
-def _cal(db: Session):
+def zone_name(db: Session) -> str:
+    """The working calendar's zone: its own setting if given, else the system zone (System settings > Time zone)."""
     c = settings_store.get(db, "sla")["calendar"]
     from .regional import tz_name
-    return ZoneInfo(tz_name(db)), c
+    z = (c.get("timezone") or "").strip()
+    if z:
+        try:
+            ZoneInfo(z)
+            return z
+        except (KeyError, ValueError):
+            pass
+    return tz_name(db)
+
+
+def _cal(db: Session):
+    return ZoneInfo(zone_name(db)), settings_store.get(db, "sla")["calendar"]
 
 
 def _is_workday(d: date, cal: dict) -> bool:
@@ -23,49 +35,115 @@ def _is_workday(d: date, cal: dict) -> bool:
 
 
 def _at(d: date, hm: str, tz) -> datetime:
+    """Local wall time on day d -> aware datetime. A time skipped by a daylight-saving jump becomes the moment after the jump."""
     h, m = map(int, hm.split(":"))
-    return datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
+    t = datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
+    back = t.astimezone(timezone.utc).astimezone(tz)
+    if (back.hour, back.minute) != (h, m):              # in the spring-forward gap: no such local time
+        t = back
+    return t
+
+
+def _minutes(hm: str) -> int:
+    h, m = map(int, hm.split(":"))
+    return h * 60 + m
+
+
+def day_hours(cal: dict) -> float:
+    """Working hours in one working day as configured (a shift past midnight, e.g. 22:00-06:00, counts 8)."""
+    span = (_minutes(cal["end"]) - _minutes(cal["start"])) % (24 * 60)
+    return (span or 24 * 60) / 60
+
+
+def windows(d: date, cal: dict, tz) -> list[tuple[datetime, datetime]]:
+    """The working window that starts on local day d, as UTC instants (empty on days off and holidays). A shift whose end is at
+    or before its start runs past midnight into the next day. Exact across daylight-saving changes: an hour lost or gained
+    inside the shift is counted as it really passes."""
+    if not _is_workday(d, cal):
+        return []
+    start = _at(d, cal["start"], tz)
+    end_day = d if _minutes(cal["end"]) > _minutes(cal["start"]) else d + timedelta(days=1)
+    end = _at(end_day, cal["end"], tz)
+    return [(start.astimezone(timezone.utc), end.astimezone(timezone.utc))]
+
+
+def is_open(t_utc: datetime, cal: dict, tz) -> bool:
+    t = t_utc.replace(tzinfo=timezone.utc) if t_utc.tzinfo is None else t_utc.astimezone(timezone.utc)
+    d = t.astimezone(tz).date()
+    return any(s <= t < e for dd in (d - timedelta(days=1), d) for s, e in windows(dd, cal, tz))
 
 
 def add_business_hours(start_utc: datetime, hours: float, cal: dict, tz) -> datetime:
-    """Add working hours to a UTC time, skipping nights, weekends and holidays. Returns naive UTC."""
-    t = start_utc.replace(tzinfo=timezone.utc).astimezone(tz)
-    remaining = hours * 60
+    """Add working hours to a UTC time (naive or aware), skipping time off, weekends and holidays. Returns naive UTC.
+    All arithmetic is on UTC instants, so the zone's daylight-saving changes and the viewer's zone don't matter."""
+    t = start_utc.replace(tzinfo=timezone.utc) if start_utc.tzinfo is None else start_utc.astimezone(timezone.utc)
+    remaining = timedelta(hours=hours)
+    if remaining <= timedelta(0):
+        return t.replace(tzinfo=None)
+    d = t.astimezone(tz).date() - timedelta(days=1)       # yesterday's shift may still be running (past midnight)
     for _ in range(4000):
-        d = t.date()
-        if not _is_workday(d, cal):
-            t = _at(d + timedelta(days=1), "00:00", tz)
-            continue
-        s, e = _at(d, cal["start"], tz), _at(d, cal["end"], tz)
-        if t < s:
-            t = s
-        if t >= e:
-            t = _at(d + timedelta(days=1), "00:00", tz)
-            continue
-        avail = (e - t).total_seconds() / 60
-        if remaining <= avail:
-            return (t + timedelta(minutes=remaining)).astimezone(timezone.utc).replace(tzinfo=None)
-        remaining -= avail
-        t = _at(d + timedelta(days=1), "00:00", tz)
+        for s, e in windows(d, cal, tz):
+            if e <= t:
+                continue
+            s = max(s, t)
+            avail = e - s
+            if remaining <= avail:
+                return (s + remaining).replace(tzinfo=None)
+            remaining -= avail
+            t = e
+        d += timedelta(days=1)
     raise ValueError("Calendar has no working time")
+
+
+def compute(priority: dict, opened_utc: datetime, cal: dict, tz) -> dict:
+    """The deadlines for one priority (response_h, days, escalate_pct, clock), as naive UTC."""
+    if priority["clock"] == "24x7":
+        total_h = priority["days"] * 24
+        due = opened_utc + timedelta(hours=total_h)
+        esc = opened_utc + timedelta(hours=total_h * priority["escalate_pct"] / 100)
+        resp = opened_utc + timedelta(hours=priority["response_h"])
+    else:
+        total_h = priority["days"] * day_hours(cal)
+        due = add_business_hours(opened_utc, total_h, cal, tz)
+        esc = add_business_hours(opened_utc, total_h * priority["escalate_pct"] / 100, cal, tz)
+        resp = add_business_hours(opened_utc, priority["response_h"], cal, tz)
+    return {"due": due, "escalate_at": esc, "first_response_by": resp}
 
 
 def deadlines(db: Session, priority: str, opened_utc: datetime) -> dict:
     sla = settings_store.get(db, "sla")
     p = sla["priorities"][priority]
     tz, cal = _cal(db)
-    if p["clock"] == "24x7":
-        total_h = p["days"] * 24
-        due = opened_utc + timedelta(hours=total_h)
-        esc = opened_utc + timedelta(hours=total_h * p["escalate_pct"] / 100)
-        resp = opened_utc + timedelta(hours=p["response_h"])
-    else:
-        hpd = (_at(date.today(), cal["end"], tz) - _at(date.today(), cal["start"], tz)).total_seconds() / 3600
-        total_h = p["days"] * hpd
-        due = add_business_hours(opened_utc, total_h, cal, tz)
-        esc = add_business_hours(opened_utc, total_h * p["escalate_pct"] / 100, cal, tz)
-        resp = add_business_hours(opened_utc, p["response_h"], cal, tz)
-    return {"due": due, "escalate_at": esc, "first_response_by": resp, "escalate_to": p["escalate_to"]}
+    return {**compute(p, opened_utc.replace(tzinfo=None) if opened_utc.tzinfo is None else opened_utc.astimezone(timezone.utc).replace(tzinfo=None), cal, tz),
+            "escalate_to": p["escalate_to"]}
+
+
+def check_calendar(c: dict) -> dict:
+    """A working calendar as an administrator saves it. A shift may run past midnight (end at or before start, e.g. 22:00-06:00)."""
+    import re
+    for k in ("start", "end"):
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(c.get(k, ""))):
+            raise ValueError(f"Working day {k}: a 24-hour time such as 08:00")
+    if c["start"] == c["end"]:
+        pass                                               # round the clock on working days
+    w = c.get("workdays")
+    if not (isinstance(w, list) and len(w) == 7 and all(x in (0, 1, True, False) for x in w)):
+        raise ValueError("Working days: seven on/off values, Monday first")
+    if not any(w):
+        raise ValueError("Working days: at least one")
+    hol = []
+    for h in c.get("holidays") or []:
+        try:
+            hol.append(date.fromisoformat(str(h)).isoformat())
+        except ValueError:
+            raise ValueError(f"Holiday {h!r}: a date such as 2026-12-25")
+    z = str(c.get("timezone") or "").strip()
+    if z:
+        try:
+            ZoneInfo(z)
+        except (KeyError, ValueError):
+            raise ValueError(f"Time zone {z!r}: a name such as Africa/Addis_Ababa or America/New_York")
+    return {**c, "workdays": [1 if x else 0 for x in w], "holidays": sorted(set(hol)), "timezone": z}
 
 
 def new_case_id() -> str:

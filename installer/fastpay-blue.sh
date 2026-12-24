@@ -149,6 +149,7 @@ write_settings() {
   secret="$(get CC_SECRET_KEY)"; secret="${secret:-$(rand 32)}"
   phone="$(get CC_PHONE_SECRET)"; phone="${phone:-$(rand 32)}"
   ari="$(get CC_ARI_PASSWORD)"; ari="${ari:-$(rand 18)}"
+  local ami; ami="$(get CC_AMI_PASSWORD)"; ami="${ami:-$(rand 18)}"
   tel="$(get CC_TELEPHONY_TOKEN)"; tel="${tel:-$(rand 24)}"
   demo="$(get CC_DEMO_PASSWORD)"; demo="${demo:-Demo-$(rand 5)}"
   dbpw="$(get CC_DB_PASSWORD)"; dbpw="${dbpw:-$(rand 20)}"
@@ -174,6 +175,8 @@ CC_STORAGE_DIR=$DATA/storage
 CC_ARI_URL=http://127.0.0.1:8088
 CC_ARI_USER=cc
 CC_ARI_PASSWORD=$ari
+CC_AMI_HOST=127.0.0.1
+CC_AMI_PASSWORD=$ami
 CC_TELEPHONY_TOKEN=$tel
 CC_PHONE_SECRET=$phone
 CC_PHONE_SERVER=${domain:-$ip}
@@ -199,6 +202,7 @@ APP_PRIVATE_IP=127.0.0.1
 CC_PLATFORM_HOST=127.0.0.1
 CC_ARI_USER=cc
 CC_ARI_PASSWORD=$ari
+CC_AMI_PASSWORD=$ami
 CC_OUTBOUND_CALLER_ID=$(sed -n 's/^CC_OUTBOUND_CALLER_ID=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo +18005550100)
 CC_RECORD_CALLS=yes
 CALLBACK_MAILBOX_PIN=$(sed -n 's/^CALLBACK_MAILBOX_PIN=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo $((RANDOM % 9000 + 1000)))
@@ -468,6 +472,11 @@ update() {
   stop || true
   rsync -a --delete --exclude .git --exclude '__pycache__' --exclude '*.db' --exclude '.pytest_cache' --exclude 'platform/storage' "$PKG/" "$APP/"
   "$VENV/bin/pip" install -q -r "$APP/platform/requirements.txt" -r "$APP/fastpay-connect-adapter/requirements.txt"
+  if ! grep -q '^CC_AMI_PASSWORD=' "$CONF/app.env" 2>/dev/null; then   # 8.4.6: moving calls (Workspace) uses the AMI
+    local ami; ami="$(rand 18)"
+    printf 'CC_AMI_HOST=127.0.0.1\nCC_AMI_PASSWORD=%s\n' "$ami" >> "$CONF/app.env"
+    grep -q '^CC_AMI_PASSWORD=' "$CONF/pbx.env" 2>/dev/null || printf 'CC_AMI_PASSWORD=%s\n' "$ami" >> "$CONF/pbx.env"
+  fi
   command -v ffmpeg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null 2>&1 \
     || say "Couldn't install ffmpeg: voice messages in the Inbox need it (sudo apt install ffmpeg)"
   [ "$m" = server ] && database

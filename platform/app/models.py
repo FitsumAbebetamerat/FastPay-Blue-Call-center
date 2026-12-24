@@ -83,6 +83,7 @@ class Call(Base):
     direction: Mapped[str] = mapped_column(String(10), default="inbound")
     language: Mapped[str] = mapped_column(String(20))
     queue: Mapped[str] = mapped_column(String(40))
+    service_line: Mapped[str | None] = mapped_column(String(40))   # 8.4.6: the FastPay number's service line (Phone system > Numbers)
     intent: Mapped[str] = mapped_column(String(40))
     handled_by: Mapped[str] = mapped_column(String(20))  # human | ai | ai_then_human | abandoned
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

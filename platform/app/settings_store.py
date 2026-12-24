@@ -38,6 +38,13 @@ DEFAULTS: dict[str, dict] = {
                                  {"title": "Transfer reference", "text": "Please send me the transfer reference (it starts with FP) so I can check it for you."},
                                  {"title": "Checking", "text": "Thank you. I'm checking this now; please give me a moment."},
                                  {"title": "Closing", "text": "Is there anything else I can help you with? Thank you for choosing FastPay."}]}},
+    # The Workspace (8.4.6): wrap-up codes (a code may open a case of that type), first-response targets per channel, alerts.
+    "workspace": {"dispositions": [
+        {"code": "resolved", "label": "Resolved"}, {"code": "transfer_status", "label": "Transfer status given"},
+        {"code": "callback", "label": "Call back needed"}, {"code": "case_created", "label": "Case opened", "case": "Customer complaints"},
+        {"code": "refund", "label": "Refund requested", "case": "Refund requests"}, {"code": "fraud", "label": "Fraud reported", "case": "Fraud investigations"},
+        {"code": "kyc", "label": "ID / KYC help"}, {"code": "wrong_number", "label": "Wrong number / silent"}, {"code": "escalated", "label": "Escalated"}],
+        "first_response_minutes": {"whatsapp": 5, "telegram": 5, "email": 240}, "case_warning_hours": 4},
     "channels_state": {"telegram_offset": 0},
     "wa_dial": {"codes": {}},                   # one-use codes for agents' WhatsApp calls (app/channels.py dial_code); not editable   # where the Telegram reader got to; not editable
     "email_templates": {},        # {kind: {"subject", "body"}} only for templates an administrator changed
@@ -117,6 +124,13 @@ DEFAULTS: dict[str, dict] = {
                   "outbound_countries": ["US", "CA"],
                   "blocked_area_codes": ["242", "246", "264", "268", "284", "345", "441", "473", "649", "658", "664", "721", "758", "767", "784",
                                          "809", "829", "849", "868", "869", "876", "900", "976"],
+                  # 8.4.6: destinations by country (Phone system > Outbound dialing; app/dialing.py). Only enabled ones can be called.
+                  "home_country": "US",
+                  "destinations": [{"prefix": "+1", "name": "United States & Canada", "enabled": True},
+                                   {"prefix": "+251", "name": "Ethiopia", "enabled": False}],
+                  "blocked_prefixes": ["+1" + a for a in ("242", "246", "264", "268", "284", "345", "441", "473", "649", "658", "664", "721", "758",
+                                                          "767", "784", "809", "829", "849", "868", "869", "876", "900", "976")],
+                  "max_outbound_calls": 0,
                   "outbound_caller_id": "",
                   "note": "outbound_caller_id must be a FastPay number your SIP carrier lets you present (STIR/SHAKEN). Calls are placed through "
                           "Asterisk ARI when CC_ARI_URL is set; until then the dial pad runs in practice mode and nothing is dialled."},

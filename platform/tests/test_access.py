@@ -82,7 +82,7 @@ def test_new_staff_must_choose_own_password(server):
     assert u["must_change_password"] and len(temp) >= 12
     assert a.post("/api/admin/users", json={"username": "newbie", "full_name": "Dup", "role": "agent"}, headers=H).status_code == 409
     c, loc = signin("newbie", temp)
-    assert loc == "/agent"
+    assert loc == "/workspace"
     assert c.get("/agent", headers={"Accept": "text/html"}, follow_redirects=False).headers["location"] == "/account"
     r = c.get("/api/agent/cases")
     assert r.status_code == 428 and r.json()["fix"] == "/account"
@@ -111,7 +111,7 @@ def test_lockout_is_stored_and_admin_can_unlock(server):
     security._fails.clear()  # forget the per-address throttle, so only the database lock remains
     assert signin("lockee", "Fresh#Pass2026")[1] == "/login?error=locked"
     a.post(f"/api/admin/users/{u['id']}/unlock", headers=H)
-    assert signin("lockee", "Fresh#Pass2026")[1] == "/agent"
+    assert signin("lockee", "Fresh#Pass2026")[1] == "/workspace"
 
 
 def test_two_step_sign_in(server):
@@ -166,7 +166,7 @@ def test_sign_out_everywhere_and_role_change(server):
     a.post(f"/api/admin/users/{u['id']}/role", json={"role": "supervisor"}, headers=H)
     assert c1.get("/api/agent/cases").status_code == 401  # role changes take effect at the next sign-in
     c3, loc = signin("multi", "Fresh#Pass2026")
-    assert loc == "/supervisor"
+    assert loc == "/workspace"
 
 
 def test_idle_timeout(server):
@@ -204,7 +204,7 @@ def test_admin_office_ip_rule(server):
     try:
         assert signin("admin")[1] == "/login?error=ip"
         assert a.get("/api/admin/users").status_code == 403  # an existing admin session stops working too
-        assert signin("agent")[1] == "/agent"  # the rule is for administrator accounts only
+        assert signin("agent")[1] == "/workspace"  # the rule is for administrator accounts only
     finally:
         from app.manage import main
         assert main(["clear-admin-ip"]) == 0

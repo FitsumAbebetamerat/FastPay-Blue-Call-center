@@ -79,7 +79,7 @@ $(if [ "$EGRESS_STRICT" = "yes" ]; then cat <<EOE
     oifname $(ifs) ct state new tcp dport 443 accept
     oifname $(ifs) ct state new meta l4proto { tcp, udp } th dport 53 accept
     oifname $(ifs) ct state new udp dport 123 accept
-    oifname $(ifs) ct state new ip daddr $PBX_IP tcp dport 8088 accept
+    oifname $(ifs) ct state new ip daddr $PBX_IP tcp dport { 8088, 5038 } accept
     $( [ -n "$EXTRA_EGRESS_TCP" ] && echo "oifname $(ifs) ct state new $(extra_tcp)" )
     oifname $(ifs) ct state new limit rate 5/minute log prefix "fw-egress-drop " level info
     oifname $(ifs) ct state new drop
@@ -96,7 +96,7 @@ $(if [ "$EGRESS_STRICT" = "yes" ]; then cat <<EOE
     tcp dport { 80, 443 } accept
     meta l4proto { tcp, udp } th dport 53 accept
     udp dport 123 accept
-    ip daddr $PBX_IP tcp dport 8088 accept
+    ip daddr $PBX_IP tcp dport { 8088, 5038 } accept
     $(extra_tcp)
     limit rate 5/minute log prefix "fw-egress-drop " level info
   }
@@ -140,8 +140,8 @@ $(common_input)
     # Voice (RTP): carriers' media ranges and agents' phones
     udp dport $rs-$re ip saddr @media accept
     udp dport $rs-$re ip saddr @agents accept
-    # ARI for the dial pad and the AI voice agent: the app server only. AMI (5038) and plain SIP (5060) stay closed.
-    tcp dport 8088 ip saddr $APP_IP accept
+    # ARI for the dial pad and the AI voice agent, AMI (moving calls from the Workspace): the app server only. Plain SIP (5060) stays closed.
+    tcp dport { 8088, 5038 } ip saddr $APP_IP accept
     limit rate 5/minute log prefix "fw-in-drop " level info
   }
 $(if [ "$EGRESS_STRICT" = "yes" ]; then cat <<EOE
