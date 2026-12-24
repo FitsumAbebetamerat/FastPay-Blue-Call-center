@@ -305,6 +305,12 @@ def generate(db: Session) -> dict[str, str]:
     # --- SIP trunks: transports, access list, endpoints, registrations (app/trunks.py)
     from . import trunks
     pj += trunks.pjsip(db)
+    from . import channels                       # WhatsApp calls (Meta's SIP servers) and their address ranges in the SIP access list
+    acl_extra = channels.acl_lines(db)
+    if acl_extra:
+        i = pj.index("deny = 0.0.0.0/0.0.0.0", pj.index("[acl-sip]"))
+        pj[i + 1:i + 1] = acl_extra
+    pj += channels.pjsip_lines(db)
 
     # --- per-phone settings as globals (also pushed at once through ARI)
     gl = [head.replace("\n", "") + " Included inside [globals] of extensions.conf."]
@@ -379,6 +385,7 @@ def generate(db: Session) -> dict[str, str]:
         tgt = s["number"]
         dp += [f"exten => {s['code']},1,Goto({'cc-staff' if EXT_RE.match(tgt) else 'from-agents'},{tgt},1)   ; {_safe(s['name'])}"]
     dp += [""] + trunks.dialplan(db)
+    dp += [""] + channels.dialplan_lines(db)
     dp += ["", "[cc-blocked]", "; Callers the FastPay team blocked. They hear nothing and the call is refused."]
     for b in c["blocklist"]:
         dp += [f"exten => {b['number']},1,Hangup(21)   ; {re.sub(r'[^A-Za-z0-9 .-]', '', b.get('note', ''))}"]
@@ -465,4 +472,5 @@ def bundle(db: Session) -> dict:
     # a marker the PBX looks for after reloading, to know this exact version is live
     files["fastpay_dialplan.conf"] += f"\n[cc-version]\nexten => s,1,NoOp(fastpay-config-{version})\n"
     from . import trunks
-    return {"version": version, "files": files, "firewall": trunks.firewall_ips(db)}
+    from . import channels
+    return {"version": version, "files": files, "firewall": {**trunks.firewall_ips(db), "whatsapp_calls": channels.calls_on(channels.cfg(db))}}

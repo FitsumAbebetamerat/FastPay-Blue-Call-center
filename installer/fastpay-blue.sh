@@ -57,7 +57,7 @@ cmd_install() {
   say "1/8  Installing what's missing from Ubuntu"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  local pkgs="python3 python3-venv python3-pip nginx openssl curl rsync ca-certificates sox iproute2 procps"
+  local pkgs="python3 python3-venv python3-pip nginx openssl curl rsync ca-certificates sox ffmpeg iproute2 procps"   # ffmpeg: voice messages
   [ -n "$server" ] && pkgs="$pkgs postgresql"
   # shellcheck disable=SC2086
   apt-get install -y -qq $pkgs > /dev/null
@@ -468,6 +468,8 @@ update() {
   stop || true
   rsync -a --delete --exclude .git --exclude '__pycache__' --exclude '*.db' --exclude '.pytest_cache' --exclude 'platform/storage' "$PKG/" "$APP/"
   "$VENV/bin/pip" install -q -r "$APP/platform/requirements.txt" -r "$APP/fastpay-connect-adapter/requirements.txt"
+  command -v ffmpeg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null 2>&1 \
+    || say "Couldn't install ffmpeg: voice messages in the Inbox need it (sudo apt install ffmpeg)"
   [ "$m" = server ] && database
   # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
   local dom=""; [ "$m" = server ] && dom="$(sed -n 's/^[[:space:]]*server_name[[:space:]]\+\([^; ]*\).*/\1/p' /etc/nginx/fastpay-blue.conf 2>/dev/null | grep -v '^_$' | head -1)"

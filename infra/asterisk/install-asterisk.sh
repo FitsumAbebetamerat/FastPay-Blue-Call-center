@@ -217,9 +217,10 @@ sync() {
     || { rm -f "$out"; die "could not fetch the phone system configuration from $url"; }
   mkdir -p /etc/fastpay-blue
   local version; version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$out")" || { rm -f "$out"; die "bad answer from the platform"; }
+  if grep -q '"whatsapp_calls": *true' "$out"; then meta_ranges; fi      # WhatsApp calls: Meta's address ranges (new list = apply again)
   if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; [ -x /usr/local/sbin/fastpay-vm-mail ] || vm_mail_setup; report_status; return 0; fi
   local stage; stage="$(mktemp -d)"
-  PHONE_SECRET_VALUE="$secret" ENV_PBX_PUBLIC_IP="$(env_get PBX_PUBLIC_IP)" ENV_AGENT_CIDR="$(env_get AGENT_CIDR)" \
+  META_IPS="/etc/fastpay-blue/meta-ips.json" PHONE_SECRET_VALUE="$secret" ENV_PBX_PUBLIC_IP="$(env_get PBX_PUBLIC_IP)" ENV_AGENT_CIDR="$(env_get AGENT_CIDR)" \
   ENV_APP_PRIVATE_IP="$(env_get APP_PRIVATE_IP)" python3 - "$out" "$stage" <<'PY' || { rm -rf "$stage" "$out"; die "could not write the configuration"; }
 import base64, hashlib, hmac, json, os, re, sys
 bundle = json.load(open(sys.argv[1])); stage = sys.argv[2]; secret = os.environ["PHONE_SECRET_VALUE"].encode()
@@ -256,6 +257,13 @@ for name, text in bundle["files"].items():
     text = re.sub(r"@@PIN:(\d{4})@@", lambda m: pin(m.group(1)), text)
     text = re.sub(r"@@SECRET:([A-Za-z0-9_-]+)@@", lambda m: unseal(m.group(1)), text)
     text = re.sub(r"@@ENV:([A-Z_]+)@@", lambda m: env(m.group(1)), text)
+    if "@@META_PERMITS@@" in text:   # WhatsApp calls: Meta's address ranges (meta_ranges() downloads them once a day)
+        try:
+            nets = [n for n in json.load(open(os.environ["META_IPS"])).get("ipv4", []) if re.fullmatch(r"[0-9.]+/[0-9]{1,2}", n)]
+        except (OSError, ValueError):
+            nets = []
+        text = text.replace("@@META_PERMITS@@", "\n".join(f"permit = {n}   ; Meta (WhatsApp calls)" for n in nets)
+                            or "; Meta's address ranges aren't downloaded yet: WhatsApp calls can't arrive until they are")
     if "@@" in text:
         sys.exit(f"{name}: unfilled placeholder")
     open(os.path.join(stage, name), "w").write(text)
@@ -294,6 +302,27 @@ PY
   say "Phone system configuration $version applied"
 }
 
+meta_ranges() {
+  # WhatsApp calls come from Meta's servers (AS32934). Their IPv4 ranges, merged, refreshed once a day; the last good list is kept.
+  local f=/etc/fastpay-blue/meta-ips.json
+  [ -f "$f" ] && [ -z "$(find "$f" -mmin +1440 2>/dev/null)" ] && return 0
+  local tmp; tmp="$(mktemp)"
+  if curl -fsS --max-time 30 "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS32934" -o "$tmp" \
+     && python3 - "$tmp" "$f.new" <<'PY'
+import ipaddress, json, sys
+d = json.load(open(sys.argv[1]))
+nets = [ipaddress.ip_network(p["prefix"]) for p in d["data"]["prefixes"] if ":" not in p["prefix"]]
+nets = [n for n in ipaddress.collapse_addresses(nets) if n.prefixlen >= 8]
+if len(nets) < 5:
+    sys.exit("too few ranges: not trusting this answer")
+json.dump({"ipv4": [str(n) for n in nets], "source": "RIPEstat AS32934"}, open(sys.argv[2], "w"))
+PY
+  then cmp -s "$f.new" "$f" || FORCE=1; mv "$f.new" "$f"; chmod 644 "$f"
+  else rm -f "$f.new"; logger -t fastpay-blue "could not download Meta's address ranges (WhatsApp calls); keeping the last list" 2>/dev/null || true
+  fi
+  rm -f "$tmp"
+}
+
 firewall_trunks() {
   # Let the trunks' addresses through the host firewall (infra/firewall, table inet fastpay), if it is in use.
   # Adds only; ranges of removed trunks go when apply-firewall.sh runs next (it reads the same file).
@@ -303,6 +332,12 @@ import json
 d = json.load(open("/etc/fastpay-blue/trunk-ips.json"))
 for ip in d.get("signalling", []): print("carriers", ip)
 for ip in d.get("media", []): print("media", ip)
+if d.get("whatsapp_calls"):
+    try:
+        for ip in json.load(open("/etc/fastpay-blue/meta-ips.json")).get("ipv4", []):
+            print("carriers", ip); print("media", ip)
+    except (OSError, ValueError):
+        pass
 PY
 }
 
@@ -325,7 +360,8 @@ report_status() {
   host="$(printf '%s' "$url" | sed -E 's#^https?://([^/:]+).*#\1#')"
   if [[ "$url" == https://* ]] && [ -n "$plat" ]; then resolve=(--resolve "$host:443:$plat"); fi
   REG="$(asterisk -rx 'pjsip show registrations' 2>/dev/null)" CON="$(asterisk -rx 'pjsip show contacts' 2>/dev/null)" VER="$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" \
-    python3 -c 'import json,os;print(json.dumps({"registrations":os.environ["REG"],"contacts":os.environ["CON"],"version":os.environ["VER"]}))' \
+    META="$(python3 -c 'import json;print(len(json.load(open("/etc/fastpay-blue/meta-ips.json"))["ipv4"]))' 2>/dev/null || echo 0)" \
+    python3 -c 'import json,os;print(json.dumps({"registrations":os.environ["REG"],"contacts":os.environ["CON"],"version":os.environ["VER"],"meta_ranges":os.environ["META"]}))' \
     | curl -fsS --max-time 10 "${resolve[@]}" -H "X-Telephony-Token: $token" -H "Content-Type: application/json" --data-binary @- "$url/api/telephony/pbx-status" >/dev/null 2>&1 || true
 }
 

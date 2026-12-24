@@ -269,7 +269,8 @@ def pbx_status(value: dict = Body(...), db: Session = Depends(get_db)):
     """The PBX reports trunk registrations and reachability every minute (install-asterisk.sh --sync)."""
     st = {"at": datetime.utcnow().isoformat(timespec="seconds"),
           "trunks": tk.parse_status(str(value.get("registrations", ""))[:20000], str(value.get("contacts", ""))[:50000]),
-          "version": str(value.get("version", ""))[:32]}
+          "version": str(value.get("version", ""))[:32],
+          "meta_ranges": int(value.get("meta_ranges") or 0) if str(value.get("meta_ranges") or "0").isdigit() else 0}
     prev = settings_store.get(db, "pbx_status")
     settings_store.put(db, "pbx_status", st, "pbx")
     from . import mailer

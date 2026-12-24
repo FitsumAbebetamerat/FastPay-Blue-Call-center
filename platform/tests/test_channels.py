@@ -61,7 +61,7 @@ def env(tmp_path_factory):
     ctl.start()
     with TestClient(app):
         pass
-    yield {"prov": prov, "box": box, "imap_port": ip, "relay": relay, "smtp_port": sp}
+    yield {"prov": prov, "box": box, "imap_port": ip, "relay": relay, "smtp_port": sp, "ca": str(d / "c.pem")}
     ctl.stop()
     srv.should_exit = True
     loop.call_soon_threadsafe(loop.stop)
@@ -113,7 +113,7 @@ def test_setup_secrets_hidden_and_tests(env):
     adm, st = setup_all(env)
     raw = json.dumps(st)
     assert "wa-token-1" not in raw and APP_SECRET not in raw and TG_TOKEN not in raw and "Box-Pass-1" not in raw
-    assert st["config"]["whatsapp"]["secrets_set"] == {"access_token": True, "app_secret": True}
+    assert st["config"]["whatsapp"]["secrets_set"] == {"access_token": True, "app_secret": True, "sip_password": False}
     assert len(st["config"]["whatsapp"]["verify_token"]) >= 16 and st["webhook_url"].endswith("/api/channels/whatsapp/webhook")
     with dbm._Session() as db:
         stored = json.dumps(settings_store.get(db, "channels"))
@@ -313,3 +313,247 @@ def test_retry_when_provider_down_and_auto_reply(env):
     page = agent.get("/inbox")
     assert page.status_code == 200 and "Inbox" in page.text
     assert '"/inbox"' in page.text and "Messaging channels" in login("admin").get("/settings").text
+
+
+# ------------------------------------------------------------------ 8.4.5: voice messages, files, WhatsApp calls
+def _recording(kind="webm", seconds=3) -> bytes:
+    """What a browser hands over: Chrome/Edge record WebM/Opus, Firefox Ogg/Opus, Safari MP4/AAC."""
+    import shutil
+    codec = {"webm": ["-c:a", "libopus"], "ogg": ["-c:a", "libopus"], "m4a": ["-c:a", "aac"]}[kind]
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "r." + kind)
+        subprocess.run([shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
+                        "-ac", "2", *codec, out], check=True)
+        return open(out, "rb").read()
+
+
+def _probe(data: bytes) -> dict:
+    import shutil
+    with tempfile.NamedTemporaryFile(suffix=".ogg") as f:
+        f.write(data)
+        f.flush()
+        r = subprocess.run([shutil.which("ffprobe"), "-v", "error", "-show_entries", "stream=codec_name,channels,sample_rate:format=format_name,duration",
+                            "-of", "json", f.name], capture_output=True, text=True, check=True)
+    j = json.loads(r.stdout)
+    return {"codec": j["streams"][0]["codec_name"], "channels": j["streams"][0]["channels"], "format": j["format"]["format_name"],
+            "seconds": float(j["format"]["duration"])}
+
+
+needs_ffmpeg = pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="ffmpeg not installed")
+
+
+@needs_ffmpeg
+def test_voice_messages_in_and_out_whatsapp_and_telegram(env):
+    setup_all(env)
+    prov, c = env["prov"], TestClient(app)
+    ogg = channels.to_voice(_recording("webm", 4))
+    # customer sends a WhatsApp voice note
+    prov.blobs["voiceA"] = ("audio/ogg; codecs=opus", ogg)
+    m = wa_msg("15557770001", "", "wamid.V1", name="Voice Customer", type="audio", audio={"id": "voiceA", "mime_type": "audio/ogg; codecs=opus", "voice": True})
+    del m["entry"][0]["changes"][0]["value"]["messages"][0]["text"]
+    assert wa_post(c, m).json()["messages"] == 1
+    agent = login("agent")
+    conv = next(i for i in agent.get("/api/inbox?view=unassigned&channel=whatsapp").json()["items"] if i["name"] == "Voice Customer")
+    assert conv["preview"] == "🎤 Voice message"
+    f = agent.get(f"/api/inbox/{conv['id']}").json()["messages"][0]["files"][0]
+    assert f["voice"] and f["type"] == "audio/ogg" and f["seconds"] == 4
+    # agent answers with a recorded voice message (Chrome's WebM, Firefox's Ogg and Safari's MP4 all work)
+    for kind in ("webm", "ogg", "m4a"):
+        r = agent.post(f"/api/inbox/{conv['id']}/media", files={"file": ("recording." + kind, _recording(kind, 3), "audio/" + kind)},
+                       data={"voice": "true"}, headers=H)
+        assert r.status_code == 200 and r.json()["status"] == "sent", r.text
+        sent = prov.wa_sent[-1]
+        assert sent["type"] == "audio" and sent["audio"]["voice"] is True
+        typ, data = prov.wa_media[sent["audio"]["id"]]
+        assert typ == "audio/ogg"
+        p = _probe(data)
+        assert p["codec"] == "opus" and p["channels"] == 1 and p["format"] == "ogg" and 2.5 < p["seconds"] < 3.6     # what WhatsApp needs
+    msgs = agent.get(f"/api/inbox/{conv['id']}").json()["messages"]
+    assert msgs[-1]["files"][0]["voice"] and msgs[-1]["files"][0]["seconds"] == 3
+    bad = agent.post(f"/api/inbox/{conv['id']}/media", files={"file": ("x.webm", b"not audio at all", "audio/webm")}, data={"voice": "true"}, headers=H)
+    assert bad.status_code == 422 and "Record it again" in bad.json()["error"]
+    # Telegram: customer voice in, agent voice out with sendVoice
+    prov.blobs["tgvoice1"] = ("audio/ogg", ogg)
+    prov.tg_message(6161, "", first="Tsion", last="Haile", username="tsion_h", voice={"file_id": "tgvoice1", "duration": 4, "mime_type": "audio/ogg"})
+    with dbm._Session() as db:
+        channels.telegram_poll(db)
+    tconv = next(i for i in agent.get("/api/inbox?view=unassigned&channel=telegram").json()["items"] if i["handle"] == "@tsion_h")
+    tf = agent.get(f"/api/inbox/{tconv['id']}").json()["messages"][0]["files"][0]
+    assert tf["voice"] and tf["seconds"] == 4
+    first = agent.get(f"/api/inbox/{tconv['id']}").json()["messages"][0]
+    assert agent.get(f"/api/inbox/files/{first['id']}/{tf['name']}").content[:4] == b"OggS"
+    r = agent.post(f"/api/inbox/{tconv['id']}/media", files={"file": ("recording.webm", _recording("webm", 2), "audio/webm")}, data={"voice": "true"}, headers=H)
+    assert r.json()["status"] == "sent"
+    tv = prov.tg_files[-1]
+    assert tv["method"] == "sendVoice" and tv["chat_id"] == 6161 and tv["_file"]["field"] == "voice" and tv["_file"]["data"][:4] == b"OggS"
+    assert tv["duration"] == "2"
+
+
+def test_files_out_on_every_channel(env):
+    setup_all(env)
+    prov, relay = env["prov"], env["relay"]
+    from .channel_fakes import PNG
+    prov.tg_message(4343, "send me the form", username="formguy")
+    with dbm._Session() as db:
+        channels.telegram_poll(db)
+    agent = login("agent")
+    tc = next(i for i in agent.get("/api/inbox?view=unassigned&channel=telegram").json()["items"] if i["handle"] == "@formguy")
+    r = agent.post(f"/api/inbox/{tc['id']}/media", files={"file": ("form.pdf", b"%PDF-1.4 form", "application/pdf")}, data={"caption": "Here is the form"}, headers=H)
+    assert r.json()["status"] == "sent"
+    assert prov.tg_files[-1]["method"] == "sendDocument" and prov.tg_files[-1]["caption"] == "Here is the form"
+    r = agent.post(f"/api/inbox/{tc['id']}/media", files={"file": ("photo.png", PNG, "image/png")}, headers=H)
+    assert prov.tg_files[-1]["method"] == "sendPhoto"
+    # WhatsApp: image with caption, document with file name
+    c = TestClient(app)
+    wa_post(c, wa_msg("15557770002", "Need the receipt", "wamid.F1", name="File Customer"))
+    wc = next(i for i in agent.get("/api/inbox?view=unassigned&channel=whatsapp").json()["items"] if i["name"] == "File Customer")
+    agent.post(f"/api/inbox/{wc['id']}/media", files={"file": ("receipt.png", PNG, "image/png")}, data={"caption": "Your receipt"}, headers=H)
+    assert prov.wa_sent[-1]["type"] == "image" and prov.wa_sent[-1]["image"]["caption"] == "Your receipt"
+    agent.post(f"/api/inbox/{wc['id']}/media", files={"file": ("statement.pdf", b"%PDF-1.4 x", "application/pdf")}, headers=H)
+    assert prov.wa_sent[-1]["type"] == "document" and prov.wa_sent[-1]["document"]["filename"] == "statement.pdf"
+    msgs = agent.get(f"/api/inbox/{wc['id']}").json()["messages"]
+    assert msgs[-1]["files"][0]["name"] == "statement.pdf" and agent.get(f"/api/inbox/files/{msgs[-1]['id']}/statement.pdf").content == b"%PDF-1.4 x"
+    big = agent.post(f"/api/inbox/{wc['id']}/media", files={"file": ("big.bin", b"0" * (16 * 1024 * 1024 + 1), "application/octet-stream")}, headers=H)
+    assert big.status_code == 413
+    # email: the file is attached to the reply
+    r = agent.post("/api/inbox/new", json={"channel": "email", "to": "files@example.com", "subject": "Documents", "text": "Hello"}, headers=H)
+    assert r.status_code == 200, r.text
+    eid = r.json()["id"]
+    assert agent.get(f"/api/inbox/{eid}").json()["subject"] == "Documents"          # the answer names the new conversation
+    r = agent.post(f"/api/inbox/{eid}/media", files={"file": ("contract.pdf", b"%PDF-1.4 c", "application/pdf")}, data={"caption": "Attached."}, headers=H)
+    assert r.status_code == 200 and r.json()["status"] == "sent", r.text
+    sent = message_from_bytes(relay.mail[-1][1], policy=policy.default)
+    att = [p for p in sent.iter_attachments()]
+    assert att[0].get_filename() == "contract.pdf" and att[0].get_content() == b"%PDF-1.4 c"
+
+
+def test_whatsapp_calls_setup_pbx_and_call_log(env, tmp_path):
+    import ssl
+    import threading
+    adm, _ = setup_all(env)
+    prov = env["prov"]
+    # incomplete: refused with a sentence
+    r = adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "calls": True}}}, headers=H)
+    assert r.status_code == 422 and "business number" in r.json()["error"]
+    r = adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "business_number": "+1 202 555 0100", "sip_host": "localhost"}}}, headers=H)
+    assert r.status_code == 422 and "host name" in r.json()["error"]          # "localhost" isn't a public name
+    r = adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "business_number": "+1 202 555 0100", "sip_host": "pbx.fastpay.example"}}}, headers=H)
+    assert r.status_code == 200
+    # turn on at Meta: SIP to our host, SDES, G.711; the password is fetched and sealed for the PBX
+    r = adm.post("/api/system/channels/whatsapp-calls/on", headers=H)
+    assert r.status_code == 200, r.text
+    cl = prov.wa_settings["calling"]
+    assert cl["status"] == "ENABLED" and cl["srtp_key_exchange_protocol"] == "SDES" and cl["audio"]["additional_codecs"] == ["PCMU", "PCMA"]
+    assert cl["sip"] == {"status": "ENABLED", "servers": [{"hostname": "pbx.fastpay.example", "port": 5061}]}
+    st = r.json()["config"]["whatsapp"]
+    assert st["secrets_set"]["sip_password"] and "Meta-SIP-pass" not in json.dumps(r.json())
+    adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "calls": True}}}, headers=H)
+    from app import pbx, trunks
+    with dbm._Session() as db:
+        w = channels.cfg(db)["whatsapp"]
+        assert trunks.unseal(w["secrets"]["sip_password"][3:]) == "Meta-SIP-pass;7"
+        b = pbx.bundle(db)
+    pj, dp = b["files"]["fastpay_pjsip.conf"], b["files"]["fastpay_dialplan.conf"]
+    assert b["firewall"]["whatsapp_calls"] is True
+    assert "[12025550100]" in pj and "aors = 12025550100" in pj and "identify_by = auth_username" in pj and "username = 12025550100" in pj and "media_encryption = sdes" in pj
+    assert "from_domain = pbx.fastpay.example" in pj and "contact = sip:wa.meta.vc:5061\\;transport=tls" in pj and "@@SECRET:" in pj
+    assert "Meta-SIP-pass" not in pj                                           # only the sealed value travels
+    acl = pj[pj.index("[acl-sip]"):]
+    assert acl.index("@@META_PERMITS@@") < acl.index("permit")                # Meta's ranges go into the SIP access list
+    assert "[from-whatsapp]" in dp and "Goto(from-trunk,${EXTEN},1)" in dp and "_*95XXXXXXXX" in dp and "PJSIP/${CC_WA_TO}@12025550100" in dp
+    # an agent's call: a one-use code for that agent's phone only; the number never reaches the page
+    agent = login("agent")
+    c = TestClient(app)
+    wa_post(c, wa_msg("15557770003", "Please call me", "wamid.C1", name="Call Customer"))
+    cid = next(i for i in agent.get("/api/inbox?view=unassigned&channel=whatsapp").json()["items"] if i["name"] == "Call Customer")["id"]
+    conv = agent.get(f"/api/inbox/{cid}").json()
+    assert conv["wa_calls"] is True
+    d = agent.post(f"/api/inbox/{cid}/call", headers=H).json()
+    assert d["dial"].startswith("*95") and len(d["dial"]) == 11 and "15557770003" not in json.dumps(d)
+    with dbm._Session() as db:
+        from app.models import User
+        from app.phone import extension
+        ext = extension(db, db.scalar(select(User).where(User.username == "agent")))
+        assert channels.dial_lookup(db, d["dial"][3:], "9999") == ""         # another phone: nothing (and the code is used up)
+    d = agent.post(f"/api/inbox/{cid}/call", headers=H).json()
+    with dbm._Session() as db:
+        assert channels.dial_lookup(db, d["dial"][3:], ext) == "+15557770003"
+        assert channels.dial_lookup(db, d["dial"][3:], ext) == ""             # one use
+    # ask permission to call; the customer's answer shows in the thread
+    r = agent.post(f"/api/inbox/{cid}/call-permission", json={}, headers=H)
+    assert r.json()["status"] == "sent" and prov.wa_sent[-1]["interactive"]["type"] == "call_permission_request"
+    rep = wa_msg("15557770003", "", "wamid.C2", name="Call Customer", type="interactive",
+                 interactive={"type": "call_permission_reply", "call_permission_reply": {"response": "accept", "expiration_timestamp": int(time.time()) + 7 * 86400}})
+    del rep["entry"][0]["changes"][0]["value"]["messages"][0]["text"]
+    wa_post(c, rep)
+    assert agent.get(f"/api/inbox/{cid}").json()["messages"][-1]["body"].startswith("The customer allowed WhatsApp calls until")
+    # the PBX reports calls: a missed call from the customer and an answered call show in the conversation
+    from app.fastagi import _call_end
+    now = int(time.time())
+    with dbm._Session() as db:
+        _call_end(db, {"uniqueid": "wa-1", "direction": "in", "via": "whatsapp", "caller": "+15557770003", "t0": str(now - 60), "end": str(now - 50),
+                       "queue": "CS-English", "member": "", "qstart": str(now - 58), "holdtime": "8"})
+        _call_end(db, {"uniqueid": "wa-2", "direction": "in", "via": "whatsapp", "caller": "+15557770003", "t0": str(now - 200), "end": str(now),
+                       "queue": "CS-English", "member": f"PJSIP/{ext}", "qstart": str(now - 190), "holdtime": "10"})
+        _call_end(db, {"uniqueid": "wa-3", "direction": "out", "via": "whatsapp", "wa_to": "+15557770003", "agent_ext": ext, "t0": str(now), "end": str(now + 75),
+                       "answered": "70"})
+        db.commit()
+    msgs = agent.get(f"/api/inbox/{cid}").json()["messages"]
+    calls = [m for m in msgs if m["status"] == "call"]
+    assert [m["body"] for m in calls] == ["WhatsApp call from the customer · 3:00 · answered by Agent Demo", "Missed WhatsApp call from the customer",
+                                          "WhatsApp call to the customer · 1:10 · by Agent Demo"]          # in the order they happened
+    with dbm._Session() as db:
+        assert channels.call_logged(db, {"uniqueid": "wa-2", "direction": "in", "via": "whatsapp", "caller": "+15557770003"}) is None   # reported once
+    # TLS check: the same test Meta does (certificate must match the host name)
+    d = tmp_path
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=DNS:localhost", "-keyout", d / "k.pem", "-out", d / "c.pem"], check=True, capture_output=True)
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ctx.load_cert_chain(d / "c.pem", d / "k.pem")
+    import socket as so
+    srv = so.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+    port = srv.getsockname()[1]
+
+    def serve():
+        for _ in range(2):
+            try:
+                cn, _ = srv.accept()
+                ctx.wrap_socket(cn, server_side=True).close()
+            except OSError:
+                pass
+    threading.Thread(target=serve, daemon=True).start()
+    os.environ["CC_SMTP_TEST_CA"] = str(d / "c.pem")
+    ok = channels.tls_check("localhost", port)
+    assert ok["ok"] and "valid certificate" in ok["detail"]
+    os.environ["CC_SMTP_TEST_CA"] = env.get("ca", os.environ["CC_SMTP_TEST_CA"])
+    srv.close()
+    assert not channels.tls_check("localhost", 9)["ok"]
+    # switching off at Meta
+    assert adm.post("/api/system/channels/whatsapp-calls/off", headers=H).status_code == 200 and prov.wa_settings["calling"]["status"] == "DISABLED"
+    adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "calls": False}}}, headers=H)
+    with dbm._Session() as db:
+        dp = pbx.bundle(db)["files"]["fastpay_dialplan.conf"]
+    assert "exten => _*95X.,1,Playback(ss-noservice)" in dp and "PJSIP/${CC_WA_TO}@" not in dp
+
+
+def test_call_straight_to_a_person_counts_as_answered(env):
+    """A WhatsApp number routed straight to an extension (no queue): Dial() answers, the PBX reports peer + talk time."""
+    from app.fastagi import _call_end
+    from app.models import Call, User
+    from app.phone import extension
+    setup_all(env)
+    now = int(time.time())
+    with dbm._Session() as db:
+        ext = extension(db, db.scalar(select(User).where(User.username == "agent")))
+        _call_end(db, {"uniqueid": "wa-direct-1", "direction": "in", "via": "whatsapp", "caller": "+15557770009", "t0": str(now - 30), "end": str(now),
+                       "member": "", "peer": f"PJSIP/{ext}-0000000a", "talk": "24"})
+        _call_end(db, {"uniqueid": "wa-direct-2", "direction": "in", "via": "whatsapp", "caller": "+15557770009", "t0": str(now - 20), "end": str(now),
+                       "member": "", "peer": f"PJSIP/{ext}-0000000b", "talk": ""})                    # rang, nobody answered
+        db.commit()
+        rows = {m.external_id: m.body for m in db.scalars(select(ChannelMessage).where(ChannelMessage.external_id.in_(["call:wa-direct-1", "call:wa-direct-2"])))}
+        assert rows == {"call:wa-direct-1": "WhatsApp call from the customer · 0:24 · answered by Agent Demo",
+                        "call:wa-direct-2": "Missed WhatsApp call from the customer"}
+        call = db.scalar(select(Call).where(Call.external_id == "wa-direct-1"))
+        assert call.handled_by == "human" and call.agent_id and call.handle_s == 24                       # reports count it too

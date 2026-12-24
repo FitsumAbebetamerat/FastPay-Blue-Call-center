@@ -2,6 +2,27 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.5 (24 December 2026): voice on WhatsApp and Telegram
+
+Voice and text on both channels: voice messages both ways on WhatsApp and Telegram, WhatsApp voice calls both ways through the phone system, and files from agents.
+
+**Changed**
+- **Voice messages, both ways.** Customers' WhatsApp and Telegram voice notes play in the Inbox with their length. Agents press **Voice**, speak, listen back, and send: the recording (WebM from Chrome and Edge, Ogg from Firefox, MP4 from Safari) is converted on the server to Ogg Opus mono, so it arrives as a real voice message (play button, waveform, speed control): WhatsApp `audio` with `voice: true` after a media upload, Telegram `sendVoice` with its length. Up to 15 minutes.
+- **Files from agents** on every channel: photos (shown as photos), PDFs and other documents (WhatsApp `document` with the file name, Telegram `sendDocument`), video and audio, with the reply text as the caption; email replies carry the files as attachments. Up to 16 MB.
+- **WhatsApp voice calls into the phone system** (Meta Calling API over SIP): customers press the call button in WhatsApp; Meta calls the phone system over TLS (port 5061) and signs in with the business number and Meta's SIP password; media is SRTP (SDES) with G.711. The call then follows the WhatsApp number's route on Phone system › Numbers (the IVR if it isn't listed): queues, agents' browser phones, recording, reports, screen pop.
+- **Agents call customers back on WhatsApp** with **Call** in the conversation. The browser phone dials a one-use code (2 minutes, that agent's phone only); the customer's number never reaches the page, and only Inbox customers can be called. **Ask to call** sends Meta's call-permission request; the customer's answer shows in the conversation.
+- Every WhatsApp call, answered or missed, in or out, appears in the customer's WhatsApp conversation with its length and who took it; a missed call opens the conversation as unread, and a call from the customer reopens WhatsApp's 24-hour window.
+- **System settings › Messaging channels › WhatsApp voice calls**: business number, phone system address, SIP password; **Turn on calls at Meta** (sets SIP to this phone system, SDES and G.711 at Meta, and fetches the SIP password), **Get password from Meta**, **Check calls** (the certificate test Meta does, Meta's settings, the password, Meta's address ranges on the phone server) and **Turn off at Meta**.
+- Phone server: downloads Meta's address ranges (AS32934, from RIPEstat, once a day, last good list kept) and lets them through the SIP access list and the firewall only while WhatsApp calls are on. SIP endpoint identification now also matches by the sign-in name (WhatsApp).
+- Fixed: starting a **New message** opened the wrong conversation (the answer gave the message's id). Messages keep their order when a provider's time has whole seconds. Calls sent straight to a person (a number routed to an extension, no queue) now count as answered in reports instead of abandoned.
+- Installer: adds ffmpeg (voice messages) on install and update.
+
+**Tested**
+- 4 new tests (178 platform tests pass): voice notes in from both channels; voice out from Chrome, Firefox and Safari recordings, checked as Ogg Opus mono of the right length; files out on all three channels; WhatsApp calls setup at Meta, the sealed password, the generated phone-system config and access list, one-use call codes, call permission request and reply, call logging (answered, missed, outgoing, answered without a queue).
+- On the running system with real Asterisk 24, a stand-in for Meta's SIP server and the browser phone: a WhatsApp call came in over TLS with digest sign-in and SRTP, rang the agent on the Inbox page and connected (342/338 voice packets, none lost); the agent recorded a voice message in the browser and it went out as a WhatsApp voice message (Ogg Opus, mono, 4 s); the agent pressed Call and reached the customer on WhatsApp (440/440 packets); a Telegram customer's voice note played in the Inbox and the agent's recorded answer went out with sendVoice.
+
+**Known limits**: not yet connected to the real Meta or Telegram (the stand-ins follow their published APIs). Meta allows calling only on numbers that can message 2,000+ customers a day; calls from the business are not allowed from US or Canadian business numbers and need the customer's permission. WhatsApp calls need a public host name with a certificate from a public CA on the phone server. Telegram bots can't make or take calls (Telegram's rule): Telegram has voice messages only. Downloading Meta's address ranges couldn't be tried from here (no internet access to RIPEstat).
+
 ## 8.4.4 (24 December 2026): WhatsApp, Telegram and email in one Inbox
 
 Customers can now write to the contact center on WhatsApp, Telegram and email, and agents answer everything from one **Inbox**, next to their calls.

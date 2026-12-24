@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
@@ -43,9 +43,18 @@ def _row(db: Session, conv: Conversation, user: User, last: ChannelMessage | Non
     return {"id": conv.id, "channel": conv.channel, "name": conv.contact_name or _mask_handle(conv, user), "handle": _mask_handle(conv, user),
             "subject": conv.subject, "status": conv.status, "assigned_to": conv.assigned_to, "unread": conv.unread, "customer_id": conv.customer_id,
             "last_at": conv.last_message_at.isoformat() + "Z", "window": channels.window(conv),
-            "preview": ((("You: " if last.direction == "out" else "") + (last.body or ("📎 " + ", ".join(a.get("name", "") for a in last.attachments or [])))
-                         )[:140] if last else ""),
+            "preview": _preview(last),
             "last_dir": last.direction if last else None}
+
+
+def _preview(last: ChannelMessage | None) -> str:
+    if not last:
+        return ""
+    if last.status == "call":
+        return "📞 " + last.body[:130]
+    files = [a for a in last.attachments or [] if "name" in a]
+    what = last.body or ("🎤 Voice message" if any(a.get("voice") for a in files) else "📎 " + ", ".join(a["name"] for a in files) if files else "")
+    return (("You: " if last.direction == "out" else "") + what)[:140]
 
 
 def _get(db: Session, cid: str, user: User) -> Conversation:
@@ -108,13 +117,16 @@ def conversation(cid: str, user: User = Depends(require(*INBOX_ROLES)), db: Sess
     case = db.get(Case, conv.case_id) if conv.case_id else None
     return {**_row(db, conv, user), "messages": [{
         "id": m.id, "dir": m.direction, "body": m.body, "author": m.author, "status": m.status, "error": m.error, "template": m.template,
-        "at": m.created_at.isoformat() + "Z", "files": [a for a in (m.attachments or []) if "name" in a]} for m in msgs],
+        "at": m.created_at.isoformat() + "Z", "files": [a for a in (m.attachments or []) if "name" in a],
+        "call": next((a["call"] for a in (m.attachments or []) if "call" in a), None),
+        "asks_call": any(a.get("interactive") == "call_permission_request" for a in (m.attachments or []))} for m in msgs],
         "customer": _cust_row(cust, user) | {"risk": cust.risk_level} if cust else None,
         "case": {"id": case.id, "status": case.status, "category": case.category, "priority": case.priority} if case else None,
         "earlier": [{"id": e.id, "channel": e.channel, "status": e.status, "at": e.last_message_at.isoformat() + "Z", "subject": e.subject}
                     for e in earlier if user.role != "agent" or e.assigned_to in (None, user.username)],
         "templates": c["whatsapp"]["templates"] if conv.channel == "whatsapp" else [],
         "quick_replies": c["general"]["quick_replies"], "can_assign": user.role in LEADS,
+        "wa_calls": conv.channel == "whatsapp" and channels.calls_on(c), "voice_ok": channels.shutil.which("ffmpeg") is not None,
         "case_types": list(settings_store.get(db, "sla")["category_priority"])}
 
 
@@ -133,6 +145,68 @@ def reply(cid: str, request: Request, text: str = Body("", embed=True), template
     audit(db, user, "message_sent", conv.id, f"{conv.channel} {m.status}" + (f" template {template}" if template else ""), _ip(request))
     db.commit()
     return _reply_out(m)
+
+
+@router.post("/inbox/{cid}/media")
+async def media(cid: str, request: Request, file: UploadFile = File(...), caption: str = Form("", max_length=1024), voice: bool = Form(False),
+                user: User = Depends(require(*INBOX_ROLES)), db: Session = Depends(get_db)):
+    """A file or a recorded voice message from the agent. Voice recordings are converted to Ogg Opus (what WhatsApp and Telegram
+    show as a voice message, with the play button and waveform)."""
+    from starlette.concurrency import run_in_threadpool
+    conv = _get(db, cid, user)
+    data = await file.read(channels.MAX_FILE + 1)
+    if len(data) > channels.MAX_FILE:
+        raise HTTPException(413, f"Files can be up to {channels.MAX_FILE // 1024 // 1024} MB.")
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", file.filename or "file")[:80] or "file"
+    ctype = (file.content_type or "application/octet-stream").split(";")[0].strip()
+    try:
+        if voice:
+            ogg = await run_in_threadpool(channels.to_voice, data)
+            secs = channels.ogg_seconds(ogg)
+            if secs < 1:
+                raise channels.Invalid("The recording is empty: hold the microphone button a little longer.")
+            files = [(f"voice-{datetime.utcnow():%Y%m%d-%H%M%S}.ogg", ogg, "audio/ogg", {"voice": True, "seconds": secs})]
+        else:
+            if conv.channel != "email" and ctype in ("application/x-msdownload", "application/x-sh", "application/x-executable"):
+                raise channels.Invalid("Programs can't be sent.")
+            files = [(name, data, ctype)]
+        m = await run_in_threadpool(channels.send, db, conv, user, caption.strip(), files=files)
+    except channels.Invalid as e:
+        raise HTTPException(422, str(e))
+    audit(db, user, "message_sent", conv.id, f"{conv.channel} {'voice' if voice else 'file'} {m.status}", _ip(request))
+    db.commit()
+    return _reply_out(m)
+
+
+@router.post("/inbox/{cid}/call-permission")
+def ask_call(cid: str, request: Request, text: str = Body("", embed=True, max_length=1024), user: User = Depends(require(*INBOX_ROLES)),
+             db: Session = Depends(get_db)):
+    """WhatsApp: ask the customer for permission to call them (Meta's rule for calls from the business)."""
+    conv = _get(db, cid, user)
+    if not channels.calls_on(channels.cfg(db)):
+        raise HTTPException(422, "WhatsApp calls aren't switched on (System settings > Messaging channels).")
+    try:
+        m = channels.send(db, conv, user, text.strip() or "We'd like to call you on WhatsApp about your request. May we call you?",
+                          interactive="call_permission_request")
+    except channels.Invalid as e:
+        raise HTTPException(422, str(e))
+    audit(db, user, "message_sent", conv.id, f"whatsapp call permission request {m.status}", _ip(request))
+    db.commit()
+    return _reply_out(m)
+
+
+@router.post("/inbox/{cid}/call")
+def call(cid: str, request: Request, user: User = Depends(require(*INBOX_ROLES)), db: Session = Depends(get_db)):
+    """WhatsApp: what this agent's browser phone dials to call the customer (a one-use code, not the number)."""
+    from .phone import extension
+    conv = _get(db, cid, user)
+    if conv.channel != "whatsapp" or not channels.calls_on(channels.cfg(db)):
+        raise HTTPException(422, "WhatsApp calls aren't switched on (System settings > Messaging channels).")
+    ext = extension(db, user)
+    code = channels.dial_code(db, conv, ext)
+    audit(db, user, "whatsapp_call", conv.id, "call started from the Inbox", _ip(request))
+    db.commit()
+    return {"dial": "*95" + code, "label": conv.contact_name or "WhatsApp customer"}
 
 
 @router.post("/inbox/{cid}/note")
@@ -242,7 +316,7 @@ def start(request: Request, channel: str = Body(..., embed=True, pattern="^(what
         raise HTTPException(422, str(e))
     audit(db, user, "conversation_started", conv.id, f"{channel} {m.status}", _ip(request))
     db.commit()
-    return {"id": conv.id, **_reply_out(m)}
+    return {**_reply_out(m), "id": conv.id, "message_id": m.id}   # id = the new conversation (the page opens it)
 
 
 @router.post("/inbox/messages/{mid}/retry")
@@ -312,6 +386,73 @@ def test_channel(channel: str, request: Request, user: User = Depends(require("a
     audit(db, user, "channel_test", channel, ("ok " if r["ok"] else "failed ") + r["detail"][:200], _ip(request))
     db.commit()
     return r | _state(db, request)
+
+
+@router.post("/system/channels/whatsapp-calls/{action}")
+def wa_calls_setup(action: str, request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """on / off: switch calling at Meta (SIP to this phone system); password: fetch Meta's SIP password; check: TLS + Meta + PBX."""
+    try:
+        if action in ("on", "off"):
+            channels.meta_apply(db, action == "on")
+            detail = ("Meta now sends WhatsApp calls to " + channels.cfg(db)["whatsapp"]["sip_host"] + ":5061. Next: Get password from Meta."
+                      if action == "on" else "Calling is switched off at Meta: customers no longer see the call button.")
+            if action == "on":
+                try:
+                    channels.meta_password(db, user.username)
+                    detail = "Meta now sends WhatsApp calls to this phone system, and its SIP password is saved. Switch “WhatsApp calls” on and save."
+                except channels.Invalid:
+                    pass
+        elif action == "password":
+            channels.meta_password(db, user.username)
+            detail = "Meta's SIP password is saved (encrypted). The phone system uses it within a minute."
+        elif action == "check":
+            r = _calls_check(db)
+            audit(db, user, "channel_test", "whatsapp_calls", r["detail"][:200], _ip(request))
+            db.commit()
+            return r | _state(db, request)
+        else:
+            raise HTTPException(404, "Unknown action")
+    except channels.SendError as e:
+        raise HTTPException(422, e.why)
+    except channels.Invalid as e:
+        raise HTTPException(422, str(e))
+    audit(db, user, "setting_changed", "channels", f"whatsapp calls {action}", _ip(request))
+    db.commit()
+    return {"ok": True, "detail": detail} | _state(db, request)
+
+
+def _calls_check(db: Session) -> dict:
+    c = channels.cfg(db)
+    w = c["whatsapp"]
+    lines, ok = [], True
+    if not w.get("sip_host"):
+        return {"ok": False, "detail": "Enter the phone system address (its public host name) and save."}
+    t = channels.tls_check(w["sip_host"], w.get("sip_port") or 5061)
+    lines.append(("✓ " if t["ok"] else "✗ ") + t["detail"])
+    ok &= t["ok"]
+    try:
+        st = channels.meta_calling_state(db)
+        good = st["status"] == "ENABLED" and st["sip"] == "ENABLED" and w["sip_host"] in st["servers"]
+        lines.append(("✓ " if good else "✗ ") + f"Meta: calling {str(st['status']).lower()}, SIP {str(st['sip']).lower()}"
+                     + (f" to {', '.join(st['servers'])}" if st["servers"] else "") + (f", codecs {'/'.join(st['codecs'])}" if st["codecs"] else "")
+                     + ("" if good else " — press “Turn on calls at Meta”."))
+        ok &= good
+    except channels.SendError as e:
+        lines.append("✗ Meta: " + e.why)
+        ok = False
+    sec = (w.get("secrets") or {}).get("sip_password")
+    lines.append("✓ SIP password from Meta saved." if sec else "✗ No SIP password yet: press “Get password from Meta”.")
+    ok &= bool(sec)
+    pst = settings_store.get(db, "pbx_status")
+    if channels.calls_on(c):
+        n = int(pst.get("meta_ranges") or 0)
+        lines.append(f"✓ The phone server lets Meta's {n} address ranges through." if n else
+                     "✗ The phone server hasn't loaded Meta's address ranges yet (it downloads them within a minute; it needs https to stat.ripe.net).")
+        ok &= bool(n)
+    else:
+        lines.append("✗ “WhatsApp calls” is switched off here: tick it and save.")
+        ok = False
+    return {"ok": ok, "detail": "\n".join(lines)}
 
 
 # ------------------------------------------------------------------ WhatsApp webhook (called by Meta)

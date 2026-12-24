@@ -126,6 +126,9 @@ def _call_end(db, facts):
     from .telephony import ingest_pbx_hangup
     ingest_pbx_hangup(db, facts)
     call_ended(db, facts.get("uniqueid", ""))
+    if facts.get("via") == "whatsapp":
+        from .channels import call_logged
+        call_logged(db, facts)                 # the call appears in the customer's WhatsApp conversation in the Inbox
 
 
 def _call_event(db, facts):
@@ -170,6 +173,13 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
                 m = re.search(r"\((.*)\)", rest)
                 facts["member"] = m.group(1) if m else ""
             await asyncio.to_thread(_run, _call_event, facts)
+            return
+        if agi.env.get("agi_network_script", "").strip("/").endswith("fastpay-wa-dial"):
+            # An agent's WhatsApp call from the Inbox: turn the one-use code into the customer's number (or nothing).
+            args = dict(agi.env.get(f"agi_arg_{i}", "").partition("=")[::2] for i in (1, 2))
+            from .channels import dial_lookup
+            to = await asyncio.to_thread(_run, dial_lookup, re.sub(r"\D", "", args.get("code", "")), re.sub(r"\D", "", args.get("ext", "")))
+            await agi.cmd(f'SET VARIABLE CC_WA_TO "{to if re.fullmatch(r"[+][0-9]{8,15}", to or "") else ""}"')
             return
         if agi.env.get("agi_network_script", "").strip("/").endswith("fastpay-call-end"):
             # Hang-up report from the [cc-report] hangup handler: facts arrive as AGI arguments (key=value).

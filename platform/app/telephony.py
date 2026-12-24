@@ -185,6 +185,8 @@ def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
     ext = (d.get("agent_ext") or "").strip()
     if not ext and (d.get("member") or "").upper().startswith("PJSIP/"):
         ext = d["member"].split("/", 1)[1].split("-")[0]
+    if not ext and d.get("direction") != "out" and _int(d.get("talk")) > 0 and (d.get("peer") or "").upper().startswith("PJSIP/"):
+        ext = d["peer"].split("/", 1)[1].split("-")[0]          # a number sent straight to a person (no queue): Dial() answered
     agent = db.get(User, int(ext) - base) if ext.isdigit() and int(ext) > base else None
     ev = {"external_id": uid, "started_at": datetime.fromtimestamp(t0 or end or 0, timezone.utc).isoformat() if (t0 or end) else None}
     if d.get("direction") == "out":
@@ -197,7 +199,7 @@ def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
         qstart = _int(d.get("qstart"))
         if agent:
             ev.update(handled_by="ai_then_human" if ai_used else "human", wait_s=hold,
-                      handle_s=max(0, end - (qstart + hold)) if qstart and end else None)
+                      handle_s=max(0, end - (qstart + hold)) if qstart and end else (_int(d.get("talk")) or None))
         elif not ai_used:  # the AI voice agent records its own calls; only fill in calls nobody else recorded
             ivr_done = None
             if d.get("ivr_session"):

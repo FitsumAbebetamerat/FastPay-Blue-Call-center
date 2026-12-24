@@ -217,6 +217,21 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
        <li>Save here, then in the app › WhatsApp › Configuration set the callback URL and verify token above and subscribe to <b>messages</b>.</li>
        <li>Create message templates in WhatsApp Manager; once approved, list them here. Agents need them to write first or after 24 hours.</li></ol></details>
       <div class="row"><button type="button" class="ghost" data-test="whatsapp">Test connection</button></div><p class="msgline" id="msg-whatsapp" role="status"></p>
+      <h3 style="margin-top:18px">WhatsApp voice calls <span class="pill" id="st-wacalls"></span></h3>
+      <p class="mute" style="font-size:13.5px">Customers press the call button in WhatsApp and the call comes into this phone system like any other: the WhatsApp number's route on <b>Phone system › Numbers</b> (the IVR if it isn't listed), queues, agents' browser phones, recording and reports. Agents call customers back from the Inbox.</p>
+      <label class="f sw"><span><input type="checkbox" name="wa_calls"> <b>WhatsApp calls switched on</b></span></label>
+      <div class="form2">
+       <label class="f">WhatsApp business number<input name="wa_business_number" placeholder="+1 202 555 0100"></label>
+       <label class="f">Phone system address <span class="hint">public host name with a CA certificate</span><input name="wa_sip_host" placeholder="pbx.fastpay.example" spellcheck="false"></label>
+       <label class="f">SIP password from Meta <span class="hint">or use “Get password from Meta”</span><input name="wa_sip_password" type="password" autocomplete="new-password"></label>
+      </div>
+      <div class="row"><button type="button" class="ghost" data-wacall="on">Turn on calls at Meta</button><button type="button" class="ghost" data-wacall="password">Get password from Meta</button><button type="button" class="ghost" data-wacall="check">Check calls</button><button type="button" class="ghost" data-wacall="off">Turn off at Meta</button></div>
+      <pre class="msgline" id="msg-wacalls" role="status" style="white-space:pre-wrap;font:inherit"></pre>
+      <details><summary class="mute">How to connect WhatsApp calls</summary><ol class="mute" style="font-size:13.5px;padding-left:18px">
+       <li>Meta allows calling on numbers that can message at least 2,000 customers a day. Calls from customers work in every country; calls from the business to customers are not allowed from US and Canadian business numbers, and need the customer's permission (“Ask to call” in the Inbox).</li>
+       <li>Give the phone server a public host name (e.g. pbx.fastpay.example) and a certificate from a public CA for it in <code>/etc/asterisk/keys/pbx.crt</code> and <code>pbx.key</code>. Open TCP 5061 and the RTP ports to Meta: the phone server downloads Meta's address ranges by itself.</li>
+       <li>Fill in the business number and host name, save, press <b>Turn on calls at Meta</b> (this also fetches the SIP password), tick <b>WhatsApp calls switched on</b>, save, then <b>Check calls</b>.</li>
+       <li>Optional: add the WhatsApp number on Phone system › Numbers to send its calls somewhere other than the IVR.</li></ol></details>
      </fieldset>
      <div>
      <fieldset><legend>Telegram <span class="pill" id="st-telegram"></span></legend>
@@ -333,6 +348,8 @@ const chRender=()=>{const c=CHS.config,f=$('#chForm'),w=c.whatsapp,t=c.telegram,
  f.wa_enabled.checked=w.enabled;['phone_number_id','business_account_id','display_number'].forEach(k=>f['wa_'+k].value=w[k]||'');
  f.wa_access_token.placeholder=w.secrets_set.access_token?'Saved (leave empty to keep)':'';f.wa_app_secret.placeholder=w.secrets_set.app_secret?'Saved (leave empty to keep)':'';
  $('#waHook').value=CHS.webhook_url;$('#waVerify').value=w.verify_token||'(created when you save)';
+ f.wa_calls.checked=!!w.calls;f.wa_business_number.value=w.business_number?'+'+w.business_number:'';f.wa_sip_host.value=w.sip_host||'';
+ f.wa_sip_password.placeholder=w.secrets_set.sip_password?'Saved (leave empty to keep)':'';const wc=$('#st-wacalls');wc.className='pill '+(w.calls&&w.secrets_set.sip_password?'good':'');wc.textContent=w.calls?'On':'Off';
  f.wa_templates.value=(w.templates||[]).map(x=>`${x.name} | ${x.language} | ${x.body}`).join('\n');
  f.tg_enabled.checked=t.enabled;f.tg_bot_token.placeholder=t.secrets_set.bot_token?'Saved (leave empty to keep)':'';$('#tgName').innerHTML=t.bot_username?`Bot: <a href="https://t.me/${esc(t.bot_username)}" target="_blank" rel="noopener">@${esc(t.bot_username)}</a>`:'';
  f.em_enabled.checked=m.enabled;['address','name','imap_host','imap_port','imap_security','auth','username','folder'].forEach(k=>f['em_'+k].value=m[k]??'');
@@ -342,19 +359,23 @@ const emAuth=()=>{const v=$('#chForm').em_auth.value;document.querySelectorAll('
 const chLoad=()=>ccFetch('/api/system/channels').then(d=>{CHS=d;chRender()});
 const chValue=extra=>{const f=$('#chForm'),split=(l,n)=>{const p=l.split('|').map(x=>x.trim());return p.length<n?null:[...p.slice(0,n-1),p.slice(n-1).join(' | ')]};
  const v={whatsapp:{enabled:f.wa_enabled.checked,phone_number_id:f.wa_phone_number_id.value.trim(),business_account_id:f.wa_business_account_id.value.trim(),display_number:f.wa_display_number.value.trim(),
+   calls:f.wa_calls.checked,business_number:f.wa_business_number.value.trim(),sip_host:f.wa_sip_host.value.trim(),
    templates:f.wa_templates.value.split('\n').map(l=>split(l,3)).filter(Boolean).map(([name,language,body])=>({name,language,body}))},
   telegram:{enabled:f.tg_enabled.checked},
   email:{enabled:f.em_enabled.checked,address:f.em_address.value.trim(),name:f.em_name.value.trim(),imap_host:f.em_imap_host.value.trim(),imap_port:f.em_imap_port.value,imap_security:f.em_imap_security.value,auth:f.em_auth.value,username:f.em_username.value.trim(),folder:f.em_folder.value.trim()},
   general:{auto_reply:f.auto_reply.checked,auto_reply_text:f.auto_reply_text.value,quick_replies:f.quick_replies.value.split('\n').map(l=>split(l,2)).filter(Boolean).map(([title,text])=>({title,text}))}};
- if(f.wa_access_token.value)v.whatsapp.access_token=f.wa_access_token.value;if(f.wa_app_secret.value)v.whatsapp.app_secret=f.wa_app_secret.value;
+ if(f.wa_access_token.value)v.whatsapp.access_token=f.wa_access_token.value;if(f.wa_sip_password.value)v.whatsapp.sip_password=f.wa_sip_password.value;if(f.wa_app_secret.value)v.whatsapp.app_secret=f.wa_app_secret.value;
  if(f.tg_bot_token.value)v.telegram.bot_token=f.tg_bot_token.value;if(f.em_password.value)v.email.password=f.em_password.value;
  if(extra)Object.assign(v.whatsapp,extra);return v};
-const chSave=(extra,msg)=>ccFetch('/api/system/channels',{method:'POST',body:JSON.stringify({value:chValue(extra)})}).then(d=>{CHS=d;['wa_access_token','wa_app_secret','tg_bot_token','em_password'].forEach(k=>$('#chForm')[k].value='');chRender();sayE('#chMsg',msg||'Saved.',true)}).catch(err=>sayE('#chMsg',err.message));
+const chSave=(extra,msg)=>ccFetch('/api/system/channels',{method:'POST',body:JSON.stringify({value:chValue(extra)})}).then(d=>{CHS=d;['wa_access_token','wa_app_secret','wa_sip_password','tg_bot_token','em_password'].forEach(k=>$('#chForm')[k].value='');chRender();sayE('#chMsg',msg||'Saved.',true)}).catch(err=>sayE('#chMsg',err.message));
 $('#chForm').addEventListener('submit',e=>{e.preventDefault();chSave()});
 $('#chForm').addEventListener('change',e=>{if(e.target.name==='em_auth')emAuth()});
 $('#waNewTok').addEventListener('click',()=>chSave({new_verify_token:true},'New verify token saved: paste it into Meta.'));
 document.addEventListener('click',e=>{const b=e.target.closest('[data-test]');if(!b)return;const ch=b.dataset.test;b.disabled=true;b.textContent='Testing…';
  ccFetch(`/api/system/channels/test/${ch}`,{method:'POST'}).then(r=>{CHS=r;chRender();sayE('#msg-'+ch,r.detail,r.ok)}).catch(err=>sayE('#msg-'+ch,err.message)).finally(()=>{b.disabled=false;b.textContent='Test connection'})});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wacall]');if(!b)return;const a=b.dataset.wacall,label=b.textContent,m=$('#msg-wacalls');b.disabled=true;b.textContent='Working…';
+ ccFetch(`/api/system/channels/whatsapp-calls/${a}`,{method:'POST'}).then(r=>{CHS=r;chRender();m.textContent=r.detail;m.className='msgline '+(r.ok?'ok':'bad')})
+  .catch(err=>{m.textContent=err.message;m.className='msgline bad'}).finally(()=>{b.disabled=false;b.textContent=label})});
 document.addEventListener('DOMContentLoaded',()=>{chLoad().catch(()=>{});if(location.hash==='#channels')setTimeout(()=>$('#channels').scrollIntoView(),300)});
 </script>
 </body>

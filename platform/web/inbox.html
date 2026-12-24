@@ -63,7 +63,7 @@ button:disabled{opacity:.55;cursor:default}
 .card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel)}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:13.5px}dt{color:var(--mute)}dd{margin:0;font-weight:550}
 .res{display:flex;flex-direction:column;gap:4px;margin-top:8px}.res button{justify-content:flex-start;text-align:left}
-.pill{font-size:12px;font-weight:650;padding:2px 9px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.pill{font-size:12px;font-weight:650;padding:2px 9px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
 .pill.open{color:var(--brand)}.pill.pending{color:light-dark(#b54708,#fdb022)}.pill.closed{color:var(--mute)}
 .pill.r-High,.pill.r-Critical{color:var(--danger)}
 .earl a{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
@@ -74,7 +74,21 @@ dialog::backdrop{background:rgb(0 0 0 / .35)}dialog form{display:flex;flex-direc
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}label.f input,label.f select,label.f textarea{font-weight:400;color:var(--ink)}
 .toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
 .back{display:none}
+.tools{display:flex;gap:6px;align-items:center}.tools button{min-height:36px;padding:4px 10px}
+.icon{width:18px;height:18px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chip{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 12px;font-size:13px;background:var(--soft)}
+.chip button{min-height:26px;padding:0 8px;background:transparent;color:var(--mute);border:0}
+.rec{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);background:color-mix(in srgb,var(--danger) 6%,var(--panel));border-radius:10px;padding:8px 12px}
+.rec .dotr{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:blink 1s infinite}.rec b{font-variant-numeric:tabular-nums}
+@keyframes blink{50%{opacity:.25}}
+.rec audio,.b audio{height:36px;max-width:260px;display:block}
+.voice{display:flex;flex-direction:column;gap:4px;margin:2px 0}.voice small{font-size:12px;color:var(--mute)}
+.b.call{align-self:center;max-width:86%;background:var(--soft);font-size:13.5px;text-align:center;border-style:dashed}
+.b.call.missed{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent)}
+button.callbtn{background:var(--wa);border-color:var(--wa)}
+@media(prefers-reduced-motion:reduce){.rec .dotr{animation:none}}
 [hidden]{display:none!important}
+@media(min-width:1281px){.compose{padding-right:84px}}   /* keep Send clear of the browser phone's corner card */
 @media(max-width:1280px){main{grid-template-columns:300px minmax(0,1fr)}.side{display:none}.side.show{display:flex;position:fixed;right:0;top:0;bottom:0;width:320px;z-index:20;box-shadow:-8px 0 24px rgb(0 0 0 / .15)}#custBtn{display:inline-flex!important}}
 @media(max-width:900px){body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);height:auto}aside{height:auto;padding:12px 14px}main{grid-template-columns:minmax(0,1fr);height:calc(100vh - 10px)}
  main.thread .col.list-col{display:none}main:not(.thread) .col.mid{display:none}.back{display:inline-flex}}
@@ -138,11 +152,13 @@ async function loadList(){
    :`<div class="empty">${none?(CC.user.role==='admin'?'No channels connected yet. Connect WhatsApp, Telegram or email on <a href="/settings#channels">System settings › Messaging channels</a>.':'No messaging channels are connected yet. Ask your administrator.'):view==='mine'?'Nothing assigned to you. Take one from <b>Unassigned</b>.':'No conversations here.'}</div>`;
 }
 
+const fmtS=s=>`${Math.floor((s||0)/60)}:${String((s||0)%60).padStart(2,'0')}`;
 function bubble(m){
-  const files=(m.files||[]).map(f=>f.skipped?`<div class="meta">📎 ${esc(f.name)} (too large)</div>`:f.type.startsWith('image/')?`<a href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener"><img src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" alt="${esc(f.name)}" loading="lazy"></a>`
+  if(m.status==='call'){const missed=m.call&&!m.call.answered;return `<div class="b call ${missed?'missed':''}">📞 ${esc(m.body)}<span class="meta">${esc(ccTime.time(m.at))}</span></div>`}
+  const files=(m.files||[]).map(f=>f.voice?`<div class="voice"><audio controls preload="none" src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}"></audio><small>🎤 Voice message${f.seconds?' · '+fmtS(f.seconds):''}</small></div>`:f.skipped?`<div class="meta">📎 ${esc(f.name)} (too large)</div>`:f.type.startsWith('image/')?`<a href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener"><img src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" alt="${esc(f.name)}" loading="lazy"></a>`
    :f.type.startsWith('audio/')?`<audio controls preload="none" src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}"></audio>`:`<a class="file" href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener">📎 ${esc(f.name)} <span class="who">${Math.max(1,Math.round(f.size/1024))} KB</span></a>`).join('');
   if(m.dir==='note')return `<div class="b note"><b>Internal note</b> · ${esc(m.author)}\n${esc(m.body)}<span class="meta">${esc(ccTime.time(m.at))} · customers don't see notes</span></div>`;
-  const meta=m.dir==='out'?`${esc(m.author==='auto-reply'?'Automatic reply':m.author)}${m.template?' · template '+esc(m.template):''} · ${esc(ccTime.time(m.at))} · ${tick(m)}${m.error?` — ${esc(m.error)} <button class="sm ghost" data-retry="${m.id}">Try again</button>`:''}`:esc(ccTime.time(m.at));
+  const meta=m.dir==='out'?`${esc(m.author==='auto-reply'?'Automatic reply':m.author)}${m.template?' · template '+esc(m.template):''}${m.asks_call?' · asked permission to call':''} · ${esc(ccTime.time(m.at))} · ${tick(m)}${m.error?` — ${esc(m.error)} <button class="sm ghost" data-retry="${m.id}">Try again</button>`:''}`:esc(ccTime.time(m.at));
   return `<div class="b ${m.dir}">${esc(m.body)}${files}<span class="meta">${meta}</span></div>`;
 }
 
@@ -154,7 +170,7 @@ function renderThread(keepDraft){
   const tplNeeded=w.applies&&!w.open;
   box.innerHTML=`<div class="thead"><button class="sm ghost back" data-act="back" aria-label="Back to list">‹</button><span class="ch ${c.channel}">${CH[c.channel][0]}</span>
    <div class="t"><b>${esc(c.name)}</b> <span class="pill ${c.status}">${STATUS[c.status]}</span><div>${esc(CH[c.channel][1])} · ${esc(c.handle)}${c.subject?' · '+esc(c.subject):''}</div></div>
-   <div class="acts">${assign}${closed?`<button class="sm ghost" data-act="open">Reopen</button>`:`<button class="sm ghost" data-act="close">Close</button>`}<button class="sm ghost" id="custBtn" data-act="cust" style="display:none">Customer</button></div></div>
+   <div class="acts">${c.wa_calls?`<button class="sm callbtn" data-act="call" title="Call the customer on WhatsApp from your browser phone">📞 Call</button><button class="sm ghost" data-act="askcall" title="WhatsApp asks the customer to allow calls from you">Ask to call</button>`:''}${assign}${closed?`<button class="sm ghost" data-act="open">Reopen</button>`:`<button class="sm ghost" data-act="close">Close</button>`}<button class="sm ghost" id="custBtn" data-act="cust" style="display:none">Customer</button></div></div>
    <div class="msgs" id="msgs">${msgs}</div>
    <div class="compose">
     ${tplNeeded&&mode==='reply'?`<div class="banner">More than 24 hours since the customer's last WhatsApp message${w.closes_at?'':''}. WhatsApp only allows an <b>approved template</b> now; the customer's reply opens the window again.</div>`:''}
@@ -162,12 +178,15 @@ function renderThread(keepDraft){
     <div class="ctabs" role="tablist"><button class="${mode==='reply'?'on':''}" data-mode="reply">Reply</button><button class="${mode==='note'?'on':''}" data-mode="note">Internal note</button></div>
     ${tplNeeded&&mode==='reply'?`<div class="crow"><select id="tplSel">${c.templates.length?c.templates.map(t=>`<option value="${esc(t.name)}">${esc(t.name)} (${esc(t.language)})</option>`).join(''):'<option value="">No templates — an administrator adds them</option>'}</select></div><div id="tplPrev" class="who"></div><div id="tplPar" class="crow"></div>`
      :`<textarea id="txt" rows="3" maxlength="4000" placeholder="${mode==='note'?'Note for colleagues (the customer doesn\'t see it)':'Write a reply… (Ctrl+Enter sends)'}">${esc(draft)}</textarea>`}
-    <div class="crow">${mode==='reply'&&!tplNeeded?`<select id="qr" aria-label="Quick replies"><option value="">Quick replies…</option>${c.quick_replies.map((q,i)=>`<option value="${i}">${esc(q.title)}</option>`).join('')}</select>`:''}<span class="sp"></span>
+    ${mode==='reply'&&!tplNeeded?`<div id="recBox"></div>${PEND?`<div><span class="chip">📎 ${esc(PEND.name)} · ${Math.max(1,Math.round(PEND.size/1024))} KB<button data-act="unpend" aria-label="Remove the file">✕</button></span> <span class="who">The text above goes with it as a caption.</span></div>`:''}`:''}
+    <div class="crow">${mode==='reply'&&!tplNeeded?`<span class="tools"><button class="sm ghost" data-act="attach" title="Attach a photo or file (up to 16 MB)"><svg class="icon" viewBox="0 0 24 24"><path d="M21 12.5l-8.5 8.5a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.3-8.3"/></svg> File</button><button class="sm ghost" data-act="rec" title="Record a voice message" ${c.voice_ok?'':'disabled'}><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg> Voice</button></span><select id="qr" aria-label="Quick replies"><option value="">Quick replies…</option>${c.quick_replies.map((q,i)=>`<option value="${i}">${esc(q.title)}</option>`).join('')}</select>`:''}<span class="sp"></span>
+     <input type="file" id="fileIn" hidden>
      <button id="sendBtn" type="button">${mode==='note'?'Add note':tplNeeded?'Send template':'Send'}</button></div>
     <div class="err" id="err" role="alert"></div>
    </div>`;
   if(c.can_assign)ccFetch('/api/inbox/agents').then(a=>{const s=$('#assignSel');if(!s)return;s.innerHTML='<option value="">Unassigned</option>'+a.map(p=>`<option value="${esc(p.username)}" ${p.username===c.assigned_to?'selected':''}>${esc(p.name)} · ${p.open} open${p.status==='available'?' · available':''}</option>`).join('')}).catch(()=>{});
   if(tplNeeded&&mode==='reply')tplShow();
+  drawRec();
   const ms=$('#msgs');ms.scrollTop=ms.scrollHeight;renderSide();
 }
 function tplShow(){const t=C.templates.find(x=>x.name===$('#tplSel')?.value);if(!t){$('#tplPrev').textContent='';$('#tplPar').innerHTML='';$('#sendBtn').disabled=true;return}
@@ -189,7 +208,7 @@ function renderSide(){
 }
 
 async function openConv(id,quiet){
-  if(id!==cur){mode='reply'}
+  if(id!==cur){mode='reply';PEND=null;recReset()}
   cur=id;let n;try{n=await ccFetch('/api/inbox/'+id)}catch(e){toast(e.message);return}
   const sig=x=>JSON.stringify([x.messages.map(m=>[m.id,m.status]),x.status,x.assigned_to,x.customer_id,x.case,x.window.open]);
   if(quiet&&C&&C.id===n.id&&sig(C)===sig(n)){C=n;return}               // nothing changed: keep the composer as it is
@@ -204,6 +223,8 @@ async function send(){
   try{b.disabled=true;
     if(mode==='note'){const t=$('#txt').value.trim();if(!t)return;await ccFetch(`/api/inbox/${cur}/note`,{method:'POST',body:JSON.stringify({text:t})});$('#txt').value=''}
     else if($('#tplSel')){const p=[...document.querySelectorAll('#tplPar [data-p]')].map(i=>i.value);const r=await ccFetch(`/api/inbox/${cur}/reply`,{method:'POST',body:JSON.stringify({template:$('#tplSel').value,params:p})});if(r.status==='failed')toast('Not sent: '+r.error)}
+    else if(PEND){const fd=new FormData();fd.append('file',PEND,PEND.name);fd.append('caption',$('#txt').value.trim());b.textContent='Sending…';
+      const r=await postForm(`/api/inbox/${cur}/media`,fd);PEND=null;$('#txt').value='';if(r.status==='failed')toast('Not sent: '+r.error);else if(r.status==='queued')toast('Couldn\'t send yet; it will be retried automatically.')}
     else{const t=$('#txt').value.trim();if(!t)return;const r=await ccFetch(`/api/inbox/${cur}/reply`,{method:'POST',body:JSON.stringify({text:t})});$('#txt').value='';if(r.status==='failed')toast('Not sent: '+r.error);else if(r.status==='queued')toast('Couldn\'t send yet; it will be retried automatically.')}
     await openConv(cur,true);loadList().catch(()=>{});
   }catch(e){er.textContent=e.message}finally{if($('#sendBtn'))$('#sendBtn').disabled=false}
@@ -225,6 +246,15 @@ document.addEventListener('click',async e=>{
     if(a==='open')act(`/api/inbox/${cur}/status`,{status:'open'},'Reopened.');
     if(a==='unlink')act(`/api/inbox/${cur}/customer`,{customer_id:null});
     if(a==='back'){$('#main').classList.remove('thread')}
+    if(a==='attach'){$('#fileIn').click()}
+    if(a==='unpend'){PEND=null;renderThread(true)}
+    if(a==='rec')recStart();
+    if(a==='recstop')recStop();
+    if(a==='reccancel'){recReset();drawRec()}
+    if(a==='recsend')recSend();
+    if(a==='call'){try{const r=await ccFetch(`/api/inbox/${cur}/call`,{method:'POST'});if(!window.ccPhone){toast('Your browser phone isn\'t loaded on this page. Open My phone.');return}
+      await window.ccPhone.call(r.dial,'WhatsApp · '+r.label);toast('Calling '+r.label+' on WhatsApp from your browser phone…')}catch(err){toast(err.message)}}
+    if(a==='askcall'){act(`/api/inbox/${cur}/call-permission`,{},'Asked the customer to allow WhatsApp calls.')}
     if(a==='cust'){$('#side').classList.toggle('show')}
     if(a==='find'){const q=$('#cq').value.trim();if(q.length<2)return;try{const r=await ccFetch('/api/customers?q='+encodeURIComponent(q));$('#cres').innerHTML=r.length?r.map(x=>`<button class="sm ghost" data-act="link" data-id="${esc(x.id)}">${esc(x.id)} · ${esc(x.name)} · ${esc(x.phone)}</button>`).join(''):'<span class="who">No match.</span>'}catch(err){$('#cres').textContent=err.message}}
     if(a==='link')act(`/api/inbox/${cur}/customer`,{customer_id:t.dataset.id},'Linked to '+t.dataset.id);
@@ -239,6 +269,31 @@ document.addEventListener('keydown',e=>{if(e.target.id==='txt'&&e.key==='Enter'&
 document.addEventListener('submit',async e=>{if(e.target.id!=='caseF')return;e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
   const r=await act(`/api/inbox/${cur}/case`,d);if(r)toast(`Case ${r.id} created (${r.priority}, ${r.department}).`)});
 $('#q').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>loadList().catch(()=>{}),300)});
+
+/* files and voice messages */
+let PEND=null,REC=null;
+const postForm=(url,fd)=>fetch(url,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));return j});
+document.addEventListener('change',e=>{if(e.target.id!=='fileIn')return;const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(f.size>16*1024*1024){toast('Files can be up to 16 MB.');return}PEND=f;renderThread(true);$('#txt')?.focus()});
+function recReset(){if(REC){clearInterval(REC.tick);REC.stream?.getTracks().forEach(t=>t.stop());if(REC.url)URL.revokeObjectURL(REC.url)}REC=null}
+function drawRec(){const box=$('#recBox');if(!box)return;if(!REC){box.innerHTML='';return}
+  box.innerHTML=REC.blob?`<div class="rec"><span>🎤 Voice message · ${fmtS(REC.secs)}</span><audio controls src="${REC.url}"></audio><span class="sp"></span><button class="sm ghost" data-act="reccancel">Discard</button><button class="sm" data-act="recsend">Send voice message</button></div>`
+   :`<div class="rec"><span class="dotr" aria-hidden="true"></span><b id="recT">${fmtS(REC.secs)}</b><span class="who">Recording… speak now</span><span class="sp"></span><button class="sm ghost" data-act="reccancel">Cancel</button><button class="sm" data-act="recstop">Stop</button></div>`}
+async function recStart(){if(REC)return;if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('This browser can\'t record. Use Chrome, Edge or Firefox.');return}
+  try{const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+    const type=['audio/ogg;codecs=opus','audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+    const mr=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:32000}:{}),chunks=[];
+    REC={stream,mr,chunks,secs:0,type:mr.mimeType||type,started:Date.now()};
+    mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    mr.onstop=()=>{if(!REC)return;stream.getTracks().forEach(t=>t.stop());REC.blob=new Blob(chunks,{type:REC.type||'audio/webm'});REC.url=URL.createObjectURL(REC.blob);clearInterval(REC.tick);drawRec()};
+    mr.start(250);REC.tick=setInterval(()=>{if(!REC)return;REC.secs=Math.round((Date.now()-REC.started)/1000);const t=$('#recT');if(t)t.textContent=fmtS(REC.secs);if(REC.secs>=900)recStop()},500);drawRec();
+  }catch(err){recReset();toast(err.name==='NotAllowedError'?'Allow the microphone for this site to record.':'No microphone found.')}}
+function recStop(){if(REC&&REC.mr.state!=='inactive')REC.mr.stop()}
+async function recSend(){if(!REC||!REC.blob)return;const ext=(REC.type||'').includes('ogg')?'ogg':(REC.type||'').includes('mp4')?'m4a':'webm';
+  const fd=new FormData();fd.append('file',REC.blob,'recording.'+ext);fd.append('voice','true');
+  const btn=document.querySelector('[data-act=recsend]');if(btn){btn.disabled=true;btn.textContent='Sending…'}
+  try{const r=await postForm(`/api/inbox/${cur}/media`,fd);recReset();if(r.status==='failed')toast('Not sent: '+r.error);await openConv(cur,true);loadList().catch(()=>{})}
+  catch(err){toast(err.message);if(btn){btn.disabled=false;btn.textContent='Send voice message'}}}
 
 /* new conversation */
 let TPL=[];

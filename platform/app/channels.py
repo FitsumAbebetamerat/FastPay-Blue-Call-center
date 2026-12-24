@@ -26,7 +26,11 @@ import mimetypes
 import os
 import re
 import secrets as _secrets
+import shutil
+import socket
 import ssl
+import subprocess
+import tempfile
 import uuid
 from datetime import datetime, timedelta
 from email import policy
@@ -44,11 +48,17 @@ from .models import ChannelMessage, Conversation, Customer
 log = logging.getLogger("cc_channels")
 
 NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": "Email"}
-SECRET_FIELDS = {"whatsapp": ("access_token", "app_secret"), "telegram": ("bot_token",), "email": ("password",)}
+SECRET_FIELDS = {"whatsapp": ("access_token", "app_secret", "sip_password"), "telegram": ("bot_token",), "email": ("password",)}
+PBX_SEALED = {"sip_password"}          # sealed with PHONE_SECRET (app/trunks.py) because the PBX must read it, not CC_SECRET_KEY
 BACKOFF_MIN = [1, 5, 15, 60]
 MAX_ATTEMPTS = len(BACKOFF_MIN) + 1
 MAX_TEXT = 4000
 MAX_FILE = 16 * 1024 * 1024
+MAX_VOICE_SECONDS = 15 * 60
+WA_IMAGE_MAX = 5 * 1024 * 1024
+WA_IMAGE = {"image/jpeg", "image/png"}
+WA_VIDEO = {"video/mp4", "video/3gpp"}
+WA_AUDIO = {"audio/aac", "audio/mp4", "audio/mpeg", "audio/amr", "audio/ogg"}
 WINDOW = timedelta(hours=24)
 TAG_RE = re.compile(r"\[#([0-9a-f]{8})\]")
 
@@ -109,7 +119,13 @@ def validate(db: Session, value: dict) -> dict:
         sec = dict(old[ch].get("secrets") or {})
         for k in SECRET_FIELDS[ch]:
             if (v.get(k) or "").strip():
-                sec[k] = mailer.seal(v[k].strip())
+                if k in PBX_SEALED:
+                    from .trunks import seal as pbx_seal
+                    if re.search(r"[\r\n]", v[k]):
+                        raise Invalid("The SIP password can't contain a line break.")
+                    sec[k] = "p1." + pbx_seal(v[k].strip())
+                else:
+                    sec[k] = mailer.seal(v[k].strip())
             if v.get("clear_" + k):
                 sec.pop(k, None)
         return sec
@@ -142,6 +158,27 @@ def validate(db: Session, value: dict) -> dict:
             tpls.append({"name": name, "language": lang, "body": body[:1024], "params": n})
         w["templates"] = tpls
         w["secrets"] = secrets_for("whatsapp", v)
+        # voice calls (Meta Calling API over SIP into this phone system)
+        w["calls"] = bool(v.get("calls", w.get("calls")))
+        bn = digits(v.get("business_number", w.get("business_number")) or w["display_number"])
+        if bn and not 8 <= len(bn) <= 15:
+            raise Invalid("WhatsApp business number: the full international number, e.g. +1 202 555 0100.")
+        w["business_number"] = bn
+        host = str(v.get("sip_host", w.get("sip_host")) or "").strip().lower()
+        if host and not re.fullmatch(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host):
+            raise Invalid("Phone system address for WhatsApp calls: the public host name of the phone server, e.g. pbx.fastpay.example (not an IP address).")
+        w["sip_host"] = host
+        try:
+            w["sip_port"] = int(v.get("sip_port", w.get("sip_port")) or 5061)
+        except (TypeError, ValueError):
+            raise Invalid("SIP port: a number, usually 5061.")
+        if w["sip_port"] != 5061:
+            raise Invalid("SIP port: the phone system takes TLS calls on 5061; use 5061.")
+        if w["calls"] and not (bn and host and "sip_password" in w["secrets"]):
+            raise Invalid("To switch WhatsApp calls on, enter the business number, the phone system address and the SIP password from Meta "
+                          "(or press “Get password from Meta”).")
+        if w["calls"] and not w["enabled"]:
+            raise Invalid("Switch WhatsApp on first: calls use the same WhatsApp number.")
         if w["enabled"] and not (w["phone_number_id"] and {"access_token", "app_secret"} <= set(w["secrets"])):
             raise Invalid("To switch WhatsApp on, enter the phone number ID, the access token and the app secret.")
     if "telegram" in value:
@@ -204,9 +241,12 @@ def storage(mid: str) -> Path:
     return p
 
 
-def _save_files(mid: str, files: list[tuple[str, bytes, str]]) -> list[dict]:
+def _save_files(mid: str, files: list[tuple]) -> list[dict]:
+    """files: (name, bytes, content type[, extra dict such as {"voice": True, "seconds": 12}])."""
     out = []
-    for name, data, ctype in files:
+    for f in files:
+        name, data, ctype = f[0], f[1], f[2]
+        extra = f[3] if len(f) > 3 else {}
         if not data:
             continue
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", name or "file")[:80].strip("._") or "file"
@@ -214,8 +254,35 @@ def _save_files(mid: str, files: list[tuple[str, bytes, str]]) -> list[dict]:
             out.append({"name": safe, "size": len(data), "type": ctype, "skipped": "too large"})
             continue
         (storage(mid) / safe).write_bytes(data)
-        out.append({"name": safe, "size": len(data), "type": ctype or mimetypes.guess_type(safe)[0] or "application/octet-stream"})
+        out.append({"name": safe, "size": len(data), "type": (ctype or mimetypes.guess_type(safe)[0] or "application/octet-stream").split(";")[0].strip(),
+                    **extra})
     return out
+
+
+# ------------------------------------------------------------------ voice messages
+def ogg_seconds(data: bytes) -> int:
+    """Length of an Ogg Opus file from the last page's granule position (48 kHz)."""
+    i = data.rfind(b"OggS")
+    if i < 0 or len(data) < i + 14:
+        return 0
+    return max(0, round(int.from_bytes(data[i + 6:i + 14], "little", signed=True) / 48000))
+
+
+def to_voice(data: bytes) -> bytes:
+    """Any recording (WebM/Opus from Chrome and Edge, Ogg from Firefox, MP4/AAC from Safari, WAV, MP3) to what WhatsApp and
+    Telegram play as a voice message: Ogg Opus, mono, 48 kHz."""
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        raise Invalid("Voice messages need ffmpeg on the server: sudo apt install ffmpeg (the installer adds it).")
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "in", Path(d) / "voice.ogg"
+        src.write_bytes(data)
+        r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(src), "-vn", "-map_metadata", "-1",
+                            "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-t", str(MAX_VOICE_SECONDS),
+                            str(dst)], capture_output=True, timeout=120)
+        if r.returncode or not dst.exists() or dst.stat().st_size < 100:
+            raise Invalid("The recording couldn't be converted to a voice message. Record it again.")
+        return dst.read_bytes()
 
 
 def digits(p: str | None) -> str:
@@ -269,7 +336,8 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
         conv.contact_handle = handle[:254]
     mid = uuid.uuid4().hex
     m = ChannelMessage(id=mid, conversation_id=conv.id, direction="in", body=(body or "")[:20000], status="received",
-                       external_id=(external_id or None) and external_id[:250], created_at=when or now, attempts=0,
+                       external_id=(external_id or None) and external_id[:250], attempts=0,
+                       created_at=when if when and now - when > timedelta(minutes=2) else now,   # providers give whole seconds: keep the order replies came in
                        attachments=_save_files(mid, files or []) or None)
     db.add(m)
     conv.unread = (conv.unread or 0) + 1
@@ -289,9 +357,11 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
 
 # ------------------------------------------------------------------ outgoing
 def send(db: Session, conv: Conversation, user, text: str = "", *, template: str | None = None, params: list[str] | None = None,
-         auto: bool = False) -> ChannelMessage:
-    """Queue a reply and try it at once. Raises Invalid for something the agent must change."""
+         auto: bool = False, files: list[tuple] | None = None, interactive: str | None = None) -> ChannelMessage:
+    """Queue a reply and try it at once. files: [(name, bytes, content type[, {"voice": True}])], one per message for WhatsApp
+    and Telegram. Raises Invalid for something the agent must change."""
     c = cfg(db)
+    files = files or []
     if not c[conv.channel].get("enabled"):
         raise Invalid(f"{NAMES[conv.channel]} is switched off (System settings > Messaging channels).")
     text = (text or "").strip()
@@ -306,17 +376,33 @@ def send(db: Session, conv: Conversation, user, text: str = "", *, template: str
         if len(params) != tpl["params"] or not all(params):
             raise Invalid(f"Fill in all {tpl['params']} value(s) of the template.")
         text = re.sub(r"\{\{(\d+)\}\}", lambda mm: params[int(mm.group(1)) - 1] if 0 < int(mm.group(1)) <= len(params) else mm.group(0), tpl["body"])
+    elif interactive:
+        if conv.channel != "whatsapp":
+            raise Invalid("Only WhatsApp asks for permission to call.")
+        if not window(conv)["open"]:
+            raise Invalid("WhatsApp only allows asking for call permission within 24 hours of the customer's last message.")
     else:
-        if not text:
+        if files:
+            if len(files) > 1 and conv.channel != "email":
+                raise Invalid("Send one file at a time on WhatsApp and Telegram.")
+            if len(files) > 10:
+                raise Invalid("Up to 10 files in one email.")
+            for f in files:
+                if len(f[1]) > MAX_FILE:
+                    raise Invalid(f"{f[0]} is larger than {MAX_FILE // 1024 // 1024} MB.")
+                if not f[1]:
+                    raise Invalid(f"{f[0]} is empty.")
+        if not text and not files:
             raise Invalid("Write a message first.")
         if len(text) > MAX_TEXT:
             raise Invalid(f"Messages can be up to {MAX_TEXT} characters.")
         if conv.channel == "whatsapp" and not window(conv)["open"]:
             raise Invalid("More than 24 hours since the customer's last WhatsApp message: WhatsApp only allows an approved template now.")
     now = datetime.utcnow()
-    m = ChannelMessage(id=uuid.uuid4().hex, conversation_id=conv.id, direction="out", body=text, author=(user.username if user else "auto-reply"),
-                       template=template, status="queued", attempts=0, next_attempt_at=now, created_at=now,
-                       attachments=[{"params": params}] if template else None)
+    mid = uuid.uuid4().hex
+    att = [{"params": params}] if template else [{"interactive": interactive}] if interactive else (_save_files(mid, files) or None)
+    m = ChannelMessage(id=mid, conversation_id=conv.id, direction="out", body=text, author=(user.username if user else "auto-reply"),
+                       template=template, status="queued", attempts=0, next_attempt_at=now, created_at=now, attachments=att)
     db.add(m)
     conv.last_message_at = now
     if user and conv.status != "closed":
@@ -392,9 +478,64 @@ def _wa_raise(r: httpx.Response):
     raise SendError(WA_ERRORS.get(code, f"WhatsApp answered {r.status_code}: {sub}")[:300], retry)
 
 
+def files_of(m: ChannelMessage) -> list[dict]:
+    return [a for a in (m.attachments or []) if "name" in a and not a.get("skipped")]
+
+
+def _wa_upload(c: dict, a: dict, mid: str) -> str:
+    w = c["whatsapp"]
+    data = (storage(mid) / a["name"]).read_bytes()
+    ctype = "audio/ogg" if a.get("voice") else a["type"]
+    try:
+        r = httpx.post(f"{wa_base()}/{w['phone_number_id']}/media", data={"messaging_product": "whatsapp", "type": ctype},
+                       files={"file": (a["name"], data, ctype)}, headers={"Authorization": "Bearer " + _secret(c, "whatsapp", "access_token")},
+                       timeout=60)
+    except httpx.HTTPError as e:
+        raise _http_error("whatsapp", e)
+    if r.status_code != 200:
+        _wa_raise(r)
+    return r.json()["id"]
+
+
+def _wa_post(c: dict, body: dict) -> str:
+    try:
+        r = httpx.post(f"{wa_base()}/{c['whatsapp']['phone_number_id']}/messages", json=body, timeout=20,
+                       headers={"Authorization": "Bearer " + _secret(c, "whatsapp", "access_token")})
+    except httpx.HTTPError as e:
+        raise _http_error("whatsapp", e)
+    if r.status_code != 200:
+        _wa_raise(r)
+    return r.json()["messages"][0]["id"]
+
+
 def _wa_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str:
     w = c["whatsapp"]
     body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": conv.contact_key}
+    fl = files_of(m)
+    inter = next((a["interactive"] for a in (m.attachments or []) if a.get("interactive")), None)
+    if inter == "call_permission_request":
+        body |= {"type": "interactive", "interactive": {"type": "call_permission_request", "action": {"name": "call_permission_request"},
+                                                        "body": {"text": m.body[:1024]}}}
+        return "wa:" + _wa_post(c, body)
+    if fl:
+        a = fl[0]
+        media = _wa_upload(c, a, m.id)
+        t = a["type"]
+        if a.get("voice"):
+            body |= {"type": "audio", "audio": {"id": media, "voice": True}}
+        elif t in WA_IMAGE and a["size"] <= WA_IMAGE_MAX:
+            body |= {"type": "image", "image": {"id": media, **({"caption": m.body[:1024]} if m.body else {})}}
+        elif t in WA_VIDEO:
+            body |= {"type": "video", "video": {"id": media, **({"caption": m.body[:1024]} if m.body else {})}}
+        elif t in WA_AUDIO:
+            body |= {"type": "audio", "audio": {"id": media}}
+        else:
+            body |= {"type": "document", "document": {"id": media, "filename": a["name"], **({"caption": m.body[:1024]} if m.body else {})}}
+        first = _wa_post(c, body)
+        if m.body and body["type"] == "audio":                    # audio has no caption: the text follows as its own message
+            _wa_post(c, {"messaging_product": "whatsapp", "recipient_type": "individual", "to": conv.contact_key, "type": "text",
+                         "text": {"preview_url": False, "body": m.body}})
+        return "wa:" + first
     if m.template:
         tpl = next((t for t in w["templates"] if t["name"] == m.template), None) or {"language": "en_US"}
         params = (m.attachments or [{}])[0].get("params") or []
@@ -402,14 +543,7 @@ def _wa_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str
                                                   "components": [{"type": "body", "parameters": [{"type": "text", "text": p} for p in params]}] if params else []}}
     else:
         body |= {"type": "text", "text": {"preview_url": False, "body": m.body}}
-    try:
-        r = httpx.post(f"{wa_base()}/{w['phone_number_id']}/messages", json=body, timeout=20,
-                       headers={"Authorization": "Bearer " + _secret(c, "whatsapp", "access_token")})
-    except httpx.HTTPError as e:
-        raise _http_error("whatsapp", e)
-    if r.status_code != 200:
-        _wa_raise(r)
-    return "wa:" + r.json()["messages"][0]["id"]
+    return "wa:" + _wa_post(c, body)
 
 
 def wa_signature_ok(db: Session, raw: bytes, header: str | None) -> bool:
@@ -450,14 +584,17 @@ def wa_webhook(db: Session, payload: dict) -> dict:
                 text, files = "", []
                 if typ == "text":
                     text = (msg.get("text") or {}).get("body", "")
-                elif typ in ("image", "document", "audio", "video", "sticker"):
+                elif typ in ("image", "document", "audio", "video", "sticker", "voice"):
                     part = msg.get(typ) or {}
                     text = part.get("caption") or ""
+                    voice = typ == "voice" or bool(part.get("voice")) or (typ == "audio" and "opus" in (part.get("mime_type") or ""))
                     try:
                         got_media = _wa_media(c, part["id"])
                         if got_media:
-                            ext = mimetypes.guess_extension((got_media[1] or "").split(";")[0]) or ""
-                            files.append((part.get("filename") or f"{typ}{ext}", got_media[0], got_media[1]))
+                            mt = (got_media[1] or "").split(";")[0].strip()
+                            ext = ".ogg" if mt == "audio/ogg" else (mimetypes.guess_extension(mt) or "")
+                            extra = {"voice": True, "seconds": ogg_seconds(got_media[0])} if voice else {}
+                            files.append((part.get("filename") or ("voice-message.ogg" if voice else f"{typ}{ext}"), got_media[0], mt, extra))
                         else:
                             text += f"\n({typ} too large to download)"
                     except Exception:  # noqa: BLE001
@@ -470,7 +607,16 @@ def wa_webhook(db: Session, payload: dict) -> dict:
                     text = (msg.get("button") or {}).get("text", "")
                 elif typ == "interactive":
                     it = msg.get("interactive") or {}
-                    text = ((it.get("button_reply") or it.get("list_reply") or {}).get("title")) or "(interactive reply)"
+                    if it.get("type") == "call_permission_reply":
+                        cp = it.get("call_permission_reply") or {}
+                        if cp.get("response") == "accept":
+                            until = cp.get("expiration_timestamp")
+                            text = ("The customer allowed WhatsApp calls" + (" permanently." if cp.get("is_permanent") else
+                                    f" until {datetime.utcfromtimestamp(int(until)).strftime('%Y-%m-%d %H:%M')} UTC." if until else "."))
+                        else:
+                            text = "The customer declined WhatsApp calls."
+                    else:
+                        text = ((it.get("button_reply") or it.get("list_reply") or {}).get("title")) or "(interactive reply)"
                 elif typ == "contacts":
                     text = "Shared contact: " + ", ".join((x.get("name") or {}).get("formatted_name", "") for x in msg.get("contacts") or [])
                 else:
@@ -520,8 +666,34 @@ def _tg(c: dict, method: str, timeout: float = 20, **params) -> dict:
 
 
 def _tg_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str:
-    res = _tg(c, "sendMessage", chat_id=int(conv.contact_key) if conv.contact_key.lstrip("-").isdigit() else conv.contact_key, text=m.body)
-    return f"tg:{conv.contact_key}:{res['message_id']}:out"
+    chat = int(conv.contact_key) if conv.contact_key.lstrip("-").isdigit() else conv.contact_key
+    fl = files_of(m)
+    if not fl:
+        res = _tg(c, "sendMessage", chat_id=chat, text=m.body)
+        return f"tg:{conv.contact_key}:{res['message_id']}:out"
+    a = fl[0]
+    data = (storage(m.id) / a["name"]).read_bytes()
+    t = a["type"]
+    method, field = (("sendVoice", "voice") if a.get("voice") else ("sendPhoto", "photo") if t in WA_IMAGE and a["size"] <= 10 * 1024 * 1024
+                     else ("sendVideo", "video") if t == "video/mp4" else ("sendAudio", "audio") if t in ("audio/mpeg", "audio/mp4") else ("sendDocument", "document"))
+    form = {"chat_id": str(chat)}
+    if m.body:
+        form["caption"] = m.body[:1024]
+    if a.get("voice") and a.get("seconds"):
+        form["duration"] = str(a["seconds"])
+    url = f"{tg_base()}/bot{_secret(c, 'telegram', 'bot_token')}/{method}"
+    try:
+        r = httpx.post(url, data=form, files={field: (a["name"], data, "audio/ogg" if a.get("voice") else t)}, timeout=60)
+    except httpx.HTTPError as e:
+        raise _http_error("telegram", e)
+    j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    if not j.get("ok"):
+        if r.status_code == 403:
+            raise SendError("The customer blocked the bot or never started it: Telegram bots can only reply to people who wrote first.", False)
+        if r.status_code == 401:
+            raise SendError("Telegram refused the bot token: check it with @BotFather (it may have been revoked).", False)
+        raise SendError(f"Telegram: {j.get('description') or r.status_code}"[:300], r.status_code >= 500 or r.status_code == 429)
+    return f"tg:{conv.contact_key}:{j['result']['message_id']}:out"
 
 
 def _tg_file(c: dict, file_id: str) -> bytes | None:
@@ -561,8 +733,9 @@ def telegram_poll(db: Session, timeout: int = 0) -> dict:
             try:
                 data = _tg_file(c, part["file_id"])
                 if data:
-                    fname = part.get("file_name") or {"photo": "photo.jpg", "voice": "voice.ogg", "audio": "audio.mp3", "video": "video.mp4"}.get(kind, "file")
-                    files.append((fname, data, part.get("mime_type") or mimetypes.guess_type(fname)[0] or "application/octet-stream"))
+                    fname = part.get("file_name") or {"photo": "photo.jpg", "voice": "voice-message.ogg", "audio": "audio.mp3", "video": "video.mp4"}.get(kind, "file")
+                    extra = {"voice": True, "seconds": int(part.get("duration") or 0) or ogg_seconds(data)} if kind == "voice" else {}
+                    files.append((fname, data, ("audio/ogg" if kind == "voice" else part.get("mime_type") or mimetypes.guess_type(fname)[0] or "application/octet-stream"), extra))
                 else:
                     text += f"\n({kind} too large to download)"
             except Exception:  # noqa: BLE001
@@ -735,7 +908,10 @@ def _em_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str
         msg["References"] = " ".join(refs[-10:])
     if m.author == "auto-reply":
         msg["Auto-Submitted"] = "auto-replied"               # other systems' auto-replies don't answer it (no mail loops)
-    msg.set_content(m.body)
+    msg.set_content(m.body or "(See the attachment.)")
+    for a in files_of(m):
+        main, _, sub = a["type"].partition("/")
+        msg.add_attachment((storage(m.id) / a["name"]).read_bytes(), maintype=main or "application", subtype=sub or "octet-stream", filename=a["name"])
     try:
         s = mailer._connect(sc)
         try:
@@ -801,6 +977,230 @@ def test(db: Session, channel: str) -> dict:
         return {"ok": False, "detail": f"Couldn't reach it: {e}"[:300]}
     return {"ok": False, "detail": "Unknown channel."}
 
+
+
+# ------------------------------------------------------------------ WhatsApp voice calls (Meta Calling API over SIP)
+# Customers press the call button in WhatsApp; Meta sends the call to this phone system over SIP/TLS (port 5061, digest
+# sign-in with the business number and Meta's SIP password, SRTP with SDES keys, G.711). From there it is an ordinary
+# incoming call: Numbers, IVR, queues, agents' browser phones, recording, reports. Agents call customers back with *95 +
+# number (the Inbox's Call button), which Meta allows only with the customer's permission and not from US/Canada numbers.
+META_SIP = os.environ.get("CC_META_SIP", "wa.meta.vc:5061")     # tests point this at a stand-in Meta
+
+
+def calls_on(c: dict) -> bool:
+    w = c["whatsapp"]
+    return bool(w.get("enabled") and w.get("calls") and w.get("business_number") and w.get("sip_host")
+                and (w.get("secrets") or {}).get("sip_password", "").startswith("p1."))
+
+
+def pjsip_lines(db: Session) -> list[str]:
+    c = cfg(db)
+    if not calls_on(c):
+        return ["; WhatsApp calls: off (System settings > Messaging channels)", ""]
+    w = c["whatsapp"]
+    bn, host, blob = w["business_number"], w["sip_host"], w["secrets"]["sip_password"][3:]
+    # The endpoint is named after the business number: Asterisk's auth_username identification finds the endpoint whose name
+    # is the user name Meta signs in with.
+    return ["; ---- WhatsApp calls (System settings > Messaging channels): Meta's SIP servers, TLS 5061, SDES SRTP, G.711 ----",
+            f"[{bn}]", "type = endpoint", "transport = transport-tls", "context = from-whatsapp", "disallow = all", "allow = ulaw,alaw",
+            "media_encryption = sdes", "direct_media = no", "rtp_symmetric = yes", "force_rport = yes", "rewrite_contact = yes",
+            "timers = no                       ; Meta doesn't support re-INVITEs", "send_connected_line = no", "send_pai = no",
+            "trust_id_inbound = yes", "dtmf_mode = rfc4733", "identify_by = auth_username", "auth = whatsapp_auth",
+            "outbound_auth = whatsapp_auth", f"aors = {bn}", f"from_user = +{bn}", f"from_domain = {host}",
+            "[whatsapp_auth]", "type = auth", "auth_type = userpass", f"username = {bn}", f"password = @@SECRET:{blob}@@",
+            f"[{bn}]", "type = aor", f"contact = sip:{META_SIP}\\;transport=tls", "qualify_frequency = 0", ""]
+
+
+def acl_lines(db: Session) -> list[str]:
+    """Extra permits for [acl-sip]: Meta's address ranges, filled in by the PBX (it downloads them; see install-asterisk.sh)."""
+    return ["@@META_PERMITS@@"] if calls_on(cfg(db)) else []
+
+
+def dialplan_lines(db: Session) -> list[str]:
+    c = cfg(db)
+    on = calls_on(c)
+    out = ["[from-whatsapp]", "; WhatsApp calls from customers: from here on they are ordinary incoming calls to the WhatsApp number."]
+    if on:
+        out += ["exten => _+X.,1,NoOp(WhatsApp call ${PJSIP_HEADER(read,x-wa-meta-wacid)} from ${CALLERID(num)})",
+                " same => n,Set(__CC_VIA=whatsapp)", " same => n,Set(CALLERID(name)=WhatsApp)", " same => n,Goto(from-trunk,${EXTEN},1)",
+                "exten => _X.,1,Goto(from-whatsapp,+${EXTEN},1)"]
+    else:
+        out += ["exten => _[+0-9].,1,Hangup(21)"]
+    out += ["", "[cc-whatsapp-out]", "; Agents call a customer on WhatsApp from the Inbox: *95 + a one-use code the platform gives that agent for",
+            "; that conversation (2 minutes). The number never reaches the agent's screen, and only Inbox customers can be called."]
+    if on:
+        out += ["exten => _*95XXXXXXXX,1,AGI(${WA_DIAL},code=${EXTEN:3},ext=${CHANNEL(endpoint)})", ' same => n,GotoIf($["${CC_WA_TO}"=""]?no)',
+                " same => n,NoOp(WhatsApp call to ${CC_WA_TO} by ${CHANNEL(endpoint)})", " same => n,Set(CC_T0=${EPOCH})",
+                " same => n,Set(CC_DIR=out)", " same => n,Set(__CC_VIA=whatsapp)",
+                " same => n,Set(CC_AGENT_EXT=${CHANNEL(endpoint)})", " same => n,Set(CHANNEL(hangup_handler_push)=cc-report,s,1)",
+                ' same => n,GosubIf($["${RECORD_CALLS}"="yes"]?cc-record,s,1)',
+                " same => n,AGI(${CALL_EVENT},event=dialing,caller=${CC_WA_TO},agent_ext=${CC_AGENT_EXT})",
+                f" same => n,Set(CALLERID(all)=\"{_brand_short(db)}\" <+{c['whatsapp']['business_number']}>)",
+                f" same => n,Dial(PJSIP/${{CC_WA_TO}}@{c['whatsapp']['business_number']},60,T)", " same => n,Hangup()",
+                " same => n(no),Playback(ss-noservice)", " same => n,Hangup()"]
+    else:
+        out += ["exten => _*95X.,1,Playback(ss-noservice)", " same => n,Hangup()"]
+    return out + [""]
+
+
+def dial_code(db: Session, conv: Conversation, ext: str) -> str:
+    """A one-use code (2 minutes) that lets this agent's phone call this WhatsApp customer: *95 + code."""
+    now = datetime.utcnow()
+    st = settings_store.get(db, "wa_dial")
+    codes = {k: v for k, v in (st.get("codes") or {}).items() if v["exp"] > now.isoformat()}
+    code = f"{_secrets.randbelow(10 ** 8):08d}"
+    while code in codes:
+        code = f"{_secrets.randbelow(10 ** 8):08d}"
+    codes[code] = {"to": "+" + conv.contact_key, "ext": ext, "conv": conv.id, "exp": (now + timedelta(minutes=2)).isoformat()}
+    settings_store.put(db, "wa_dial", {"codes": codes}, "system")
+    return code
+
+
+def dial_lookup(db: Session, code: str, ext: str) -> str:
+    """For the PBX (FastAGI): the number behind a code, only for the phone it was made for; the code is used up."""
+    st = settings_store.get(db, "wa_dial")
+    codes = dict(st.get("codes") or {})
+    v = codes.pop(code, None)
+    settings_store.put(db, "wa_dial", {"codes": codes}, "pbx")
+    db.commit()
+    if not v or v["exp"] < datetime.utcnow().isoformat() or v["ext"] != ext or not calls_on(cfg(db)):
+        return ""
+    return v["to"]
+
+
+def _brand_short(db: Session) -> str:
+    from .regional import brand
+    return re.sub(r"[^A-Za-z0-9 .-]", "", brand(db)["short"])[:30] or "Contact center"
+
+
+def _graph(c: dict, method: str, path: str, **kw) -> dict:
+    try:
+        r = httpx.request(method, f"{wa_base()}/{path}", headers={"Authorization": "Bearer " + _secret(c, "whatsapp", "access_token")},
+                          timeout=20, **kw)
+    except httpx.HTTPError as e:
+        raise _http_error("whatsapp", e)
+    if r.status_code != 200:
+        _wa_raise(r)
+    return r.json()
+
+
+def meta_apply(db: Session, on: bool) -> dict:
+    """Switch calling on (SIP to this phone system, SDES media, G.711 added) or off at Meta."""
+    c = cfg(db)
+    w = c["whatsapp"]
+    if on:
+        if not (w.get("phone_number_id") and w.get("sip_host")):
+            raise Invalid("Enter the phone number ID and the phone system address first, and save.")
+        body = {"calling": {"status": "ENABLED", "call_icon_visibility": "DEFAULT", "srtp_key_exchange_protocol": "SDES",
+                            "sip": {"status": "ENABLED", "servers": [{"hostname": w["sip_host"], "port": w.get("sip_port") or 5061}]},
+                            "audio": {"additional_codecs": ["PCMU", "PCMA"]}}}
+    else:
+        body = {"calling": {"status": "DISABLED", "sip": {"status": "DISABLED", "servers": []}}}
+    _graph(c, "POST", f"{w['phone_number_id']}/settings", json=body)
+    return body
+
+
+def meta_password(db: Session, user: str) -> bool:
+    """Read Meta's SIP password for this phone system and store it (encrypted with PHONE_SECRET)."""
+    c = cfg(db)
+    w = c["whatsapp"]
+    j = _graph(c, "GET", f"{w['phone_number_id']}/settings", params={"include_sip_credentials": "true"})
+    servers = ((j.get("calling") or {}).get("sip") or {}).get("servers") or []
+    srv = next((x for x in servers if str(x.get("hostname", "")).lower() == w.get("sip_host")), None)
+    if not srv or not srv.get("sip_user_password") or srv["sip_user_password"] == "[REDACTED]":
+        raise Invalid("Meta has no SIP password for this phone system address yet: press “Turn on calls at Meta” first.")
+    from .trunks import seal as pbx_seal
+    new = {**w, "secrets": {**(w.get("secrets") or {}), "sip_password": "p1." + pbx_seal(srv["sip_user_password"])}}
+    settings_store.put(db, "channels", {"whatsapp": new}, user)
+    return True
+
+
+def meta_calling_state(db: Session) -> dict:
+    c = cfg(db)
+    j = _graph(c, "GET", f"{c['whatsapp']['phone_number_id']}/settings")
+    cl = j.get("calling") or {}
+    return {"status": cl.get("status"), "sip": (cl.get("sip") or {}).get("status"),
+            "servers": [x.get("hostname") for x in (cl.get("sip") or {}).get("servers") or []],
+            "codecs": (cl.get("audio") or {}).get("additional_codecs") or [], "srtp": cl.get("srtp_key_exchange_protocol")}
+
+
+def tls_check(host: str, port: int = 5061) -> dict:
+    """What Meta checks first: does the phone system answer TLS on 5061 with a certificate for this host name?"""
+    ctx = ssl.create_default_context()
+    if os.environ.get("CC_SMTP_TEST_CA"):                           # tests only
+        ctx.load_verify_locations(os.environ["CC_SMTP_TEST_CA"])
+    try:
+        with socket.create_connection((host, port), timeout=8) as raw, ctx.wrap_socket(raw, server_hostname=host) as t:
+            cert = t.getpeercert()
+        exp = datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
+        issuer = dict(x[0] for x in cert.get("issuer", ())).get("organizationName") or dict(x[0] for x in cert.get("issuer", ())).get("commonName", "?")
+        days = (exp - datetime.utcnow()).days
+        return {"ok": days > 0, "detail": f"{host}:{port} answers TLS with a valid certificate from {issuer}, valid for {days} more days."}
+    except ssl.SSLCertVerificationError as e:
+        why = "the certificate is for another name" if "match" in str(e.verify_message) or e.verify_code == 62 else e.verify_message
+        return {"ok": False, "detail": f"{host}:{port}: Meta won't accept the certificate ({why}). Put a certificate from a public CA "
+                                       f"for {host} in /etc/asterisk/keys/pbx.crt and pbx.key on the phone server."}
+    except (OSError, ssl.SSLError) as e:
+        return {"ok": False, "detail": f"Couldn't reach {host}:{port} over TLS ({e}). Open TCP 5061 to Meta on the firewall and check the DNS name."}
+
+
+def call_logged(db: Session, facts: dict) -> ChannelMessage | None:
+    """A WhatsApp call has ended (the PBX's hang-up report): put it in the customer's WhatsApp conversation."""
+    if facts.get("via") != "whatsapp":
+        return None
+    out = facts.get("direction") == "out"
+    number = digits(facts.get("wa_to") if out else facts.get("caller"))
+    if len(number) < 8:
+        return None
+    from .models import User
+    from .telephony import _int
+    t0, end = _int(facts.get("t0")), _int(facts.get("end"))
+    member = (facts.get("member") or "").split("/", 1)[-1].split("-")[0]
+    peer = (facts.get("peer") or "").split("/", 1)[-1].split("-")[0] if _int(facts.get("talk")) > 0 else ""   # straight to a person, no queue
+    ext = (facts.get("agent_ext") or member or peer or "").strip()
+    base = int(settings_store.get(db, "telephony")["extension_base"])
+    who = db.get(User, int(ext) - base) if ext.isdigit() and int(ext) > base else None
+    if out:
+        talk = _int(facts.get("answered"))
+        answered = talk > 0
+    else:
+        answered = bool(member or peer)
+        qstart, hold = _int(facts.get("qstart")), _int(facts.get("holdtime"))
+        talk = (max(0, end - (qstart + hold)) if member and qstart and end else _int(facts.get("talk")) if peer
+                else (max(0, end - t0) if answered and t0 and end else 0))
+    mins = f"{talk // 60}:{talk % 60:02d}"
+    if out:
+        body = f"WhatsApp call to the customer · {mins} · by {who.full_name if who else 'an agent'}" if answered else \
+               f"WhatsApp call to the customer, not answered · by {who.full_name if who else 'an agent'}"
+    else:
+        body = f"WhatsApp call from the customer · {mins} · answered by {who.full_name}" if answered and who else \
+               (f"WhatsApp call from the customer · {mins}" if answered else "Missed WhatsApp call from the customer")
+    conv = db.scalar(select(Conversation).where(Conversation.channel == "whatsapp", Conversation.contact_key == number,
+                                                Conversation.status != "closed").order_by(Conversation.last_message_at.desc()))
+    now = datetime.utcnow()
+    if not conv:
+        prev = db.scalar(select(Conversation).where(Conversation.channel == "whatsapp", Conversation.contact_key == number)
+                         .order_by(Conversation.last_message_at.desc()))
+        conv = Conversation(id=uuid.uuid4().hex, channel="whatsapp", contact_key=number, contact_handle="+" + number, status="open", unread=0,
+                            contact_name=prev.contact_name if prev else None, created_at=now, last_message_at=now,
+                            customer_id=(prev.customer_id if prev and prev.customer_id else match_customer(db, "whatsapp", number)),
+                            assigned_to=who.username if who else (prev.assigned_to if prev else None))
+        db.add(conv)
+    m = ChannelMessage(id=uuid.uuid4().hex, conversation_id=conv.id, direction="out" if out else "in", body=body, status="call",
+                       author=who.username if who else None, attachments=[{"call": {"answered": answered, "seconds": talk, "by": who.username if who else None,
+                                                                                   "uniqueid": facts.get("uniqueid", "")}}],
+                       external_id="call:" + (facts.get("uniqueid") or uuid.uuid4().hex), created_at=datetime.utcfromtimestamp(t0) if t0 else now, attempts=0)
+    if db.scalar(select(ChannelMessage.id).where(ChannelMessage.external_id == m.external_id)):
+        return None
+    db.add(m)
+    conv.last_message_at = now
+    if not out:
+        conv.last_inbound_at = now                       # a call from the customer reopens WhatsApp's 24-hour window
+        if not answered:
+            conv.unread = (conv.unread or 0) + 1
+            conv.status = "open"
+    db.commit()
+    return m
 
 # ------------------------------------------------------------------ views
 def counts(db: Session, user) -> dict:

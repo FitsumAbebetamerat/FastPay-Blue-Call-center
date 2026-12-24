@@ -457,7 +457,7 @@ def nav_js():
     return Response((WEB / "nav.js").read_text(), media_type="application/javascript", headers={"Cache-Control": "max-age=300"})
 
 
-PHONE_PAGES = {"/agent", "/supervisor", "/manager", "/compliance", "/phone", "/pbx"}
+PHONE_PAGES = {"/inbox", "/agent", "/supervisor", "/manager", "/compliance", "/phone", "/pbx"}
 STATIC_JS = {"phone.js", "live.js", "jssip.min.js"}
 
 

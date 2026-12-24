@@ -31,6 +31,11 @@ TG_TOKEN = "123456789:AAH-test-token-for-fastpay-blue-abcdefgh"
 class Provider:
     def __init__(self):
         self.wa_sent: list[dict] = []
+        self.wa_media: dict[str, tuple[str, bytes]] = {}   # uploaded by the business: id -> (type, bytes)
+        self.wa_settings: dict = {"calling": {"status": "DISABLED", "sip": {"status": "DISABLED", "servers": []}}}
+        self.sip_password = "Meta-SIP-pass;7"
+        self.tg_files: list[dict] = []
+        self.blobs: dict[str, tuple[str, bytes]] = {}     # media the customer "sent": id -> (type, bytes); others are a PNG
         self.tg_sent: list[dict] = []
         self.tg_updates: list[dict] = []
         self.next_update = 1
@@ -58,14 +63,46 @@ class Provider:
             me.wa_sent.append(body)
             return {"messaging_product": "whatsapp", "messages": [{"id": f"wamid.out{len(me.wa_sent)}"}]}
 
+        @app.post("/graph/{pnid}/media")
+        async def wa_upload(pnid: str, request: Request):
+            if request.headers.get("authorization") != "Bearer wa-token-1":
+                return JSONResponse({"error": {"code": 190, "message": "Invalid OAuth access token"}}, 401)
+            form = await request.form()
+            f = form["file"]
+            mid = f"up{len(me.wa_media) + 1}"
+            me.wa_media[mid] = (form["type"], await f.read())
+            return {"id": mid}
+
+        @app.post("/graph/{pnid}/settings")
+        async def wa_settings_set(pnid: str, request: Request):
+            body = await request.json()
+            cl = me.wa_settings["calling"]
+            new = body.get("calling", {})
+            cl.update({k: v for k, v in new.items() if k != "sip"})
+            if "sip" in new:
+                cl["sip"] = {"status": new["sip"].get("status"), "servers": [dict(x) for x in new["sip"].get("servers", [])]}
+            return {"success": True}
+
+        @app.get("/graph/{pnid}/settings")
+        async def wa_settings_get(pnid: str, request: Request, include_sip_credentials: str = ""):
+            import copy
+            out = copy.deepcopy(me.wa_settings)
+            for x in out["calling"]["sip"]["servers"]:
+                x["sip_user_password"] = me.sip_password if include_sip_credentials == "true" else "[REDACTED]"
+            return out
+
         @app.get("/graph/media/{name}")
         async def wa_media_bytes(name: str, request: Request):
+            if name in me.blobs:
+                return Response(me.blobs[name][1], media_type=me.blobs[name][0])
             return Response(PNG, media_type="image/png")
 
         @app.get("/graph/{oid}")
         async def wa_get(oid: str, request: Request):
             if request.headers.get("authorization") != "Bearer wa-token-1":
                 return JSONResponse({"error": {"code": 190, "message": "Invalid OAuth access token"}}, 401)
+            if oid in me.blobs:
+                return {"url": str(request.base_url) + "graph/media/" + oid, "mime_type": me.blobs[oid][0], "file_size": len(me.blobs[oid][1]), "id": oid}
             if oid.startswith("media"):
                 return {"url": str(request.base_url) + "graph/media/" + oid, "mime_type": "image/png", "file_size": len(PNG), "id": oid}
             return {"display_phone_number": "+1 202-555-0100", "verified_name": "FastPay", "quality_rating": "GREEN", "id": oid}
@@ -74,7 +111,17 @@ class Provider:
         async def tg(token: str, method: str, request: Request):
             if token != TG_TOKEN:
                 return JSONResponse({"ok": False, "error_code": 401, "description": "Unauthorized"}, 401)
-            p = await request.json() if (await request.body()) else {}
+            ctype = request.headers.get("content-type", "")
+            if ctype.startswith("multipart/"):
+                form = await request.form()
+                p = {k: v for k, v in form.items() if isinstance(v, str)}
+                for k, v in form.items():
+                    if not isinstance(v, str):
+                        p["_file"] = {"field": k, "name": v.filename, "type": v.content_type, "data": await v.read()}
+                if p.get("chat_id", "").lstrip("-").isdigit():
+                    p["chat_id"] = int(p["chat_id"])
+            else:
+                p = await request.json() if (await request.body()) else {}
             if method == "getMe":
                 return {"ok": True, "result": {"id": 123456789, "is_bot": True, "first_name": "FastPay Support", "username": "FastPaySupportBot"}}
             if method == "getWebhookInfo":
@@ -87,13 +134,21 @@ class Provider:
                     return JSONResponse({"ok": False, "error_code": 403, "description": "Forbidden: bot was blocked by the user"}, 403)
                 me.tg_sent.append(p)
                 return {"ok": True, "result": {"message_id": 5000 + len(me.tg_sent), "chat": {"id": p["chat_id"]}}}
+            if method in ("sendVoice", "sendPhoto", "sendDocument", "sendAudio", "sendVideo"):
+                if p["chat_id"] == 999:
+                    return JSONResponse({"ok": False, "error_code": 403, "description": "Forbidden: bot was blocked by the user"}, 403)
+                me.tg_files.append({"method": method, **p})
+                return {"ok": True, "result": {"message_id": 7000 + len(me.tg_files), "chat": {"id": p["chat_id"]}}}
             if method == "getFile":
-                return {"ok": True, "result": {"file_id": p["file_id"], "file_size": len(PNG), "file_path": "photos/p1.png"}}
+                b = me.blobs.get(p["file_id"], ("image/png", PNG))[1]
+                return {"ok": True, "result": {"file_id": p["file_id"], "file_size": len(b), "file_path": "files/" + p["file_id"]}}
             return JSONResponse({"ok": False, "description": "unknown method"}, 404)
 
         @app.get("/file/bot{token}/{path:path}")
         async def tg_file(token: str, path: str):
-            return Response(PNG, media_type="image/png")
+            fid = path.rsplit("/", 1)[-1]
+            t, b = me.blobs.get(fid, ("image/png", PNG))
+            return Response(b, media_type=t)
         return app
 
 
