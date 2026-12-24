@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard · Fast Blue CC</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=email],input[type=password],input[type=number],input:not([type]),input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.msgline{min-height:22px;font-size:14px;margin:8px 0 0}.msgline.ok{color:light-dark(#067647,#47cd89)}.msgline.bad{color:var(--danger,#d92d20)}
+</style>
+<style>
+.live{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}.live i{width:9px;height:9px;border-radius:50%;background:#12b76a;animation:pl 1.6s infinite}
+.live.off i{background:#f79009;animation:none}@keyframes pl{0%{box-shadow:0 0 0 0 rgba(18,183,106,.55)}100%{box-shadow:0 0 0 9px rgba(18,183,106,0)}}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin-bottom:18px}
+.kp div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.kp span{font-size:12.5px;color:var(--mute)}
+.kp b{display:block;font-size:26px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.kp b.r{color:var(--danger)}.kp b.g{color:light-dark(#067647,#47cd89)}
+.qg{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-bottom:22px}
+.qc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.qc.hot{border-color:color-mix(in srgb,var(--danger) 55%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 12%,transparent)}
+.qc h3{margin:0;font-size:15.5px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}.qc h3 small{color:var(--mute);font-weight:500;font-size:12px}
+.qn{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.qn b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.qn span{font-size:11.5px;color:var(--mute)}
+.qn b.r{color:var(--danger)}
+.wl{list-style:none;margin:0;padding:0;font-size:13px;max-height:120px;overflow:auto}.wl li{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line)}
+.ms{display:flex;flex-wrap:wrap;gap:6px}
+.m{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 9px;background:var(--soft)}
+.m::before{content:"";width:8px;height:8px;border-radius:50%;background:#98a2b3}.m.free::before{background:#12b76a}.m.call::before{background:#1d4ed8}.m.paused::before{background:#f79009}.m.ring::before{background:#a855f7}
+.m button{background:none;border:0;color:var(--mute);min-height:22px;padding:0 6px;font-size:14px;cursor:pointer}.m em{font-style:normal;color:var(--mute);font-size:11px}
+.addrow{display:flex;gap:6px;align-items:center}.addrow select{flex:1;min-height:36px;font-size:13px}.addrow label{font-size:12px;color:var(--mute);display:flex;gap:4px;align-items:center;white-space:nowrap}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;white-space:nowrap}.st::before{content:"";width:9px;height:9px;border-radius:50%;background:#98a2b3}
+.st.available::before{background:#12b76a}.st.oncall::before{background:#1d4ed8}.st.break::before,.st.wrap_up::before{background:#f79009}.st.ringing::before{background:#a855f7}
+.acts{display:flex;gap:5px;flex-wrap:wrap}.acts button{min-height:32px;padding:4px 9px;font-size:12.5px}.acts select{min-height:32px;font-size:12.5px;padding:3px 6px;max-width:140px}
+td.t{font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;margin-left:4px;padding:0 5px}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(560px,94vw);background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgba(10,14,22,.45)}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}.dh h2{margin:0;font-size:17px}
+.chat{height:340px;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:8px;background:var(--soft)}
+.bub{max-width:80%;padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;background:var(--panel);border:1px solid var(--line);align-self:flex-start;white-space:pre-wrap}
+.bub.me{align-self:flex-end;background:var(--tint);border-color:transparent}.bub small{display:block;color:var(--mute);font-size:11px;margin-top:3px}
+.df{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.df textarea{flex:1;min-height:42px;resize:vertical}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
+.chips2{display:flex;flex-wrap:wrap;gap:6px}.chips2 span{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px}
+.chips2 button{background:none;border:0;color:var(--mute);min-height:24px;padding:0 6px;cursor:pointer}
+.scroll{overflow-x:auto}
+#agents table{min-width:1040px}#agents td{padding:8px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>Switchboard</small></div>
+  <nav id="tabs" aria-label="Sections"><a href="#queues" class="on">Queues</a><a href="#agents">Agents</a><a href="#reasons">Pause reasons</a><a href="/wallboard" target="_blank" rel="noopener">Wallboard ↗</a></nav>
+</aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Contact center › Real-time supervision</div><h1>Switchboard</h1></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="live" id="live"><i></i><span>Connecting…</span></span>
+      <a class="btn ghost" href="/api/chat/export.csv?days=90" id="allChats">Save all chats (CSV)</a><a class="btn ghost" href="/wallboard" target="_blank" rel="noopener">Open wallboard</a></div></div>
+  <div class="content" style="max-width:none">
+    <div class="kp" id="kp"></div>
+    <section id="queues"><h2>Queues</h2><p class="mute">Callers waiting, agents in each queue and today's figures. Add an agent for now (dynamic: until removed) or for good (in the queue settings). Remove with ×.</p><div class="qg" id="qg"></div></section>
+    <section class="card" id="agents" style="padding:18px"><h2>Agents</h2><p class="mute">Live state, time in state, talk and idle time. Listen, whisper (only the agent hears you) or barge in (both hear you) from your phone on the right; pause with a reason; chat.</p>
+      <div class="scroll"><table><thead><tr><th>Agent</th><th>State</th><th class="n">In state</th><th class="n">Talk</th><th class="n">Idle</th><th class="n">Calls today</th><th class="n">Talk today</th><th>Queues</th><th>Actions</th></tr></thead><tbody id="ag"></tbody></table></div></section>
+    <section class="card" id="reasons" style="padding:18px;margin-top:16px"><h2>Pause reasons</h2><p class="mute">The reasons agents (and you) choose from when pausing. Shown on the switchboard, the wallboard and in reports.</p>
+      <div class="chips2" id="rs"></div><div class="row" style="margin-top:10px" data-nocancel><input id="rsNew" placeholder="e.g. Team huddle" maxlength="40"><button class="ghost" id="rsAdd">Add</button><button id="rsSave">Save reasons</button><button class="ghost" id="rsCancel">Cancel</button></div><p class="msgline mute" id="rsMsg"></p></section>
+  </div>
+</div>
+</div>
+<dialog id="dlg" aria-labelledby="dlgT"><div class="dh"><h2 id="dlgT">Chat</h2><div style="display:flex;gap:8px"><a class="btn ghost" id="dlgSave" href="#">Save chat (CSV)</a><button class="ghost" id="dlgX" aria-label="Close">Close</button></div></div>
+  <div class="chat" id="chat" aria-live="polite"></div><div class="df"><textarea id="chatIn" maxlength="2000" placeholder="Message to the agent (Enter to send, Shift+Enter for a new line)"></textarea><button id="chatSend">Send</button></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
+const hms=s=>{if(s==null)return '–';s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+let D=null,at=0,chatWith=null,reasons=[],reasonsSaved=[];
+const tick=()=>Math.round(Date.now()/1000-at);
+const stateOf=a=>a.on_call?['oncall','On a call'+(a.call_queue?' · '+a.call_queue:'')]:a.status==='break'?['break','Paused'+(a.reason?' · '+a.reason:'')]:a.status==='wrap_up'?['wrap_up','After-call work']:a.status==='available'?(a.device==='ringing'?['ringing','Ringing']:['available','Available']):['offline','Offline'];
+const draw=()=>{const T=D.totals,sl=T.service_level;
+ $('#live').className='live'+(D.source==='live'?'':' off');$('#live span').textContent=D.source==='live'?'Live from the phone system':'From platform records (phone system management not reachable)';
+ $('#kp').innerHTML=[['Waiting now',T.waiting,T.waiting?'r':''],['Longest wait',hms(T.longest_wait),T.longest_wait>120?'r':''],['Active calls',T.active_calls],['Agents available',T.agents_available,T.agents_available?'g':'r'],['On a call',T.agents_on_call],['Paused',T.agents_paused],['Calls today',T.offered],['Abandoned today',T.abandon_rate+'%',T.abandon_rate>8?'r':''],['Service level',sl==null?'–':sl+'%',sl!=null&&sl<80?'r':'g']]
+  .map(([l,v,c])=>`<div><span>${l}</span><b class="${c||''}">${esc(v)}</b></div>`).join('');
+ const staff=D.agents;
+ $('#qg').innerHTML=D.queues.map(q=>{const t=q.today,hot=q.waiting&&(q.agents_free===0||q.longest_wait>60);
+  return `<article class="qc ${hot?'hot':''}"><h3><span>${esc(q.label)}</span><small>${esc(q.name)}${q.number?' · dial '+esc(q.number):''}</small></h3>
+  <div class="qn"><div><b class="${q.waiting?'r':''}">${q.waiting}</b><span>waiting</span></div><div><b data-w="${q.longest_wait}">${hms(q.longest_wait)}</b><span>longest</span></div><div><b>${q.active_calls}</b><span>on calls</span></div><div><b class="${q.agents_free?'':'r'}">${q.agents_free}/${q.agents}</b><span>agents free</span></div></div>
+  <div class="mute" style="font-size:12.5px">Today: ${t.offered} calls · ${t.answered} answered · ${t.abandoned} abandoned (${t.abandon_rate}%) · avg wait ${hms(t.avg_wait)} · SL ${t.service_level==null?'–':t.service_level+'%'} in ${t.service_level_seconds}s</div>
+  ${q.entries.length?`<ul class="wl">${q.entries.map(e=>`<li><span>#${e.position} ${esc(e.caller||'unknown')}${e.priority>=5?' <span class="tag">VIP</span>':''}</span><span data-w="${e.wait}">${hms(e.wait)}</span></li>`).join('')}</ul>`:''}
+  <div class="ms">${q.members.map(m=>{const c=m.paused?'paused':(m.in_call||['on_call','busy','on_hold'].includes(m.device))?'call':m.device==='ringing'?'ring':m.device==='offline'?'':'free';
+   return `<span class="m ${c}" title="${esc(m.name)} · level ${m.penalty}${m.dynamic?' · added for now':''}${m.paused&&m.reason?' · '+esc(m.reason):''}">${esc(m.name.split(' ')[0])} <em>${m.ext}${m.dynamic?' ·dyn':''}</em><button data-rm="${esc(q.name)}" data-ext="${m.ext}" data-dyn="${m.dynamic?1:''}" aria-label="Remove ${esc(m.name)} from ${esc(q.label)}">×</button></span>`}).join('')||'<span class="mute">Nobody in this queue</span>'}</div>
+  <div class="addrow"><select data-addq="${esc(q.name)}" aria-label="Add an agent to ${esc(q.label)}"><option value="">+ Add an agent…</option>${staff.filter(a=>!q.members.some(m=>m.ext===a.ext)).map(a=>`<option value="${a.ext}">${esc(a.name)} · ${a.ext}</option>`).join('')}</select><label><input type="checkbox" data-perm="${esc(q.name)}"> for good</label></div></article>`}).join('')||'<p class="mute">No queues yet (Phone system › Queues).</p>';
+ $('#ag').innerHTML=staff.map(a=>{const [c,l]=stateOf(a),un=D.unread[a.id]||0,can=D.me.can_monitor&&a.on_call;
+  return `<tr><td><b>${esc(a.name)}</b><div class="mute" style="font-size:12.5px">ext ${a.ext} · ${esc(a.role)}</div></td><td><span class="st ${c}">${esc(l)}</span></td>
+  <td class="n t" data-w="${a.since??''}">${hms(a.since)}</td><td class="n t" data-w="${a.talk_seconds??''}">${hms(a.talk_seconds)}</td><td class="n t" data-w="${a.idle_seconds??''}">${hms(a.idle_seconds)}</td>
+  <td class="n">${a.calls_today}</td><td class="n t">${hms(a.talk_today)}</td><td class="mute" style="font-size:12.5px">${a.queues.map(q=>esc(q.label)+(q.paused?' (paused)':'')).join(', ')||'–'}</td>
+  <td><div class="acts">${can?`<button class="ghost" data-mon="listen" data-ext="${a.ext}">Listen</button><button class="ghost" data-mon="whisper" data-ext="${a.ext}">Whisper</button><button class="ghost" data-mon="barge" data-ext="${a.ext}">Barge</button>`:''}
+   ${a.status==='break'?`<button class="ghost" data-resume="${a.id}">Resume</button>`:`<select data-pause="${a.id}" aria-label="Pause ${esc(a.name)}"><option value="">Pause…</option>${D.pause_reasons.map(r=>`<option>${esc(r)}</option>`).join('')}</select>`}
+   <button class="ghost" data-chat="${a.id}" data-name="${esc(a.name)}">Chat${un?`<span class="badge">${un}</span>`:''}</button></div></td></tr>`}).join('')||'<tr><td colspan="9" class="mute">No staff with phones.</td></tr>';
+ if(!reasons.length||reasonsSaved.join()===reasons.join()&&reasonsSaved.join()!==D.pause_reasons.join()){reasons=[...D.pause_reasons];reasonsSaved=[...reasons];drawReasons()}
+};
+const drawReasons=()=>{$('#rs').innerHTML=reasons.map((r,i)=>`<span>${esc(r)}<button data-rsx="${i}" aria-label="Remove ${esc(r)}">×</button></span>`).join('')};
+const load=async()=>{try{D=await ccFetch('/api/switchboard',{headers:{'X-CC-Background':'1'}});at=D.at;draw()}catch(e){$('#live').className='live off';$('#live span').textContent=e.message}};
+setInterval(()=>{if(!D)return;const k=tick();$$('[data-w]').forEach(el=>{const v=el.dataset.w;if(v!=='')el.textContent=hms(+v+k)})},1000);
+const chatLoad=async()=>{if(!chatWith)return;const r=await ccFetch('/api/chat/thread/'+chatWith,{headers:{'X-CC-Background':'1'}});const box=$('#chat'),end=box.scrollTop+box.clientHeight>=box.scrollHeight-20;
+ box.innerHTML=r.messages.map(m=>`<div class="bub ${m.lead?'me':''}">${esc(m.body)}<small>${esc(m.from)} · ${esc(window.ccTime?ccTime.short(m.at+'Z'):m.at)}</small></div>`).join('')||'<p class="mute">No messages yet. The agent sees yours in their phone panel.</p>';if(end)box.scrollTop=box.scrollHeight};
+const send=async()=>{const t=$('#chatIn').value.trim();if(!t)return;$('#chatSend').disabled=true;try{await ccFetch('/api/chat/thread/'+chatWith,{method:'POST',body:JSON.stringify({body:t})});$('#chatIn').value='';await chatLoad();$('#chat').scrollTop=1e9}catch(e){toast(e.message)}$('#chatSend').disabled=false};
+document.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;
+ if(b.dataset.mon){try{const r=await ccFetch('/api/switchboard/monitor',{method:'POST',body:JSON.stringify({ext:b.dataset.ext,mode:b.dataset.mon})});
+   if(window.ccPhone&&window.ccPhone.call){await window.ccPhone.call(r.dial,`${b.dataset.mon[0].toUpperCase()+b.dataset.mon.slice(1)} · ext ${b.dataset.ext}`);toast('Connecting your phone…')}else toast('Dial '+r.dial+' on your desk phone')}catch(err){toast(err.message)}}
+ if(b.dataset.resume){try{await ccFetch(`/api/switchboard/agents/${b.dataset.resume}/resume`,{method:'POST',body:'{}'});toast('Resumed');load()}catch(err){toast(err.message)}}
+ if(b.dataset.rm){if(!confirmRm(b))return;try{const r=await ccFetch(`/api/switchboard/queues/${encodeURIComponent(b.dataset.rm)}/members/${b.dataset.ext}/remove`,{method:'POST',body:JSON.stringify({dynamic:!!b.dataset.dyn})});toast(r.now?'Removed':'Removed (in effect within a minute)');load()}catch(err){toast(err.message)}}
+ if(b.dataset.chat){chatWith=+b.dataset.chat;$('#dlgT').textContent='Chat with '+b.dataset.name;$('#dlgSave').href='/api/chat/export.csv?days=3650&agent_id='+chatWith;$('#chat').innerHTML='';$('#dlg').showModal();await chatLoad();$('#chat').scrollTop=1e9;$('#chatIn').focus();load()}
+ if(b.id==='dlgX'){$('#dlg').close();chatWith=null}
+ if(b.id==='chatSend')send();
+ if(b.dataset.rsx!==undefined){reasons.splice(+b.dataset.rsx,1);drawReasons()}
+ if(b.id==='rsAdd'){const v=$('#rsNew').value.trim();if(v&&!reasons.includes(v)){reasons.push(v);drawReasons()}$('#rsNew').value=''}
+ if(b.id==='rsCancel'){reasons=[...reasonsSaved];drawReasons();$('#rsMsg').textContent='Changes discarded.'}
+ if(b.id==='rsSave'){try{const r=await ccFetch('/api/switchboard/pause-reasons',{method:'POST',body:JSON.stringify({reasons})});reasons=[...r.pause_reasons];reasonsSaved=[...reasons];drawReasons();$('#rsMsg').textContent='Saved.';load()}catch(err){$('#rsMsg').textContent=err.message}}});
+const confirmRm=b=>b.dataset.dyn||window.confirm('Take this person out of the queue for good? (They were put in by their languages or the queue settings.)');
+document.addEventListener('change',async e=>{const s=e.target;
+ if(s.dataset.addq&&s.value){const perm=$(`[data-perm="${CSS.escape(s.dataset.addq)}"]`).checked;try{await ccFetch(`/api/switchboard/queues/${encodeURIComponent(s.dataset.addq)}/members`,{method:'POST',body:JSON.stringify({ext:s.value,penalty:0,permanent:perm})});toast(perm?'Added for good (within a minute)':'Added now');load()}catch(err){toast(err.message);s.value=''}}
+ if(s.dataset.pause&&s.value){try{await ccFetch(`/api/switchboard/agents/${s.dataset.pause}/pause`,{method:'POST',body:JSON.stringify({reason:s.value})});toast('Paused · '+s.value);load()}catch(err){toast(err.message);s.value=''}}});
+$('#chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+$('#dlg').addEventListener('close',()=>{chatWith=null});
+const start=()=>{load();setInterval(()=>{if(!document.hidden)load()},3000);setInterval(()=>{if(chatWith)chatLoad().catch(()=>{})},4000)};
+window.ccFetch?start():addEventListener('load',start);
+}
+</script>
+</body>
+</html>

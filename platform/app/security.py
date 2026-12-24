@@ -30,6 +30,9 @@ PAGES = {
     "/agent": {"agent", "supervisor"},
     "/inbox": {"agent", "supervisor", "manager", "admin"},   # WhatsApp, Telegram and email conversations (8.4.4)
     "/supervisor": {"supervisor", "manager"},
+    "/switchboard": {"supervisor", "manager", "admin"},   # 8.4.8 real-time supervision
+    "/wallboard": {"supervisor", "manager", "admin"},
+    "/activity": {"supervisor", "manager", "admin"},     # 8.4.8 call centre activity report
     "/manager": {"manager", "compliance", "supervisor", "admin"},
     "/compliance": {"compliance"},
     "/knowledge": {"agent", "supervisor", "manager", "compliance", "admin"},

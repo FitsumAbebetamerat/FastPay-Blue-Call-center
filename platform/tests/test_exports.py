@@ -45,7 +45,7 @@ def test_excel_and_pdf_are_branded_and_localised():
         wb = load_workbook(io.BytesIO(x.content))
         ws = wb.active
         texts = [str(c.value) for row in ws.iter_rows(max_row=12) for c in row if c.value is not None]
-        assert "Acme Voice Desk" in texts and any("Africa/Addis_Ababa (UTC+03:00)" in t for t in texts)
+        assert "Acme Voice Desk" in texts and any("Africa/Addis_Ababa (GMT+03:00)" in t for t in texts)
         fills = {c.fill.fgColor.rgb for row in ws.iter_rows(max_row=14) for c in row if c.fill and c.fill.fill_type == "solid"}
         assert any(str(f).endswith("7C3AED") for f in fills) and len(ws._images) == 1          # brand colour header, logo
         p = m.get(f"/api/reports/{rid}.pdf", params={"days": 30})

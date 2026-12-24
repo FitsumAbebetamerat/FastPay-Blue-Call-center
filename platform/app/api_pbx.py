@@ -17,7 +17,7 @@ from .models import AuditLog, Call, User
 from .security import audit, current_user, mask_phone, require
 
 router = APIRouter(prefix="/api")
-SECTIONS_ROUTING = ("numbers", "queues", "ring_groups", "blocklist", "speed_dials")
+SECTIONS_ROUTING = ("numbers", "queues", "ring_groups", "blocklist", "speed_dials", "vip")
 SECTIONS_ADMIN = ("features", "voicemail_email")
 
 
@@ -62,7 +62,8 @@ def get_pbx(user: User = Depends(require("admin", "manager")), db: Session = Dep
     c = pbx.cfg(db)
     return {"config": c, "staff": _staff_rows(db, user), "members": pbx.queue_members(db, c),
             "can": {"routing": user.role in ("admin", "manager"), "features": user.role == "admin", "members": True, "team": user.team or ""},
-            "options": {"destinations": pbx.DEST_TYPES, "ring_strategies": pbx.STRATEGIES, "queue_strategies": pbx.QUEUE_STRATEGIES, "messages": pbx.MESSAGES},
+            "options": {"destinations": pbx.DEST_TYPES, "ring_strategies": pbx.STRATEGIES, "queue_strategies": pbx.QUEUE_STRATEGIES, "messages": pbx.MESSAGES,
+                        "moh": pbx.MOH_CLASSES, "sounds": pbx.sound_choices(), "queue_defaults": pbx.QUEUE_DEFAULTS},
             "calendar": {**settings_store.get(db, "sla")["calendar"], "timezone": regional.tz_name(db)}, "connected": phone.configured()}
 
 

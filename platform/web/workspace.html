@@ -135,7 +135,7 @@ function shell(){
   $('#role').textContent={agent:'CC Agent',supervisor:'CC Supervisor',manager:'CC Manager',admin:'Administrator'}[W.role]||W.role;
   const tabs=[['work','My work']];if(W.can.team)tabs.push(['team','Team']);if(W.can.ops)tabs.push(['ops','Operations']);
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-w="tab" data-k="${k}">${l}${k==='team'&&team?` <span class="n ${team.alerts.filter(a=>a.level==='breach').length?'hot':''}" style="font-size:11px;padding:0 6px;border-radius:999px">${team.alerts.length}</span>`:''}</button>`).join('');
-  $('#statusBox').innerHTML=W.can.voice?`<span class="sdot ${esc(W.me.status)}"></span><select id="myStatus" aria-label="My status">${Object.entries(W.statuses).map(([k,l])=>`<option value="${k}" ${k===W.me.status?'selected':''}>${esc(l)}</option>`).join('')}${W.me.status==='on_call'?'<option selected disabled>On a call</option>':''}</select><span class="lim">ext ${esc(W.me.ext)}</span>`:'';
+  $('#statusBox').innerHTML=W.can.voice?`<span class="sdot ${esc(W.me.status)}"></span><select id="myStatus" aria-label="My status">${Object.entries(W.statuses).map(([k,l])=>k==='break'?(W.pause_reasons||['Break']).map(r=>`<option value="break|${esc(r)}" ${W.me.status==='break'&&(W.me.reason||'Break')===r?'selected':''}>Paused · ${esc(r)}</option>`).join(''):`<option value="${k}" ${k===W.me.status?'selected':''}>${esc(l)}</option>`).join('')}${W.me.status==='on_call'?'<option selected disabled>On a call</option>':''}</select><span class="lim">ext ${esc(W.me.ext)}</span>`:'';
   const c=W.channels,v=c.voice;
   const items=[['voice',v.waiting,v.waiting>0&&v.longest_wait_s>30,!v.enabled&&false],...['whatsapp','telegram','email'].map(k=>[k,c[k].unread||c[k].unassigned,c[k].unread>0,!c[k].enabled]),['all',['whatsapp','telegram','email'].reduce((a,k)=>a+(c[k].unread||0),0),false,false]];
   $('#chbar').innerHTML=tab!=='work'?'':items.map(([k,n,hot,off])=>`<button role="tab" aria-selected="${k===chan}" class="${k===chan?'on':''}" data-w="chan" data-k="${k}" ${off?'disabled title="Not connected (System settings › Messaging channels)"':''}><span class="ico ${k}">${CH[k][0]}</span>${CH[k][1]}<span class="n ${hot?'hot':''}" title="${k==='voice'?'callers waiting in your queues':'unread / waiting'}">${n||0}</span></button>`).join('');
@@ -281,7 +281,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-w]')
   if(w==='pause'||w==='resume'){try{await ccFetch(`/api/live/agents/${t.dataset.id}/${w}`,{method:'POST'});toast(w==='pause'?'Paused: no queue calls ring this agent.':'Back to calls.');loadTeam()}catch(err){toast(err.message)}}
 });
 document.addEventListener('change',async e=>{const t=e.target;const w=t.dataset&&t.dataset.w;
-  if(t.id==='myStatus'){try{const r=await ccFetch('/api/agent/status',{method:'POST',body:JSON.stringify({status:t.value})});W.me.status=r.status;shell();drawNow();toast('Status: '+W.statuses[r.status])}catch(err){toast(err.message)}return}
+  if(t.id==='myStatus'){const [st,rs]=t.value.split('|');try{const r=await ccFetch('/api/agent/status',{method:'POST',body:JSON.stringify({status:st,reason:rs||''})});W.me.status=r.status;W.me.reason=r.reason||'';shell();drawNow();toast('Status: '+W.statuses[r.status]+(r.reason?' · '+r.reason:''))}catch(err){toast(err.message)}return}
   if(t.id==='opsDays'){opsDays=+t.value;loadOps();return}
   if(!w)return;
   try{

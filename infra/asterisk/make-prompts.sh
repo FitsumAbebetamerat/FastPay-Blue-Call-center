@@ -106,7 +106,10 @@ if [ ! -f "$MOH/fastpay-calm.wav" ]; then
   done
   sox $parts "$MOH/fastpay-calm.wav"
 fi
-for f in "$SND/en/beep.wav" "$MOH/fastpay-calm.wav"; do
+# second hold-music class "fastpay" (Phone system > Queues > hold music): the calm piece a little brighter
+mkdir -p "$MOH/fastpay"
+[ -f "$MOH/fastpay/fastpay-bright.wav" ] || sox "$MOH/fastpay-calm.wav" "$MOH/fastpay/fastpay-bright.wav" pitch 300 tempo 1.05
+for f in "$SND/en/beep.wav" "$MOH/fastpay-calm.wav" "$MOH/fastpay/fastpay-bright.wav"; do
   grep -q "  $f\$" "$MAN" 2>/dev/null || echo "$(sha256sum "$f" | cut -d' ' -f1)  generated  $f" >> "$MAN"
 done
 chown -R asterisk:asterisk "$SND" "$MOH" 2>/dev/null || true

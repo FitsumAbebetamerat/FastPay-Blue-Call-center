@@ -22,8 +22,15 @@ from .models import User
 
 DEST_TYPES = ("ivr", "queue", "ring_group", "extension", "voicemail", "external", "message")
 STRATEGIES = {"ringall": "Ring everyone at once", "hunt": "One after another", "memoryhunt": "One after another, adding each"}
-QUEUE_STRATEGIES = {"rrmemory": "Round robin", "leastrecent": "Longest idle first", "fewestcalls": "Fewest calls today", "ringall": "Ring all free agents",
-                    "random": "Random", "linear": "In the order listed"}
+QUEUE_STRATEGIES = {"ringall": "Ring all", "rrordered": "Round robin", "fewestcalls": "Least amount of calls", "random": "Random",
+                    "rrmemory": "Round robin with memory", "leastrecent": "Longest idle first", "linear": "In the order listed"}
+# 8.4.8: every queue option. Older saved queues get these defaults (queue_defaults).
+QUEUE_DEFAULTS = {"join_announcement": "", "ring_instead": False, "music": "default", "periodic_announce": "queue-periodic-announce",
+                  "announce_frequency": 60, "max_callers": 0, "weight": 0, "vip": True, "failover_enabled": False, "empty_failover": False,
+                  "cid_prefix": "", "record": False, "service_level_seconds": 30, "agent_announce": ""}
+MOH_CLASSES = {"default": "Default hold music", "fastpay": "Fast Blue CC calm (generated)"}
+SOUND_RE = re.compile(r"^[a-z0-9_-]+(/[a-z0-9_-]+){0,3}$")
+PAUSE_REASONS = ["Lunch", "Break", "Paperwork", "Training", "Meeting", "Coaching", "Technical problem"]
 MESSAGES = {"ss-noservice": "Service not available", "fastpay/en/after_hours": "FastPay after-hours message (recording)",
             "vm-nobodyavail": "Nobody is available", "tt-allbusy": "All lines are busy"}
 PERSONAL = {"dnd": False, "forward_always": "", "forward_busy": "", "forward_noanswer": "", "ring_seconds": 20,
@@ -154,6 +161,19 @@ def check(db: Session, c: dict) -> dict:
         for k, lo, hi in (("ring_seconds", 5, 120), ("wrapup_seconds", 0, 300), ("max_wait_seconds", 30, 3600), ("periodic_seconds", 0, 600)):
             if not isinstance(q.get(k), int) or not lo <= q[k] <= hi:
                 raise Invalid(f"{q['name']}: {k} must be {lo}-{hi}")
+        queue_defaults(q)
+        for k, lo, hi in (("announce_frequency", 0, 600), ("max_callers", 0, 500), ("weight", 0, 10), ("service_level_seconds", 5, 600)):
+            if not isinstance(q.get(k), int) or not lo <= q[k] <= hi:
+                raise Invalid(f"{q['name']}: {k} must be {lo}-{hi}")
+        for k in ("join_announcement", "periodic_announce", "agent_announce"):
+            q[k] = str(q.get(k) or "").strip()
+            if q[k] and (not SOUND_RE.match(q[k]) or ".." in q[k]):
+                raise Invalid(f"{q['name']}: {k} must be a sound name such as fastpay/en/please_hold")
+        if q["music"] not in MOH_CLASSES:
+            raise Invalid(f"{q['name']}: hold music must be one of " + ", ".join(MOH_CLASSES))
+        q["cid_prefix"] = re.sub(r"[^A-Za-z0-9 :#/-]", "", str(q.get("cid_prefix") or ""))[:12]
+        for k in ("ring_instead", "vip", "failover_enabled", "empty_failover", "record"):
+            q[k] = bool(q.get(k))
         if q.get("number"):
             if not SHORT_RE.match(q["number"]) or q["number"] in used:
                 raise Invalid(f"{q['name']}: number {q['number']} must be 2000-6999 and not used elsewhere")
@@ -201,6 +221,15 @@ def check(db: Session, c: dict) -> dict:
             return dialing.did(x)
         except ValueError as e:
             raise Invalid(f"Blocklist: {e}")
+    vips = []
+    for v in c.get("vip") or []:
+        try:
+            num = dialing.did(str(v.get("number", "")))
+        except ValueError as e:
+            raise Invalid(f"VIP customers: {e}")
+        if num not in {x["number"] for x in vips}:
+            vips.append({"number": num, "name": re.sub(r"[^\w .,&'-]", "", str(v.get("name") or ""))[:60]})
+    c["vip"] = vips
     c["blocklist"] = [{"number": _bl(b["number"]) if b["number"].startswith("+") or b["number"].isdigit() else b["number"], "note": str(b.get("note", ""))[:80]}
                       for b in c["blocklist"]]
     codes = set()
@@ -314,6 +343,66 @@ def ns_for(tenant: str, k: int) -> dict:
     return {"t": tenant, "sfx": f"-{tenant}", "q": f"{tenant}--", "vm": f"t-{tenant}", "grp": f"{tenant}-", "k": k}
 
 
+def sound_choices() -> dict[str, str]:
+    """Sounds an administrator can pick for queue announcements: the system prompts (our own wording, generated on the phone
+    server, or your studio recordings with the same name) and the IVR's recorded messages."""
+    import json
+    from pathlib import Path
+    out = {}
+    try:
+        p = json.loads((Path(__file__).resolve().parents[2] / "infra" / "asterisk" / "prompts" / "system_en.json").read_text())["prompts"]
+        for k, t in p.items():
+            if k.startswith(("cc-queue", "cc-agent", "queue-")) or k in ("vm-nobodyavail", "tt-allbusy", "pls-hold-while-try", "please-try-again"):
+                out[k] = t[:70] + ("…" if len(t) > 70 else "")
+    except (OSError, ValueError, KeyError):
+        pass
+    return out | {k: v for k, v in MESSAGES.items() if "/" in k}
+
+
+def queue_defaults(q: dict) -> dict:
+    for k, v in QUEUE_DEFAULTS.items():
+        q.setdefault(k, v)
+    if q.get("strategy") == "roundrobin":
+        q["strategy"] = "rrordered"
+    return q
+
+
+def queue_conf(q: dict, qn: str) -> list[str]:
+    """queues.conf lines for one queue (8.4.8: every option on the Phone system page)."""
+    q = queue_defaults(dict(q))
+    out = [f"[{qn}](queue-template)", f"strategy = {q['strategy']}", f"timeout = {q['ring_seconds']}", f"wrapuptime = {q['wrapup_seconds']}",
+           f"announce-position = {'yes' if q.get('announce_position', True) else 'no'}",
+           f"announce-holdtime = {'once' if q.get('announce_holdtime', True) else 'no'}",
+           f"announce-frequency = {q['announce_frequency']}",
+           f"periodic-announce-frequency = {q['periodic_seconds']}", f"musicclass = {q.get('music') or 'default'}",
+           f"maxlen = {q['max_callers']}", f"weight = {q['weight']}", f"servicelevel = {q['service_level_seconds']}"]
+    if q["periodic_announce"]:
+        out.append(f"periodic-announce = {q['periodic_announce']}")
+    if q["agent_announce"]:
+        out.append(f"announce = {q['agent_announce']}")
+    if q["empty_failover"]:                 # nobody can answer: don't wait, go to the failover destination at once
+        out += ["joinempty = paused,unavailable,invalid,unknown", "leavewhenempty = paused,unavailable,invalid,unknown"]
+    return out
+
+
+def qopts_lines(q: dict, qn: str, sfx: str) -> list[str]:
+    """[cc-qopts] entry: what happens as a caller joins this queue, whichever way they came (IVR, number, transfer)."""
+    q = queue_defaults(dict(q))
+    out = [f"exten => {qn},1,Set(CC_QOPT=tc{'r' if q['ring_instead'] else ''})"]
+    if q["cid_prefix"]:
+        out.append(f' same => n,ExecIf($["${{CC_QPFX}}" = ""]?Set(CALLERID(name)={q["cid_prefix"]} ${{CALLERID(name)}}))')
+        out.append(" same => n,Set(CC_QPFX=1)")
+    if q["vip"]:
+        out.append(f" same => n,ExecIf(${{DIALPLAN_EXISTS(cc-vip{sfx},${{CALLERID(num)}},1)}}?Set(QUEUE_PRIO=${{IF($[0${{QUEUE_PRIO}} < 5]?5:${{QUEUE_PRIO}})}}))")
+    if q["record"]:
+        out.append(' same => n,GosubIf($["${CC_REC}" = ""]?cc-record,s,1)')
+    if q["failover_enabled"]:
+        out += [f" same => n,Set(CC_QWAIT={q['max_wait_seconds']})", " same => n,Set(CC_QFAIL=1)"]
+    if q["join_announcement"]:
+        out += [" same => n,Answer()", f" same => n,Playback({q['join_announcement']})"]
+    return out + [" same => n,Return()"]
+
+
 def qname(name: str, tenant: str | None = None) -> str:
     """The queue's name inside Asterisk (other tenants' queues are prefixed with the tenant id)."""
     from .models import TENANT
@@ -415,10 +504,7 @@ def _tenant_files(db: Session) -> dict[str, list[str]]:
     members = queue_members(db, c)
     qs = [head] if not sfx else []
     for q in c["queues"]:
-        qs += [f"[{qname(q['name'])}](queue-template)", f"strategy = {q['strategy']}", f"timeout = {q['ring_seconds']}", f"wrapuptime = {q['wrapup_seconds']}",
-               f"announce-position = {'yes' if q.get('announce_position', True) else 'no'}",
-               f"announce-holdtime = {'once' if q.get('announce_holdtime', True) else 'no'}",
-               f"periodic-announce-frequency = {q['periodic_seconds']}", f"musicclass = {q.get('music') or 'default'}"]
+        qs += queue_conf(q, qname(q["name"]))
         names = {extension(db, u): re.sub(r"[^A-Za-z0-9 .'-]", "", u.full_name)[:40] for u in users}
         for e, p in sorted(members[q["name"]].items(), key=lambda x: (x[1], x[0])):
             qs.append(f"member => PJSIP/{e},{p},{names.get(e, e)},PJSIP/{e}")
@@ -443,12 +529,22 @@ def _tenant_files(db: Session) -> dict[str, list[str]]:
         for when in ("open", "closed"):
             lines = _dest(n[when], c)
             dp += [f"[cc-num{sfx}-{i}-{when}]", f"exten => s,1,{lines[0]}"] + [f" same => n,{x}" for x in lines[1:]] + [""]
+    dp += ["[cc-qopts]", "; Per-queue options as a caller joins (cc-queued): ring or music, caller ID prefix, VIP priority, recording, failover, announcement."]
+    for q in c["queues"]:
+        dp += qopts_lines(q, qname(q["name"]), sfx)
+    dp += ["", "[cc-qfail]", "; Failover destinations: callers who waited the queue's longest wait (or found nobody to answer) go here."]
+    for q in c["queues"]:
+        dp += [f"exten => {qname(q['name'])},1,NoOp(Failover from {qname(q['name'])})"] + [f" same => n,{x}" for x in _dest(q["timeout_destination"], c)] + [" same => n,Hangup()"]
+    dp += ["", f"[cc-vip{sfx}]", "; VIP customers (Phone system > Blocklist, VIP & speed dials): they move ahead in queues that honour VIPs."]
+    for v in c.get("vip") or []:
+        dp.append(f"exten => {v['number']},1,NoOp(VIP {re.sub(r'[^A-Za-z0-9 .-]', '', v.get('name', ''))})")
+    dp.append("")
     dp += ["[cc-queue-in]", "; Callers sent straight to a queue (not through the IVR). On time-out: the queue's time-out destination."]
     for q in c["queues"]:
         lines = _dest(q["timeout_destination"], c)
         qn = qname(q["name"])
         dp += [f"exten => {qn},1,Set(CC_QSTART=${{EPOCH}})", f" same => n,Set(CC_QUEUE={qn})", " same => n,Gosub(cc-queued,s,1)",
-               f" same => n,Queue({qn},tcb(cc-pop^s^1),,,{q['max_wait_seconds']},${{ANSWERED}})",
+               f" same => n,Queue({qn},${{CC_QOPT}}b(cc-pop^s^1),,,{q['max_wait_seconds']},${{ANSWERED}})",
                ' same => n,GotoIf($["${QUEUESTATUS}"="CONTINUE"]?done)'] + [f" same => n,{x}" for x in lines] + [" same => n(done),Hangup()"]
     dp.append("")
     dp += [f"[cc-staff{sfx}]", "; Staff extensions, ring groups and queue numbers: dialled by staff and used as destinations."]
@@ -457,7 +553,8 @@ def _tenant_files(db: Session) -> dict[str, list[str]]:
         dp += [f"exten => {e},1,Gosub(cc-dial-ext,s,1({e}))", " same => n,Hangup()"]
     for q in c["queues"]:
         if q.get("number"):
-            dp += [f"exten => {q['number']},1,Set(CC_QUEUE={qname(q['name'])})", f" same => n,Queue({qname(q['name'])},tTb(cc-pop^s^1),,,{q['max_wait_seconds']},${{ANSWERED}})",
+            dp += [f"exten => {q['number']},1,Set(CC_QUEUE={qname(q['name'])})", " same => n,Set(CC_QSTART=${EPOCH})", " same => n,Gosub(cc-queued,s,1)",
+                   f" same => n,Queue({qname(q['name'])},${{CC_QOPT}}Tb(cc-pop^s^1),,,{q['max_wait_seconds']},${{ANSWERED}})",
                    ' same => n,GotoIf($["${QUEUESTATUS}"="CONTINUE"]?done)'] + [f" same => n,{x}" for x in _dest(q["timeout_destination"], c)] + [" same => n(done),Hangup()"]
     for g in c["ring_groups"]:
         dp += _ring_group(g, c)

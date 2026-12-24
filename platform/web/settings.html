@@ -110,6 +110,11 @@ textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;background
 .pill.bad{color:var(--danger,#d92d20)}.pill.bad::before{background:var(--danger,#d92d20)}.pill.warn{color:light-dark(#b54708,#fdb022)}.pill.warn::before{background:#f79009}
 .checks{display:flex;flex-wrap:wrap;gap:10px 22px}.checks label{display:inline-flex;gap:8px;align-items:center;font-size:14px}
 .sw{margin:4px 0 6px}.testrow{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.testrow label{flex:1;min-width:220px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 12px}button.sm{min-height:34px;padding:5px 11px;font-size:13px;font-weight:550}
+button.sm.on{border-color:var(--brand);color:var(--brand);background:var(--tint)}
+.hintbox{background:var(--tint);border-radius:10px;padding:10px 14px;font-size:14px;max-width:none}
+.pw{display:flex;gap:6px}.pw input{flex:1}
+label.f .hint{font-weight:400;font-size:12px;color:var(--mute)}
 .msgline{min-height:22px;font-size:14px;margin:8px 0 0}.msgline.ok{color:light-dark(#067647,#47cd89)}.msgline.bad{color:var(--danger,#d92d20)}
 h3{margin:22px 0 8px;font-size:16px}.prevbox{white-space:pre-wrap;background:var(--soft,var(--bg));border:1px solid var(--line);border-radius:8px;padding:12px;font:13.5px/1.5 inherit;margin-top:10px}
 .scroll{overflow-x:auto}table.log{width:100%;border-collapse:collapse;font-size:13.5px}table.log th,table.log td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -118,13 +123,15 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>System settings</small></div></aside>
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>System settings</small></div>
+  <nav id="tabs" aria-label="Sections"><a href="#general">Time, currency &amp; branding</a><a href="#email">Email server (SMTP)</a><a href="#channels">Messaging channels</a>
+    <a href="#languages">Languages</a><a href="#tenants" id="tabTn" hidden>Tenants</a><a href="/admin#overview">← Admin control centre</a></nav></aside>
 <div>
   <div class="topbar"><div><div class="crumb">Administration › System settings</div><h1>System settings</h1></div></div>
   <div class="content">
-   <div class="grid2">
+   <div class="grid2" id="general" data-sec>
     <section class="card" aria-labelledby="hTz"><h2 id="hTz">Time zone and clock</h2>
-      <p class="mute">Every time shown in the system uses this zone, in 24-hour format: call logs, reports, exports, dashboards, business hours, holidays, queue schedules and recordings. Times are stored in UTC, so changing the zone never changes the data. Daylight saving time follows the zone's rules.</p>
+      <p class="mute">Every time shown in the system uses this zone, in 24-hour format: call logs, reports, exports, dashboards, business hours, holidays, queue schedules and recordings. Times are stored in GMT, so changing the zone never changes the data. Daylight saving time follows the zone's rules.</p>
       <div class="clock" id="clock" aria-live="off">--:--:--</div><div class="mute" id="zoneLine"></div>
       <form id="tzForm" class="form2">
         <label class="f">Time zone<input id="tz" list="zones" required autocomplete="off" spellcheck="false" placeholder="e.g. Africa/Addis_Ababa"><datalist id="zones"></datalist></label>
@@ -151,7 +158,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     </section>
    </div>
 
-   <section class="card" id="tenants" aria-labelledby="hTn" style="margin-top:16px" hidden>
+   <section class="card" data-sec id="tenants" aria-labelledby="hTn" style="margin-top:16px" hidden>
      <h2 id="hTn">Tenants</h2>
      <p class="mute">Companies, brands or business units on this installation. Each tenant's data, numbers, carriers, settings and files are kept apart (every query is limited to the signed-in person's tenant). Each tenant's own administrators set its branding, time zone, currency, hours, holidays and email server.</p>
      <div class="scroll"><table><thead><tr><th>Id</th><th>Name</th><th>Sign-in domain</th><th>Staff</th><th>Status</th><th></th></tr></thead><tbody id="tnRows"></tbody></table></div>
@@ -170,23 +177,36 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
      <button form="tnForm" style="margin-top:12px">Create tenant</button>
      <div id="tnOut" role="status" style="margin-top:10px"></div>
    </section>
-   <section class="card" id="languages" aria-labelledby="hLg" style="margin-top:16px">
+   <section class="card" data-sec id="languages" aria-labelledby="hLg" style="margin-top:16px">
      <h2 id="hLg">Languages</h2>
      <p class="mute">Pages, report exports and emails in each person's language (they choose on My account; the default is above). Arabic pages are right to left. The shipped translations are drafts: download a language as CSV, have a native speaker complete and correct it, and upload it back; your wording then replaces the draft for your organisation only. IVR prompts: Phone system › IVR (voice files where a voice exists).</p>
      <div class="scroll"><table><thead><tr><th>Language</th><th>Translated</th><th>Voice prompts</th><th>Translators' file</th></tr></thead><tbody id="lgRows"></tbody></table></div>
      <div id="lgOut" role="status" class="mute" style="margin-top:8px"></div>
    </section>
-   <section class="card" id="email" aria-labelledby="hEm" style="margin-top:16px">
-    <div class="emhead"><h2 id="hEm">Email</h2><span class="pill" id="emState"></span><span class="mute" id="emStats"></span></div>
+   <section class="card" data-sec id="email" aria-labelledby="hEm" style="margin-top:16px">
+    <div class="emhead"><h2 id="hEm">Email server (SMTP)</h2><span class="pill" id="emState"></span><span class="mute" id="emStats"></span></div>
     <p class="mute">Every email the system sends goes through here: voicemail with the recording, missed calls, alerts (compliance and phone carriers), scheduled reports and password reset. Messages wait in a queue and are retried automatically if the mail server is down. Passwords and tokens are stored encrypted and never shown again.</p>
+    <div class="presets"><span class="mute">Quick setup:</span>
+      <button type="button" class="ghost sm" data-preset="gmail">Gmail / Google Workspace</button><button type="button" class="ghost sm" data-preset="m365">Microsoft 365 / Outlook</button>
+      <button type="button" class="ghost sm" data-preset="yahoo">Yahoo Mail</button><button type="button" class="ghost sm" data-preset="zoho">Zoho Mail</button>
+      <button type="button" class="ghost sm" data-preset="ses">Amazon SES</button><button type="button" class="ghost sm" data-preset="sendgrid">SendGrid</button>
+      <button type="button" class="ghost sm" data-preset="mailgun">Mailgun</button><button type="button" class="ghost sm" data-preset="brevo">Brevo</button>
+      <button type="button" class="ghost sm" data-preset="other">Other SMTP server</button></div>
+    <p class="hintbox" id="emHint" hidden></p>
     <form id="emForm" autocomplete="off" novalidate>
-     <fieldset><legend>Mail server</legend><div class="form2">
+     <fieldset><legend>Sender</legend><div class="form2">
+      <label class="f">From email<input name="from_address" type="email" placeholder="contactcenter@fastpay.example"><span class="hint">The address emails come from. Your mail server must allow sending as this address.</span></label>
+      <label class="f">From name<input name="from_name" placeholder="Fast Blue CC"><span class="hint">The name people see in their inbox.</span></label>
+      <label class="f">Reply-to <span class="hint">optional</span><input name="reply_to" type="email"></label>
+      <label class="f">System web address <span class="hint">for links in emails</span><input name="public_url" placeholder="https://cc.fastpay.example"></label>
+     </div></fieldset>
+     <fieldset><legend>SMTP server</legend><div class="form2">
+      <label class="f">SMTP host<input name="host" placeholder="smtp.gmail.com" spellcheck="false"></label>
+      <label class="f">SMTP port<input name="port" type="number" min="1" max="65535"><span class="hint">587 with STARTTLS, 465 with TLS, 25 for an internal relay.</span></label>
+      <label class="f">Encryption<select name="security"></select></label>
       <label class="f">Sign-in<select name="signin"><option value="password">Username and password</option><option value="microsoft">Microsoft 365 (OAuth 2.0)</option><option value="google">Google Workspace (OAuth 2.0)</option><option value="custom">Other OAuth 2.0</option><option value="none">No sign-in (internal mail relay)</option></select></label>
-      <label class="f">Mail server (SMTP)<input name="host" placeholder="smtp.office365.com" spellcheck="false"></label>
-      <label class="f">Port<input name="port" type="number" min="1" max="65535"></label>
-      <label class="f">Security<select name="security"></select></label>
-      <label class="f" data-show="password microsoft google custom">Username (mailbox)<input name="username" spellcheck="false" autocomplete="off"></label>
-      <label class="f" data-show="password">Password<input name="password" type="password" autocomplete="new-password"></label>
+      <label class="f" data-show="password microsoft google custom">Username<input name="username" spellcheck="false" autocomplete="off" placeholder="my.email@gmail.com"></label>
+      <label class="f" data-show="password">Password <span class="hint">stored encrypted, never shown again</span><span class="pw"><input name="password" type="password" autocomplete="new-password"><button type="button" class="ghost sm" id="pwShow" aria-label="Show password">Show</button></span></label>
      </div>
      <div class="form2" data-show="microsoft google custom">
       <label class="f" data-show="microsoft">Directory (tenant) ID<input name="oauth_tenant" spellcheck="false" placeholder="organizations"></label>
@@ -196,18 +216,15 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
       <label class="f" data-show="custom">Token URL<input name="token_url" placeholder="https://…/token"></label>
       <label class="f" data-show="custom">Scope<input name="scope"></label>
      </div></fieldset>
-     <fieldset><legend>Sender and links</legend><div class="form2">
-      <label class="f">Sender name<input name="from_name" placeholder="Fast Blue CC"></label>
-      <label class="f">Sender address<input name="from_address" type="email" placeholder="contactcenter@fastpay.example"></label>
-      <label class="f">Reply-to <span class="hint">optional</span><input name="reply_to" type="email"></label>
-      <label class="f">System web address <span class="hint">for links in emails</span><input name="public_url" placeholder="https://cc.fastpay.example"></label>
+     <fieldset><legend>Sending</legend><div class="form2">
+      <label class="f">Pause between each email (seconds)<input name="send_pause_seconds" type="number" min="0" max="60"><span class="hint">0 = as fast as the server allows. Use 1-5 for servers with sending limits (e.g. Gmail).</span></label>
+      <label class="f">Alert recipients <span class="hint">compliance alerts and carrier problems; one per line</span><textarea name="alert_to" rows="2" spellcheck="false"></textarea></label>
      </div>
-     <label class="f" style="margin-top:12px">Alert recipients <span class="hint">compliance alerts and carrier problems; one per line</span><textarea name="alert_to" rows="2" spellcheck="false"></textarea></label></fieldset>
-     <fieldset><legend>What to send</legend><div class="checks" id="emFeat"></div></fieldset>
+     <p class="small mute" style="margin:10px 0 4px">What to send</p><div class="checks" id="emFeat"></div></fieldset>
      <label class="f sw"><span><input type="checkbox" name="enabled"> <b>Email switched on</b></span></label>
-     <div class="row"><button type="submit">Save email settings</button></div>
+     <div class="row"><button type="submit">Save email settings</button><button type="button" class="ghost" id="emCheck">Test connection</button></div>
     </form>
-    <div class="testrow"><label class="f">Send a test to<input id="emTo" type="email" placeholder="you@company.com"></label><button type="button" class="ghost" id="emTest">Send test email</button></div>
+    <div class="testrow"><label class="f">Send a test email to<input id="emTo" type="email" placeholder="you@company.com"></label><button type="button" class="ghost" id="emTest">Send test</button></div>
     <p class="msgline" id="emMsg" role="status"></p>
 
     <h3>Templates</h3>
@@ -221,7 +238,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     <h3>Delivery log <span class="hint">last 50</span></h3>
     <div class="scroll"><table class="log"><thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead><tbody id="emLog"></tbody></table></div>
    </section>
-   <section class="card" id="channels" aria-labelledby="hCh" style="margin-top:16px">
+   <section class="card" data-sec id="channels" aria-labelledby="hCh" style="margin-top:16px">
     <div class="emhead"><h2 id="hCh">Messaging channels</h2><span class="mute" id="chStats"></span></div>
     <p class="mute">Customers write to the contact center on WhatsApp, Telegram or email; agents answer everything from the <a href="/inbox">Inbox</a>. Tokens and passwords are stored encrypted and never shown again.</p>
     <form id="chForm" autocomplete="off" novalidate>
@@ -313,7 +330,7 @@ const preview=()=>{const f=new FormData($('#brForm')),n=f.get('product_name')||'
   $('#prev').innerHTML=(logo?`<img src="${esc(logo)}" alt="Logo">`:`<div><div class="pwm" style="color:${esc(c)}">${esc(s)}</div><div class="psub" style="color:${esc(c)}">${esc(n.startsWith(s)?n.slice(s.length).trim():'')}</div></div>`)+`<span class="mute">Tab title: “My phone · ${esc(n)}”</span>`};
 const load=async()=>{S=await ccFetch('/api/system/regional');zone=S.timezone;
   $('#zones').innerHTML=S.zones.map(z=>`<option value="${esc(z)}">`).join('');$('#tz').value=S.timezone;
-  $('#zoneLine').textContent=`${S.timezone} · UTC${S.utc_offset.slice(0,3)}:${S.utc_offset.slice(3)} · ${S.now_local.slice(0,10)}`;
+  $('#zoneLine').textContent=`${S.timezone==='UTC'?'GMT':S.timezone} · GMT${S.utc_offset.slice(0,3)}:${S.utc_offset.slice(3)} · ${S.now_local.slice(0,10)}`;
   const b=S.brand,f=$('#brForm');f.product_name.value=b.name;f.short_name.value=b.short;f.company_name.value=b.company;f.primary_color.value=b.color;f.accent_color.value=b.accent||'#0f766e';logo=b.logo||null;preview();
   try{const T=await ccFetch('/api/tenant');const L=Object.entries(T.languages).map(([k,v])=>`<option value="${k}">${esc(v.name)} · ${esc(v.native)}</option>`).join('');
    $('#lang').innerHTML=L;$('#lang').value=S.language||'en';$('#tnLang').innerHTML=L;
@@ -357,15 +374,16 @@ const emRender=()=>{const c=E.config,f=$('#emForm');
  $('#emState').className='pill '+(c.enabled?'good':'');$('#emState').textContent=c.enabled?'On':'Off';
  $('#emStats').textContent=`${E.stats.sent_24h} sent in 24 h · ${E.stats.queued} waiting · ${E.stats.failed} failed`;
  f.security.innerHTML=Object.entries(E.security).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
- f.signin.value=signin(c);['host','port','security','username','from_name','from_address','reply_to','public_url','oauth_tenant','client_id','token_url','scope'].forEach(k=>f[k].value=c[k]??'');
+ f.signin.value=signin(c);['host','port','security','username','from_name','from_address','reply_to','public_url','oauth_tenant','client_id','token_url','scope','send_pause_seconds'].forEach(k=>f[k].value=c[k]??'');
  f.alert_to.value=(c.alert_to||[]).join('\n');f.enabled.checked=c.enabled;
  const ss=c.secrets_set;f.password.placeholder=ss.password?'Saved (leave empty to keep)':'';f.client_secret.placeholder=ss.client_secret?'Saved (leave empty to keep)':'';f.refresh_token.placeholder=ss.refresh_token?'Saved (leave empty to keep)':'';
  $('#emFeat').innerHTML=Object.entries(FEAT).map(([k,l])=>`<label><input type="checkbox" data-feat="${k}" ${c.features[k]?'checked':''}> ${l}</label>`).join('');
  showFor();
  const kinds=Object.entries(E.templates);if(!$('#tplKind').options.length){$('#tplKind').innerHTML=kinds.map(([k,t])=>`<option value="${k}">${esc(t.label)}</option>`).join('');tplShow()}
- $('#emLog').innerHTML=E.log.length?E.log.map(m=>`<tr><td>${esc(ccTime.dt(m.at))}</td><td>${esc(m.label)}</td><td>${esc(m.to)}</td><td>${esc(m.subject)}${m.attachments.length?`<small>Attached: ${esc(m.attachments.join(', '))}</small>`:''}</td>
+ $('#emLog').innerHTML=E.log.length?E.log.slice(0,emAll?50:10).map(m=>`<tr><td>${esc(ccTime.dt(m.at))}</td><td>${esc(m.label)}</td><td>${esc(m.to)}</td><td>${esc(m.subject)}${m.attachments.length?`<small>Attached: ${esc(m.attachments.join(', '))}</small>`:''}</td>
    <td><span class="pill ${ST[m.status][0]}">${ST[m.status][1]}</span>${m.error?`<small>${esc(m.error)}</small>`:''}${m.next_at?`<small>Next try ${esc(ccTime.time(m.next_at))} (attempt ${m.attempts + 1})</small>`:''}${m.sent_at?`<small>${esc(ccTime.dt(m.sent_at))}</small>`:''}</td>
-   <td>${m.status!=='sent'?`<button class="ghost" data-retry="${m.id}">Retry now</button>`:''}</td></tr>`).join(''):'<tr><td colspan="6" class="mute">Nothing sent yet.</td></tr>'};
+   <td>${m.status!=='sent'?`<button class="ghost" data-retry="${m.id}">Retry now</button>`:''}</td></tr>`).join('')+(E.log.length>10&&!emAll?`<tr><td colspan="6"><button class="ghost" id="emMore">Show the last ${E.log.length}</button></td></tr>`:''):'<tr><td colspan="6" class="mute">Nothing sent yet.</td></tr>'};
+let emAll=false;document.addEventListener('click',e=>{if(e.target.id==='emMore'){emAll=true;emRender()}});
 const tplShow=()=>{const t=E.templates[$('#tplKind').value];$('#tplSub').value=t.subject;$('#tplBody').value=t.body;$('#tplOut').hidden=true;
  $('#tplVars').innerHTML='Placeholders: '+t.vars.map(v=>`<code>{{${v}}}</code>`).join(' ')+(t.customised?' · <b>changed from the default</b>':'')};
 const emLoad=()=>ccFetch('/api/system/email').then(d=>{E=d;emRender()});
@@ -373,13 +391,28 @@ const emApply=d=>{E=d;emRender()};
 $('#emForm').addEventListener('change',e=>{if(e.target.name!=='signin')return;const v=e.target.value,f=$('#emForm'),p=E.providers[v];
  if(p&&p.host){f.host.value=p.host;f.port.value=p.port;f.security.value=p.security}showFor()});
 $('#emForm').addEventListener('submit',e=>{e.preventDefault();const f=e.target,si=f.signin.value,v={};
- ['host','port','security','username','from_name','from_address','reply_to','public_url','oauth_tenant','client_id','token_url','scope'].forEach(k=>v[k]=f[k].value.trim());
+ ['host','port','security','username','from_name','from_address','reply_to','public_url','oauth_tenant','client_id','token_url','scope','send_pause_seconds'].forEach(k=>v[k]=f[k].value.trim());
  v.auth=si==='password'?'password':si==='none'?'none':'oauth2';if(v.auth==='oauth2')v.oauth_provider=si;
  ['password','client_secret','refresh_token'].forEach(k=>{if(f[k].value)v[k]=f[k].value});
  v.alert_to=f.alert_to.value;v.enabled=f.enabled.checked;v.features=Object.fromEntries([...document.querySelectorAll('[data-feat]')].map(x=>[x.dataset.feat,x.checked]));
  ccFetch('/api/system/email',{method:'POST',body:JSON.stringify({value:v})}).then(d=>{emApply(d);['password','client_secret','refresh_token'].forEach(k=>f[k].value='');sayE('#emMsg','Saved.',true)}).catch(err=>sayE('#emMsg',err.message))});
 $('#emTest').addEventListener('click',()=>{const to=$('#emTo').value.trim(),b=$('#emTest');b.disabled=true;b.textContent='Sending…';
- ccFetch('/api/system/email/test',{method:'POST',body:JSON.stringify({to})}).then(r=>{emApply(r);sayE('#emMsg',r.detail,r.ok)}).catch(err=>sayE('#emMsg',err.message)).finally(()=>{b.disabled=false;b.textContent='Send test email'})});
+ ccFetch('/api/system/email/test',{method:'POST',body:JSON.stringify({to})}).then(r=>{emApply(r);sayE('#emMsg',r.detail,r.ok)}).catch(err=>sayE('#emMsg',err.message)).finally(()=>{b.disabled=false;b.textContent='Send test'})});
+const PRESETS={gmail:['smtp.gmail.com',587,'starttls','password','Gmail and Google Workspace: turn on 2-Step Verification on the account, create an App password (Google Account › Security › App passwords) and use it here, not your normal password. Sending limit about 500 a day (2,000 for Workspace): set a pause of 1-2 s.'],
+ m365:['smtp.office365.com',587,'starttls','password','Microsoft 365: the mailbox needs Authenticated SMTP switched on (Microsoft 365 admin › Users › Mail › Manage email apps). If your tenant blocks basic sign-in, pick Microsoft 365 (OAuth 2.0) under Sign-in.'],
+ yahoo:['smtp.mail.yahoo.com',465,'tls','password','Yahoo Mail: create an app password (Account security › Generate app password) and use it here.'],
+ zoho:['smtp.zoho.com',465,'tls','password','Zoho Mail: use smtppro.zoho.com for paid organisation accounts. An app password is needed when two-factor sign-in is on.'],
+ ses:['email-smtp.us-east-1.amazonaws.com',587,'starttls','password','Amazon SES: use the SMTP credentials from SES › SMTP settings (not your AWS keys), and the host of your region. The From email must be a verified identity.'],
+ sendgrid:['smtp.sendgrid.net',587,'starttls','password','SendGrid: username is the word apikey, password is an API key with Mail Send permission. The From email must be a verified sender.'],
+ mailgun:['smtp.mailgun.org',587,'starttls','password','Mailgun: SMTP credentials from Sending › Domain settings › SMTP credentials. EU accounts use smtp.eu.mailgun.org.'],
+ brevo:['smtp-relay.brevo.com',587,'starttls','password','Brevo: your SMTP login and an SMTP key (SMTP & API › SMTP), not your account password.'],
+ other:['',587,'starttls','password','Enter the details your email provider or IT team gave you.']};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;const p=PRESETS[b.dataset.preset],f=$('#emForm');
+ if(p[0])f.host.value=p[0];f.port.value=p[1];f.security.value=p[2];f.signin.value=p[3];if(b.dataset.preset==='sendgrid')f.username.value='apikey';showFor();
+ const h=$('#emHint');h.hidden=false;h.textContent=p[4];document.querySelectorAll('[data-preset]').forEach(x=>x.classList.toggle('on',x===b));f.host.focus()});
+$('#pwShow').addEventListener('click',()=>{const i=$('#emForm').password,on=i.type==='password';i.type=on?'text':'password';$('#pwShow').textContent=on?'Hide':'Show'});
+$('#emCheck').addEventListener('click',()=>{const b=$('#emCheck');b.disabled=true;b.textContent='Connecting…';
+ ccFetch('/api/system/email/check',{method:'POST'}).then(r=>sayE('#emMsg',r.ok?r.detail:r.detail+' (save first if you changed the settings)',r.ok)).catch(err=>sayE('#emMsg',err.message)).finally(()=>{b.disabled=false;b.textContent='Test connection'})});
 $('#tplKind').addEventListener('change',tplShow);
 $('#tplPrev').addEventListener('click',()=>ccFetch(`/api/system/email/preview/${$('#tplKind').value}`,{method:'POST',body:JSON.stringify({value:{subject:$('#tplSub').value,body:$('#tplBody').value}})})
  .then(r=>{const o=$('#tplOut');o.hidden=false;o.textContent=`Subject: ${r.subject}\n\n${r.body}`;sayE('#tplMsg','Preview with sample values.',true)}).catch(err=>sayE('#tplMsg',err.message)));
@@ -427,6 +460,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-wacall]');
  ccFetch(`/api/system/channels/whatsapp-calls/${a}`,{method:'POST'}).then(r=>{CHS=r;chRender();m.textContent=r.detail;m.className='msgline '+(r.ok?'ok':'bad')})
   .catch(err=>{m.textContent=err.message;m.className='msgline bad'}).finally(()=>{b.disabled=false;b.textContent=label})});
 document.addEventListener('DOMContentLoaded',()=>{chLoad().catch(()=>{});if(location.hash==='#channels')setTimeout(()=>$('#channels').scrollIntoView(),300)});
+</script>
+<script>
+/* 8.4.8: one section at a time, chosen on the left (System settings used to be one long page: Email was easy to miss) */
+(()=>{const show=()=>{const h=(location.hash||'#general').slice(1),secs=[...document.querySelectorAll('[data-sec]')],t=secs.some(x=>x.id===h)?h:'general';
+ secs.forEach(x=>{x.style.display=x.id===t?'':'none';if(x.id===t)x.style.marginTop='0'});document.querySelectorAll('#tabs a').forEach(a=>{const on=a.getAttribute('href')==='#'+t;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')})};
+ addEventListener('hashchange',show);document.readyState==='loading'?addEventListener('DOMContentLoaded',show):show();
+ new MutationObserver(()=>{const tn=document.getElementById('tenants');document.getElementById('tabTn').hidden=!tn||tn.hidden}).observe(document.getElementById('tenants'),{attributes:true,attributeFilter:['hidden']});})();
 </script>
 </body>
 </html>

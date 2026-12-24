@@ -20,6 +20,33 @@ Newest first. Each release lists what changed, how to check it, and what is know
 
 **Also fixed:** saving Do not disturb or forwarding no longer fails for people who chose an interface language.
 
+### Real-time supervision, queues, admin, email and reports (same release)
+
+**Switchboard** (Contact center › Switchboard; supervisors, managers, administrators). Live from the phone system (AMI queue status), or from the platform's records when that isn't reachable:
+- every queue: callers waiting with their position and ticking wait, longest wait, calls in progress, agents free, today's calls, answered, abandoned (rate), average wait and service level
+- every agent: state (available, on a call, ringing, paused with reason, after-call work, offline), time in state, talk time, idle time, calls and talk today, their queues
+- Listen, Whisper (only the agent hears you) and Barge (both hear you) from the supervisor's phone sidebar, each one logged
+- add an agent to a queue for now (dynamic) or for good (static); remove with ×
+- pause an agent with a reason (Lunch, Break, Paperwork, Training, Meeting, Coaching, Technical problem: editable), resume
+- chat with an agent: the agent sees and answers in their phone sidebar; chats are kept, and saved as CSV (one agent or everyone)
+
+**Wallboard** (full screen for the office TV): waiting, longest wait, active calls, available, on calls, paused, calls today, abandonment; a tile per queue (waiting, longest and average wait, calls today, abandon rate, agents available, active calls, service level); a queues table and an agents table. Organisation clock with its GMT offset.
+
+**Queues: every option** (Phone system › Queues › Announcements, music, limits …): join announcement; music on hold per queue (two classes) or ringing instead; announcement on hold and how often; caller position and average wait (and how often); maximum callers; maximum wait; ring strategies ring all, round robin, least calls, random, round robin with memory (and longest idle, in order); wrap-up time; queue priority; VIP customers go first (new VIP list beside the blocklist); failover destination after the longest wait (also for IVR callers if wanted) and straight away when nobody is signed in; caller ID prefix per queue; static and dynamic agents; call recording per queue; service level seconds; whisper to the agent before connecting. Seven new announcement prompts.
+
+**Admin control centre** (Admin & API setup, first tab): system health with links to fix each item (phone server, carriers, numbers, live queue status, email, emergency calling, locked accounts, browser phones), live figures, every setting of the system grouped (people, telephony, supervision, email and messaging, reports, system), latest changes.
+
+**Email server (SMTP)** has its own section in System settings (which now has a section menu): quick setup for Gmail / Google Workspace, Microsoft 365, Yahoo, Zoho, Amazon SES, SendGrid, Mailgun, Brevo, with what each needs (e.g. Gmail app password); From email, From name, SMTP host, port, encryption, username, password (show/hide), pause between each email (seconds), Test connection (signs in without sending) and Send test.
+
+**Call centre activity report** (Reports › Activity report): any period (today, yesterday, 7 or 30 days, this or last month, or dates), queues and agents to include, and sections: summary, queues, agents (calls, talk, first-time resolution, CSAT, pauses with reasons, supervisor chats, spend), hour of day, day by day, the full call log, outside calls and spend, messaging, cases and supervisor actions. Download as Excel (a sheet per section), PDF, CSV or JSON; email it with the files attached; copy a link that opens the same report for supervisors, managers and administrators (14 days); print.
+
+**Everywhere:**
+- every Save button on a settings page has a **Cancel** beside it that throws away changes since the last save
+- times are labelled **GMT** (e.g. Africa/Addis_Ababa · GMT+03:00), on screen and in exports
+- the left-hand section menu now shows all its entries (it was a small scroll box: on Admin only two showed)
+- agents can choose a pause reason in the Workspace status menu
+- migration 0012: pause reason and time in status on users; supervisor–agent chats (with row-level security)
+
 ## 8.4.7 (24 December 2026): tenants, calling policy and spend, emergency calls, exports, languages, licensing
 
 Removes the remaining platform limits in this release: several companies on one installation, outbound calls to any country

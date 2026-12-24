@@ -182,6 +182,12 @@ def validate(db: Session, v: dict) -> dict:
     new["token_url"] = tu
     if "alert_to" in v:
         new["alert_to"] = emails(v["alert_to"], "Alert recipients")
+    try:
+        new["send_pause_seconds"] = int(v.get("send_pause_seconds", c.get("send_pause_seconds", 0)) or 0)
+    except (TypeError, ValueError):
+        raise Invalid("Pause between each email: a number of seconds")
+    if not 0 <= new["send_pause_seconds"] <= 60:
+        raise Invalid("Pause between each email: 0-60 seconds")
     if "features" in v and isinstance(v["features"], dict):
         new["features"] = {k: bool(v["features"].get(k, c["features"].get(k))) for k in c["features"]}
     sec = dict(c.get("secrets") or {})
@@ -409,7 +415,11 @@ def process(db: Session, now: datetime | None = None, limit: int = 50) -> dict:
     due = list(db.scalars(select(EmailOutbox).where(EmailOutbox.status == "queued", EmailOutbox.next_attempt_at <= now)
                           .order_by(EmailOutbox.created_at).limit(limit)))
     sent = failed = 0
-    for m in due:
+    pause = min(60, int(c.get("send_pause_seconds") or 0))
+    for i, m in enumerate(due):
+        if pause and i:
+            import time as _t
+            _t.sleep(pause)                               # the mail server limits how fast we may send
         m.attempts += 1
         try:
             _send(db, c, m)
@@ -425,6 +435,26 @@ def process(db: Session, now: datetime | None = None, limit: int = 50) -> dict:
                 failed += 1
         db.commit()
     return {"sent": sent, "failed": failed, "waiting": len(due) - sent - failed}
+
+
+def check_connection(db: Session) -> dict:
+    """Connect and sign in to the mail server without sending anything (Test connection button)."""
+    c = cfg(db)
+    if not c["host"]:
+        return {"ok": False, "detail": "Fill in the SMTP host first."}
+    try:
+        s = _connect(c)
+        try:
+            code, _ = s.noop()
+        finally:
+            try:
+                s.quit()
+            except smtplib.SMTPException:
+                pass
+        sec = {"starttls": "STARTTLS", "tls": "TLS", "none": "no encryption"}.get(c["security"], c["security"])
+        return {"ok": True, "detail": f"Connected to {c['host']}:{c['port']} ({sec}) and signed in" + (f" as {c['username']}" if c["auth"] != "none" else "") + "."}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "detail": _plain_error(e)[0]}
 
 
 def send_test(db: Session, to: str) -> dict:

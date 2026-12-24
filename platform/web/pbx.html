@@ -132,7 +132,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
   <nav id="tabs" aria-label="Sections">
     <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP carriers &amp; trunks</a><a href="#dialing" data-admin hidden>Outbound dialing</a><a href="#emergency" data-admin hidden>Emergency calling</a>
     <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
-    <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist &amp; speed dials</a>
+    <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist, VIP &amp; speed dials</a>
   </nav>
 </aside>
 <div>
@@ -233,6 +233,8 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
     <section class="sec" id="s-lists" hidden>
       <div class="card"><h2>Blocklist</h2><p class="note">Callers who are refused straight away (abuse, fraud attempts). US/Canada numbers.</p>
         <div id="bList"></div><div class="row"><button class="ghost" id="bAdd">Block a number</button><button id="bSave">Save blocklist</button></div><div class="msgline" id="bMsg" role="status"></div></div>
+      <div class="card"><h2>VIP customers</h2><p class="note">Callers from these numbers move ahead of other callers in every queue that honours VIPs (Queues › Options). Fraud calls still go first.</p>
+        <div id="vList"></div><div class="row"><button class="ghost" id="vAdd">Add a VIP customer</button><button id="vSave">Save VIP customers</button></div><div class="msgline" id="vMsg" role="status"></div></div>
       <div class="card"><h2>Speed dials</h2><p class="note">Company short codes <span class="code">*000</span>-<span class="code">*099</span> for numbers people call often.</p>
         <div id="sList"></div><div class="row"><button class="ghost" id="sAdd">Add a speed dial</button><button id="sSave">Save speed dials</button></div><div class="msgline" id="sMsg" role="status"></div></div>
     </section>
@@ -304,6 +306,11 @@ $('#numAdd').onclick=()=>{C.numbers=readNums();C.numbers.push({number:'',name:''
 $('#numSave').onclick=()=>save('numbers',readNums(),'#numMsg',renderNums);
 
 /* ---------------- queues */
+const sndSel=(k,v)=>`<select data-f="${k}"><option value="">None</option>${Object.entries(D.options.sounds||{}).map(([s,t])=>`<option value="${esc(s)}" ${s===v?'selected':''} title="${esc(t)}">${esc(s)} · ${esc(t)}</option>`).join('')}${v&&!(v in (D.options.sounds||{}))?`<option value="${esc(v)}" selected>${esc(v)}</option>`:''}</select>`;
+/* Cancel (beside each Save): put back the last saved copy of that section, without reloading the page */
+const CANCEL={numSave:['numbers',()=>renderNums()],qSave:['queues',()=>renderQueues()],gSave:['ring_groups',()=>renderGroups()],bSave:['blocklist',()=>renderLists()],sSave:['speed_dials',()=>renderLists()],vSave:['vip',()=>renderLists()]};
+document.addEventListener('cc-cancel',e=>{const c=CANCEL[e.detail.save.id];if(!c||!D)return;e.preventDefault();C[c[0]]=JSON.parse(JSON.stringify(D.config[c[0]]||[]));c[1]();
+ const m=e.detail.save.parentElement.parentElement.querySelector('.msgline');if(m){m.textContent='Changes discarded: back to the saved settings.';m.className='msgline'}});
 const renderQueues=()=>{$('#qList').innerHTML=C.queues.map((q,i)=>{const m=D.members[q.name]||{};
  return `<div class="item" data-i="${i}" style="margin-bottom:12px"><h3>${esc(q.label||q.name)} <span class="tag">${esc(q.name)}</span>${q.number?`<span class="tag">dial ${q.number}</span>`:''}<span class="tag">${Object.keys(m).length} people</span></h3>
  <div class="grid"><label class="f">Label<input data-f="label" value="${esc(q.label||'')}"></label><label class="f">Name (for the IVR)<input data-f="name" value="${esc(q.name)}" ${q._new?'':'readonly'}></label>
@@ -312,14 +319,34 @@ const renderQueues=()=>{$('#qList').innerHTML=C.queues.map((q,i)=>{const m=D.mem
  <label class="f">Ring each agent (s)<input type="number" data-f="ring_seconds" min="5" max="120" value="${q.ring_seconds}"></label><label class="f">Wrap-up after a call (s)<input type="number" data-f="wrapup_seconds" min="0" max="300" value="${q.wrapup_seconds}"></label>
  <label class="f">Longest wait (s)<input type="number" data-f="max_wait_seconds" min="30" max="3600" value="${q.max_wait_seconds}"></label><label class="f">Repeat message every (s, 0 = never)<input type="number" data-f="periodic_seconds" min="0" max="600" value="${q.periodic_seconds}"></label>
  <label class="f"><span><input type="checkbox" data-f="announce_position" ${q.announce_position?'checked':''}> Tell callers their place</span></label><label class="f"><span><input type="checkbox" data-f="announce_holdtime" ${q.announce_holdtime?'checked':''}> Tell callers the wait</span></label></div>
- <label class="f" style="margin-top:8px">After the longest wait, calls go to${destEd(q.timeout_destination||{type:'voicemail',target:'9000'},'After the longest wait')}</label>
+ <details class="qadv" style="margin-top:10px"><summary><b>Announcements, music, limits, priority, VIP, recording and failover</b></summary>
+ <div class="grid" style="margin-top:8px">
+ <label class="f">Join announcement <span class="mute">(played as the caller joins)</span>${sndSel('join_announcement',q.join_announcement)}</label>
+ <label class="f">While waiting, callers hear<select data-f="ring_instead"><option value="0" ${!q.ring_instead?'selected':''}>Music on hold</option><option value="1" ${q.ring_instead?'selected':''}>Ringing</option></select></label>
+ <label class="f">Hold music for this queue<select data-f="music">${Object.entries(D.options.moh||{default:'Default'}).map(([k,l])=>`<option value="${k}" ${k===(q.music||'default')?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+ <label class="f">Announcement on hold (repeats)${sndSel('periodic_announce',q.periodic_announce)}</label>
+ <label class="f">Place and wait announced every (s, 0 = once)<input type="number" data-f="announce_frequency" min="0" max="600" value="${q.announce_frequency??60}"></label>
+ <label class="f">Most callers waiting (0 = no limit)<input type="number" data-f="max_callers" min="0" max="500" value="${q.max_callers??0}"></label>
+ <label class="f">Queue priority (0-10, higher first when agents share queues)<input type="number" data-f="weight" min="0" max="10" value="${q.weight??0}"></label>
+ <label class="f">Service level: answered within (s)<input type="number" data-f="service_level_seconds" min="5" max="600" value="${q.service_level_seconds??30}"></label>
+ <label class="f">Caller ID prefix <span class="mute">(agents see e.g. "FR: +2519…")</span><input data-f="cid_prefix" maxlength="12" value="${esc(q.cid_prefix||'')}" placeholder="e.g. FR:"></label>
+ <label class="f">Whisper to the agent before connecting${sndSel('agent_announce',q.agent_announce)}</label>
+ <label class="f"><span><input type="checkbox" data-f="vip" ${q.vip!==false?'checked':''}> VIP customers go first</span></label>
+ <label class="f"><span><input type="checkbox" data-f="record" ${q.record?'checked':''}> Record calls from this queue</span></label>
+ <label class="f"><span><input type="checkbox" data-f="failover_enabled" ${q.failover_enabled?'checked':''}> Failover after the longest wait, also for IVR callers</span></label>
+ <label class="f"><span><input type="checkbox" data-f="empty_failover" ${q.empty_failover?'checked':''}> Nobody signed in or all paused: failover at once</span></label>
+ </div>
+ <p class="small mute" style="margin:8px 0 0">Static agents are listed below (languages and this page). Supervisors can add dynamic agents for now on the Switchboard.</p></details>
+ <label class="f" style="margin-top:8px">Failover destination (after the longest wait)${destEd(q.timeout_destination||{type:'voicemail',target:'9000'},'Failover destination')}</label>
  <p class="small" style="margin:12px 0 6px"><b>People and skill levels</b> <span class="mute">(0 is offered calls first)</span></p>
  <div class="chips">${Object.entries(m).sort((a,b)=>a[1]-b[1]).map(([e,p])=>{const s=D.staff.find(x=>x.ext===e);return `<span class="chip">${esc(s?s.name:e)} <select data-qm="${esc(q.name)}" data-ext="${e}" ${s&&s.can_edit?'':'disabled'}>${[...Array(10).keys()].map(k=>`<option value="${k}" ${k===p?'selected':''}>level ${k}</option>`).join('')}<option value="off">remove</option></select></span>`}).join('')||'<span class="mute small">Nobody yet</span>'}
  <span class="chip"><select data-qadd="${esc(q.name)}"><option value="">+ add a person…</option>${D.staff.filter(s=>s.can_edit&&!(s.ext in m)).map(s=>`<option value="${s.ext}">${esc(s.name)} · ${s.ext}</option>`).join('')}</select></span></div></div>`}).join('')};
 const readQueues=()=>$$('#qList .item').map((el,i)=>{const g=k=>el.querySelector(`[data-f=${k}]`),q={...C.queues[i]};
  ['label','name','number','strategy'].forEach(k=>q[k]=g(k).value.trim());['ring_seconds','wrapup_seconds','max_wait_seconds','periodic_seconds'].forEach(k=>q[k]=+g(k).value);
- q.announce_position=g('announce_position').checked;q.announce_holdtime=g('announce_holdtime').checked;q.timeout_destination=readDest(el.querySelector('[data-dest]'));delete q._new;return q});
-$('#qAdd').onclick=()=>{C.queues=readQueues();C.queues.push({name:'',label:'',number:'',strategy:'rrmemory',ring_seconds:15,wrapup_seconds:20,max_wait_seconds:300,announce_position:true,announce_holdtime:true,periodic_seconds:90,music:'default',team:'',timeout_destination:{type:'voicemail',target:'9000'},_new:true});renderQueues()};
+ q.announce_position=g('announce_position').checked;q.announce_holdtime=g('announce_holdtime').checked;
+ ['announce_frequency','max_callers','weight','service_level_seconds'].forEach(k=>q[k]=+g(k).value);['join_announcement','periodic_announce','agent_announce','music','cid_prefix'].forEach(k=>q[k]=g(k).value.trim());
+ q.ring_instead=g('ring_instead').value==='1';['vip','record','failover_enabled','empty_failover'].forEach(k=>q[k]=g(k).checked);q.timeout_destination=readDest(el.querySelector('[data-dest]'));delete q._new;return q});
+$('#qAdd').onclick=()=>{C.queues=readQueues();C.queues.push({...(D.options.queue_defaults||{}),name:'',label:'',number:'',strategy:'rrmemory',ring_seconds:15,wrapup_seconds:20,max_wait_seconds:300,announce_position:true,announce_holdtime:true,periodic_seconds:90,music:'default',team:'',timeout_destination:{type:'voicemail',target:'9000'},_new:true});renderQueues()};
 $('#qSave').onclick=()=>save('queues',readQueues(),'#qMsg',renderQueues);
 document.addEventListener('change',e=>{const s=e.target.closest('select[data-qm],select[data-qadd]');if(!s||!s.value&&s.dataset.qadd!==undefined)return;
  const q=s.dataset.qm||s.dataset.qadd,ext=s.dataset.ext||s.value,v=s.dataset.qadd!==undefined?0:(s.value==='off'?'off':+s.value);
@@ -342,7 +369,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-gmem]');if
  api(`/api/pbx/ring_groups/${g.number}/members`,{method:'POST',body:JSON.stringify({members:g.members})}).then(r=>{C.ring_groups[+b.dataset.gmem]=r;renderGroups();say('#gMsg',`${r.name}: members saved.`,true)}).catch(err=>say('#gMsg',err.message))});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const k=b.dataset.del,i=+b.dataset.i;
  if(k==='numbers'){C.numbers=readNums();C.numbers.splice(i,1);renderNums()}if(k==='ring_groups'){C.ring_groups=readGroups();C.ring_groups.splice(i,1);renderGroups()}
- if(k==='blocklist'){C.blocklist=readList('#bList',['number','note']);C.blocklist.splice(i,1);renderLists()}if(k==='speed_dials'){C.speed_dials=readList('#sList',['code','name','number']);C.speed_dials.splice(i,1);renderLists()}
+ if(k==='vip'){C.vip=readList('#vList',['number','name']);C.vip.splice(i,1);renderLists()}if(k==='blocklist'){C.blocklist=readList('#bList',['number','note']);C.blocklist.splice(i,1);renderLists()}if(k==='speed_dials'){C.speed_dials=readList('#sList',['code','name','number']);C.speed_dials.splice(i,1);renderLists()}
  if(k==='paging'){readPaging();C.features.paging_groups.splice(i,1);renderFeatures()}});
 
 /* ---------------- hours */
@@ -365,10 +392,12 @@ $('#fForm').addEventListener('submit',e=>{e.preventDefault();const F=e.target;re
 /* ---------------- blocklist & speed dials */
 const listEd=(rows,cols,kind)=>rows.map((r,i)=>`<div class="row" data-row>${cols.map(([k,l,w])=>`<label class="f" style="${w||''}">${l}<input data-f="${k}" value="${esc(r[k]||'')}"></label>`).join('')}<button class="x" data-del="${kind}" data-i="${i}">Remove</button></div>`).join('')||'<p class="mute">None.</p>';
 const readList=(sel,keys)=>$$(sel+' [data-row]').map(el=>Object.fromEntries(keys.map(k=>[k,el.querySelector(`[data-f=${k}]`).value.trim()])));
-const renderLists=()=>{$('#bList').innerHTML=listEd(C.blocklist,[['number','Number'],['note','Why','flex:1']],'blocklist');$('#sList').innerHTML=listEd(C.speed_dials,[['code','Code (*000-*099)','width:150px'],['name','Name'],['number','Number or extension']],'speed_dials')};
+const renderLists=()=>{$('#vList').innerHTML=listEd(C.vip||[],[['number','Number (+country code)'],['name','Customer name','flex:1']],'vip');$('#bList').innerHTML=listEd(C.blocklist,[['number','Number'],['note','Why','flex:1']],'blocklist');$('#sList').innerHTML=listEd(C.speed_dials,[['code','Code (*000-*099)','width:150px'],['name','Name'],['number','Number or extension']],'speed_dials')};
 $('#bAdd').onclick=()=>{C.blocklist=readList('#bList',['number','note']);C.blocklist.push({number:'',note:''});renderLists()};
 $('#sAdd').onclick=()=>{C.speed_dials=readList('#sList',['code','name','number']);C.speed_dials.push({code:'',name:'',number:''});renderLists()};
 $('#bSave').onclick=()=>save('blocklist',readList('#bList',['number','note']),'#bMsg',renderLists);
+$('#vAdd').onclick=()=>{C.vip=readList('#vList',['number','name']);C.vip.push({number:'',name:''});renderLists()};
+$('#vSave').onclick=()=>save('vip',readList('#vList',['number','name']),'#vMsg',renderLists);
 $('#sSave').onclick=()=>save('speed_dials',readList('#sList',['code','name','number']),'#sMsg',renderLists);
 
 /* ---------------- SIP trunks (administrators) */

@@ -33,6 +33,8 @@ class User(Tenanted, Base):
     password_hash: Mapped[str] = mapped_column(String(200))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(20), default="offline")  # available | on_call | wrap_up | break | offline
+    status_reason: Mapped[str | None] = mapped_column(String(40))       # 8.4.8: why paused (Lunch, Paperwork …), shown on the switchboard
+    status_since: Mapped[datetime | None] = mapped_column(DateTime)     # 8.4.8: idle time / time in status
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     # Access control (migration 0005)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -633,3 +635,29 @@ class Notice(Tenanted, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     acknowledged_by: Mapped[str | None] = mapped_column(String(80))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class AgentChat(Tenanted, Base):
+    """8.4.8: messages between supervisors (or managers) and an agent, from the switchboard and the agent's phone sidebar.
+    One thread per agent; every supervisor of the tenant sees it. Kept (saved) and exportable as CSV."""
+    __tablename__ = "agent_chats"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    agent_id: Mapped[int] = mapped_column(Integer, index=True)          # the thread: the agent's user id
+    sender_id: Mapped[int] = mapped_column(Integer)
+    sender_name: Mapped[str] = mapped_column(String(120))
+    from_lead: Mapped[bool] = mapped_column(Boolean, default=True)
+    body: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    read_by_agent: Mapped[bool] = mapped_column(Boolean, default=False)
+    read_by_lead: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+from sqlalchemy import event as _event  # noqa: E402
+
+
+@_event.listens_for(User.status, "set")
+def _status_time(target, value, old, initiator):
+    """8.4.8: when the status changes, remember since when (switchboard: time in status, idle time)."""
+    if value != old:
+        target.status_since = datetime.utcnow()

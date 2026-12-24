@@ -55,4 +55,29 @@
     }).catch(() => {});
   };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', go) : go();
+
+  // 8.4.8: every Save button on a settings page gets a Cancel beside it. Cancel throws away what was typed since the last
+  // save. A page can handle it itself (listen for "cc-cancel" on the document and call preventDefault); otherwise the page
+  // reloads its saved settings, keeping the section and the scroll position.
+  const CANCEL_PAGES = ['/pbx', '/settings', '/admin', '/staff', '/account', '/phone', '/ivr', '/manager', '/switchboard'];
+  try { const y = sessionStorage.getItem('cc.cancelY'); if (y) { sessionStorage.removeItem('cc.cancelY'); addEventListener('load', () => setTimeout(() => scrollTo(0, +y), 300)); } } catch (e) {}
+  const addCancel = () => {
+    if (!CANCEL_PAGES.includes(C.current)) return;
+    document.querySelectorAll('button').forEach(b => {
+      if (b.dataset.ccSave || !/^\s*Save\b/.test(b.textContent) || b.closest('[data-nocancel]') || b.classList.contains('cc-cancel')) return;
+      b.dataset.ccSave = '1';
+      const x = document.createElement('button'); x.type = 'button'; x.className = (b.className.includes('ghost') ? '' : 'ghost ') + 'cc-cancel ' + b.className.replace(/\bghost\b/, '');
+      x.textContent = 'Cancel'; x.title = 'Discard changes since the last save';
+      x.style.marginLeft = '8px';
+      x.addEventListener('click', () => {
+        const ev = new CustomEvent('cc-cancel', {cancelable: true, detail: {save: b}});
+        if (!document.dispatchEvent(ev)) return;                 // the page restored its own copy
+        try { sessionStorage.setItem('cc.cancelY', String(scrollY)); } catch (e) {}
+        location.reload();
+      });
+      b.insertAdjacentElement('afterend', x);
+    });
+  };
+  const watchCancel = () => { addCancel(); new MutationObserver(() => addCancel()).observe(document.body, {childList: true, subtree: true}); };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', watchCancel) : watchCancel();
 })();

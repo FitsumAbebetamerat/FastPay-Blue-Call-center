@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call centre activity · Fast Blue CC</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}
+.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+#tabs{display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto}
+#tabs a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+#tabs a:hover{background:var(--soft)}#tabs a.on{background:var(--tint);color:var(--brand);font-weight:650}
+.side-foot{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.topbar{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.crumb{font-size:13px;color:var(--mute)}
+h1{font-size:clamp(20px,2.4vw,24px);line-height:1.2;font-weight:700;margin:2px 0 0;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mute{color:var(--mute);font-size:14px}
+.who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.content{padding:24px 32px 48px;max-width:1320px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat b.red{color:var(--danger)}.stat span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line);padding:10px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:middle}
+td.n,th.n{text-align:right}
+input,select,button,textarea{font:inherit;font-size:15px;color:var(--ink)}
+input[type=number],input[type=text],input[type=email],input[type=password],input[type=number],input:not([type]),input[type=date],input[type=time],input[type=datetime-local],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%}
+input:hover,select:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+input[type=number]{width:96px;text-align:right}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);vertical-align:middle}
+input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:3px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+button.x{background:transparent;color:var(--mute);border:0;padding:6px 10px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tag.red{background:color-mix(in srgb,var(--danger) 12%,transparent);border-color:transparent;color:var(--danger)}
+.tag.lock{color:var(--mute)}.tag.draft{background:var(--tint);color:var(--brand);border-color:transparent}
+.warn{color:var(--danger);font-size:14px}
+.alert{background:color-mix(in srgb,var(--danger) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}.side-foot{flex-direction:row;flex-wrap:wrap;align-items:end}.side-foot label.f{flex:1}.topbar{position:static;padding:14px 16px}.content{padding:16px}.grid2{grid-template-columns:minmax(0,1fr)}.gr{grid-template-columns:minmax(0,1fr)}.card{padding:16px}}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.msgline{min-height:22px;font-size:14px;margin:8px 0 0}.msgline.ok{color:light-dark(#067647,#47cd89)}.msgline.bad{color:var(--danger,#d92d20)}
+</style>
+<style>
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.quick button{min-height:34px;padding:5px 11px;font-size:13px}
+.ms{border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-height:132px;overflow:auto;background:var(--panel);font-size:13.5px}
+.ms label{display:flex;gap:6px;align-items:center;padding:2px 0;color:var(--ink)}.ms input{width:16px;height:16px}
+.secs{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}.secs label{display:flex;gap:6px;align-items:center}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 18px}
+.kpi div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.kpi span{font-size:12.5px;color:var(--mute)}.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.sec{margin-top:18px}.sec h2{display:flex;justify-content:space-between;align-items:baseline}.sec h2 small{color:var(--mute);font-weight:500;font-size:13px}
+.hb{display:inline-block;height:10px;background:var(--brand);border-radius:3px;vertical-align:middle;margin-right:6px;opacity:.75}
+.scroll{overflow:auto;max-height:520px}
+dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(520px,94vw);background:var(--panel);color:var(--ink)}dialog::backdrop{background:rgba(10,14,22,.45)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
+@media print{aside,.topbar,.no-print,#ccphone,.ccx-float{display:none!important}.app{display:block}.content{padding:0}.scroll{max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>Activity report</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#top" class="on">Report</a><a href="/manager">All reports</a><a href="/switchboard">Switchboard</a></nav></aside>
+<div>
+  <div class="topbar"><div><div class="crumb">Reports &amp; analytics › Contact center</div><h1>Call centre activity</h1></div><span class="mute" id="zoneNote"></span></div>
+  <div class="content" id="top">
+   <section class="card no-print"><h2>What to include</h2>
+    <div class="quick"><button class="ghost" data-q="today">Today</button><button class="ghost" data-q="yesterday">Yesterday</button><button class="ghost" data-q="7">Last 7 days</button>
+     <button class="ghost" data-q="30">Last 30 days</button><button class="ghost" data-q="month">This month</button><button class="ghost" data-q="lastmonth">Last month</button></div>
+    <div class="filters"><label class="f">From<input type="date" id="from"></label><label class="f">To<input type="date" id="to"></label>
+     <div><span class="mute" style="font-size:13px">Queues (none ticked = all)</span><div class="ms" id="qs"></div></div>
+     <div><span class="mute" style="font-size:13px">Agents (none ticked = all)</span><div class="ms" id="as"></div></div></div>
+    <div class="secs" id="secs"></div>
+    <div class="bar"><button id="run">Show report</button><span class="mute" id="state"></span></div></section>
+   <div id="out" hidden>
+    <div class="bar no-print"><b>Export:</b><a class="btn ghost" data-f="xlsx">Excel</a><a class="btn ghost" data-f="pdf">PDF</a><a class="btn ghost" data-f="csv">CSV</a><a class="btn ghost" data-f="json">JSON</a>
+     <span style="width:12px"></span><b>Share:</b><button class="ghost" id="mail">Email…</button><button class="ghost" id="link">Copy link</button><button class="ghost" id="print">Print</button></div>
+    <p class="mute" id="head"></p><div class="kpi" id="kpi"></div><div id="secOut"></div></div>
+  </div>
+</div>
+</div>
+<dialog id="dlg" aria-labelledby="dT"><h2 id="dT">Email this report</h2><p class="mute">Sent through the email server (System settings › Email server). The files are attached.</p>
+ <label class="f">To (one or more addresses)<textarea id="mTo" rows="2" placeholder="ceo@company.com, ops@company.com"></textarea></label>
+ <div class="secs"><label><input type="checkbox" value="xlsx" checked data-mf> Excel</label><label><input type="checkbox" value="pdf" checked data-mf> PDF</label><label><input type="checkbox" value="csv" data-mf> CSV</label></div>
+ <label class="f" style="margin-top:10px">Note in the subject (optional)<input id="mNote" maxlength="120"></label>
+ <div class="bar"><button id="mSend">Send</button><button class="ghost" id="mX">Cancel</button><span class="mute" id="mOut"></span></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
+const SECS={queues:'Queues',agents:'Agents',hourly:'Hour of day',daily:'Day by day',calls:'Call log',outbound:'Outside calls and spend',messaging:'Messaging',cases:'Cases',supervision:'Supervisor actions'};
+const Z=(window.CC||{}).tz||'UTC';
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:Z}).format(new Date());
+const addDays=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+let R=null;
+const P=()=>({from:$('#from').value,to:$('#to').value,queues:$$('#qs input:checked').map(i=>i.value),agents:$$('#as input:checked').map(i=>i.value),sections:$$('#secs input:checked').map(i=>i.value)});
+const qsOf=p=>new URLSearchParams({from:p.from,to:p.to,queues:p.queues.join(','),agents:p.agents.join(','),sections:p.sections.join(',')}).toString();
+const fmt=(v,t)=>v==null||v===''?'–':t==='pct'?(+v).toFixed(1)+'%':t==='money'?(+v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):typeof v==='number'?v.toLocaleString('en-US'):esc(v);
+const draw=()=>{const r=R;$('#out').hidden=false;
+ $('#head').textContent=`${r.period} · ${r.filters.queues} · ${r.filters.agents} · times in ${r.zone==='UTC'?'GMT':r.zone}`;
+ $('#kpi').innerHTML=Object.entries(r.summary).map(([k,v])=>`<div><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join('');
+ $('#secOut').innerHTML=r.sections.map(s=>{const big=s.id==='hourly'?Math.max(1,...s.rows.map(x=>x.offered)):0;
+  return `<section class="card sec"><h2>${esc(s.title)} <small>${s.rows.length.toLocaleString('en-US')} rows${s.note?' · '+esc(s.note):''}</small></h2><div class="scroll"><table><thead><tr>${s.columns.map(c=>`<th class="${['int','pct','money','num'].includes(c.type)?'n':''}">${esc(c.label)}</th>`).join('')}</tr></thead>
+  <tbody>${s.rows.slice(0,1000).map(x=>`<tr>${s.columns.map(c=>`<td class="${['int','pct','money','num'].includes(c.type)?'n':''}">${s.id==='hourly'&&c.key==='offered'?`<span class="hb" style="width:${Math.round(80*x.offered/big)}px"></span>`:''}${fmt(x[c.key],c.type)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${s.columns.length}" class="mute">Nothing in this period.</td></tr>`}</tbody></table></div>
+  ${s.rows.length>1000?'<p class="mute">The first 1,000 rows are shown; Excel and CSV have all of them.</p>':''}</section>`}).join('');
+ $$('[data-f]').forEach(a=>a.href=`/api/reports/activity/export?format=${a.dataset.f}&`+qsOf(P()))};
+const run=async()=>{$('#state').textContent='Working…';try{R=await ccFetch('/api/reports/activity?'+qsOf(P()));draw();$('#state').textContent=''}catch(e){$('#state').textContent=e.message}};
+const quick=k=>{const t=today();let f=t,e=t;if(k==='yesterday'){f=e=addDays(t,-1)}else if(k==='7'){f=addDays(t,-6)}else if(k==='30'){f=addDays(t,-29)}else if(k==='month'){f=t.slice(0,8)+'01'}
+ else if(k==='lastmonth'){const first=t.slice(0,8)+'01';e=addDays(first,-1);f=e.slice(0,8)+'01'}$('#from').value=f;$('#to').value=e};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.q){quick(b.dataset.q);run()}
+ if(b.id==='run')run();
+ if(b.id==='print')print();
+ if(b.id==='mail'){$('#mOut').textContent='';$('#dlg').showModal()}
+ if(b.id==='mX')$('#dlg').close();
+ if(b.id==='mSend'){const to=$('#mTo').value.split(/[\s,;]+/).filter(Boolean),formats=$$('[data-mf]:checked').map(i=>i.value);b.disabled=true;$('#mOut').textContent='Sending…';
+  try{const r=await ccFetch('/api/reports/activity/email',{method:'POST',body:JSON.stringify({params:P(),to,formats,note:$('#mNote').value})});$('#mOut').textContent='';$('#dlg').close();toast('Queued for '+r.to.join(', ')+': goes out within 30 seconds')}catch(err){$('#mOut').textContent=err.message}b.disabled=false}
+ if(b.id==='link'){try{const r=await ccFetch('/api/reports/activity/share',{method:'POST',body:JSON.stringify({params:P(),days:14})});const url=location.origin+r.path;
+  try{await navigator.clipboard.writeText(url);toast('Link copied: opens this report for supervisors, managers and admins, for 14 days')}catch(err){prompt('Copy this link',url)}}catch(err){toast(err.message)}}});
+const start=async()=>{$('#zoneNote').textContent='Times in '+(Z==='UTC'?'GMT':Z);
+ $('#secs').innerHTML=Object.entries(SECS).map(([k,l])=>`<label><input type="checkbox" value="${k}" checked> ${l}</label>`).join('');
+ try{const sb=await ccFetch('/api/switchboard');$('#qs').innerHTML=sb.queues.map(q=>`<label><input type="checkbox" value="${esc(q.name)}"> ${esc(q.label)}</label>`).join('');
+  $('#as').innerHTML=sb.agents.map(a=>`<label><input type="checkbox" value="${a.id}"> ${esc(a.name)}</label>`).join('')}catch(e){}
+ const u=new URLSearchParams(location.search);let p=null;
+ if(u.get('r')){try{p=(await ccFetch('/api/reports/activity/shared?r='+encodeURIComponent(u.get('r')))).params}catch(e){toast(e.message)}}
+ if(p){$('#from').value=p.from;$('#to').value=p.to;(p.queues||[]).forEach(v=>{const i=$(`#qs input[value="${CSS.escape(v)}"]`);if(i)i.checked=true});(p.agents||[]).forEach(v=>{const i=$(`#as input[value="${v}"]`);if(i)i.checked=true});
+  if(p.sections&&p.sections.length)$$('#secs input').forEach(i=>i.checked=p.sections.includes(i.value))}else quick('today');
+ run()};
+window.ccFetch?start():addEventListener('load',start);
+}
+</script>
+</body>
+</html>

@@ -182,6 +182,13 @@
   "digits/h-19": "nineteenth",
   "digits/h-20": "twentieth",
   "digits/h-30": "thirtieth",
-  "digits/h-31": "thirty first"
+  "digits/h-31": "thirty first",
+  "cc-queue-welcome": "Thank you for calling. All our agents are helping other customers. Please stay on the line: the next free agent will answer you.",
+  "cc-queue-recorded": "Calls are recorded for quality and training.",
+  "cc-queue-vip": "Thank you for being a valued customer. We are connecting you to an agent as quickly as possible.",
+  "cc-queue-still-busy": "We are sorry for the wait. Your call is important to us; please continue to hold.",
+  "cc-queue-callback": "If you prefer, hang up and we will call you back as soon as an agent is free.",
+  "cc-agent-queue-call": "Queue call.",
+  "cc-agent-vip-call": "V I P customer."
  }
 }

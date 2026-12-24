@@ -26,6 +26,7 @@ DEFAULTS: dict[str, dict] = {
     "email": {"enabled": False, "host": "", "port": 587, "security": "starttls", "auth": "password", "username": "",
               "from_name": "", "from_address": "", "reply_to": "", "public_url": "",
               "oauth_provider": "microsoft", "oauth_tenant": "", "client_id": "", "token_url": "", "scope": "",
+              "send_pause_seconds": 0,   # 8.4.8: pause between each email (mail servers with sending-rate limits)
               "alert_to": [], "features": {"voicemail": True, "missed_calls": True, "reports": True, "alerts": True, "password_reset": True},
               "secrets": {}},
     # Messaging channels (System settings > Messaging channels; app/channels.py). Secrets encrypted, never shown again.
@@ -124,6 +125,7 @@ DEFAULTS: dict[str, dict] = {
         "queue_members": {},          # {"FRAUD": {"1006": 0}, "CS-Arabic": {"1011": "off"}}: added people, skill level 0 (first) - 9, or "off"
         "ring_groups": [],            # [{"number": "2100", "name": "Finance", "strategy": "ringall", "members": ["1012", "+14155550100"], "ring_seconds": 20, "overflow": {...}, "team": "Finance"}]
         "blocklist": [],              # [{"number": "+12025550199", "note": "abusive caller"}]
+        "vip": [],                    # 8.4.8: [{"number": "+251911234567", "name": "Abebe K."}]: move ahead in queues that honour VIPs
         "speed_dials": [],            # [{"code": "*001", "name": "FastPay NOC", "number": "+14155550111"}]
         "features": {"pickup_code": "*8", "intercom_prefix": "*80", "voicemail_code": "*97", "park_prefix": "*7", "park_slots": 20,
                      "park_timeout_seconds": 90, "paging_groups": [], "staff_self_service": False},

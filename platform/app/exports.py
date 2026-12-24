@@ -28,8 +28,8 @@ def meta_for(db, user, title: str, params: dict) -> dict:
     lang = i18n.lang_of(db, user)
     off = local.strftime("%z")
     return {"brand": regional.brand(db), "title": title, "lang": lang, "dir": i18n.LANGUAGES[lang]["dir"],
-            "generated": f"{local:%Y-%m-%d %H:%M} {zone.key} (UTC{off[:3]}:{off[3:]})",
-            "generated_utc": now.strftime("%Y-%m-%d %H:%M UTC"), "currency": settings_store.get(db, "regional").get("currency") or "USD",
+            "generated": f"{local:%Y-%m-%d %H:%M} {zone.key} (GMT{off[:3]}:{off[3:]})",
+            "generated_utc": now.strftime("%Y-%m-%d %H:%M GMT"), "currency": settings_store.get(db, "regional").get("currency") or "USD",
             "params": {k: v for k, v in (params or {}).items() if not k.startswith("_") and v not in (None, "")},
             "by": f"{user.full_name} ({user.username})" if user is not None else "scheduled"}
 
@@ -261,4 +261,144 @@ def to_pdf(result: dict, m: dict) -> bytes:
         canvas.line(14 * mm, page[1] - 9 * mm, page[0] - 14 * mm, page[1] - 9 * mm)
         canvas.restoreState()
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ 8.4.8: reports with several sections (Call centre activity)
+def sections_xlsx(result: dict, m: dict) -> bytes:
+    """A workbook with a Summary sheet (header, KPI boxes, the first section) and one sheet per further section."""
+    from openpyxl import load_workbook
+    first = result["sections"][0]
+    base = to_xlsx({"columns": first["columns"], "rows": first["rows"], "summary": result.get("summary")}, m)
+    wb = load_workbook(io.BytesIO(base))
+    from openpyxl.styles import Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    wb.active.title = re.sub(r"[\[\]\*\?/\\:]", " ", _t(first["title"], m))[:31]
+    color = m["brand"]["color"].lstrip("#").upper()
+    thin = Side(style="thin", color="E2E6EC")
+    for sec in result["sections"][1:]:
+        ws = wb.create_sheet(re.sub(r"[\[\]\*\?/\\:]", " ", _t(sec["title"], m))[:31])
+        if m["dir"] == "rtl":
+            ws.sheet_view.rightToLeft = True
+        ws.cell(1, 1, _t(sec["title"], m)).font = Font(bold=True, size=14)
+        ws.cell(2, 1, f"{_t(m['title'], m)} · {m['generated']}").font = Font(size=9, color="5D6573")
+        head = 4
+        for j, c in enumerate(sec["columns"], 1):
+            cell = ws.cell(head, j, _t(c["label"], m))
+            cell.font, cell.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor=color)
+        for i, r in enumerate(sec["rows"], 1):
+            for j, c in enumerate(sec["columns"], 1):
+                cell = ws.cell(head + i, j, _val(r.get(c["key"]), c.get("type", "text")))
+                cell.border = Border(bottom=thin)
+                if c.get("type") == "pct":
+                    cell.number_format = '0.0"%"'
+                elif c.get("type") == "money":
+                    cell.number_format = f'#,##0.00 "{m["currency"]}"'
+                if i % 2 == 0:
+                    cell.fill = PatternFill("solid", fgColor="F5F7FA")
+        for j, c in enumerate(sec["columns"], 1):
+            longest = max([len(str(_t(c["label"], m)))] + [len(str(r.get(c["key"]) or "")) for r in sec["rows"][:500]])
+            ws.column_dimensions[get_column_letter(j)].width = min(50, max(10, longest + 2))
+        ws.freeze_panes = ws.cell(head + 1, 1)
+        if sec["rows"]:
+            ws.auto_filter.ref = f"A{head}:{get_column_letter(len(sec['columns']))}{head + len(sec['rows'])}"
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def sections_pdf(result: dict, m: dict, max_rows: int = 3000) -> bytes:
+    """Header and KPI boxes once, then each section with its heading and table (landscape)."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import CondPageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
+    _fonts()
+    b = m["brand"]
+    brand, accent = colors.HexColor(b["color"]), colors.HexColor(b["accent"])
+    page = landscape(A4)
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm, bottomMargin=16 * mm,
+                            title=_t(m["title"], m), author=b["name"])
+    base = ParagraphStyle("b", fontName="Noto", fontSize=8, leading=10.5)
+    story = [_p(b["name"], ParagraphStyle("n", parent=base, fontSize=12, leading=15, textColor=brand), True), Spacer(1, 2 * mm),
+             _p(_t(m["title"], m), ParagraphStyle("t", parent=base, fontSize=17, leading=22), True),
+             _p(f"{_t('Generated', m)}: {m['generated']} · {m['generated_utc']} · {m['by']}", ParagraphStyle("g", parent=base, textColor=colors.HexColor("#5d6573")))]
+    if m["params"]:
+        story.append(_p(" · ".join(f"{_t(k.replace('_', ' ').capitalize(), m)}: {v}" for k, v in m["params"].items()),
+                        ParagraphStyle("f", parent=base, textColor=colors.HexColor("#5d6573"))))
+    story.append(Spacer(1, 4 * mm))
+    summary = list((result.get("summary") or {}).items())
+    if summary:
+        lab = ParagraphStyle("kl", parent=base, fontSize=7, textColor=colors.HexColor("#5d6573"))
+        val = ParagraphStyle("kv", parent=base, fontSize=13, leading=16, textColor=accent)
+        per = 8
+        for i in range(0, len(summary), per):
+            chunk = summary[i:i + per]
+            cells = [Table([[_p(_t(k, m), lab)], [_p(f"{v:,}" if isinstance(v, (int, float)) else str(v), val, True)]]) for k, v in chunk]
+            cells += [""] * (per - len(cells))
+            story += [Table([cells], colWidths=[(page[0] - 28 * mm) / per] * per,
+                            style=[("BOX", (0, 0), (len(chunk) - 1, 0), 0.5, colors.HexColor("#e2e6ec")),
+                                   ("INNERGRID", (0, 0), (len(chunk) - 1, 0), 0.5, colors.HexColor("#e2e6ec")),
+                                   ("BACKGROUND", (0, 0), (len(chunk) - 1, 0), colors.HexColor("#f7f9fc"))]), Spacer(1, 2 * mm)]
+    hs = ParagraphStyle("h", parent=base, textColor=colors.white)
+    for sec in result["sections"]:
+        cols = sec["columns"]
+        story += [Spacer(1, 4 * mm), CondPageBreak(40 * mm), _p(_t(sec["title"], m), ParagraphStyle("s", parent=base, fontSize=12, leading=15, textColor=brand), True)]
+        if sec.get("note"):
+            story.append(_p(sec["note"], ParagraphStyle("sn", parent=base, textColor=colors.HexColor("#5d6573"))))
+        story.append(Spacer(1, 1.5 * mm))
+        data = [[_p(_t(c["label"], m), hs, True) for c in cols]]
+        for r in sec["rows"][:max_rows]:
+            line = []
+            for c in cols:
+                v = r.get(c["key"])
+                s = "" if v is None else f"{v:.1f}%" if c.get("type") == "pct" and isinstance(v, (int, float)) else \
+                    f"{v:,.2f} {m['currency']}" if c.get("type") == "money" and isinstance(v, (int, float)) else f"{v:,}" if isinstance(v, (int, float)) else str(v)
+                line.append(_p(s, base))
+            data.append(line)
+        if len(data) == 1:
+            data.append([_p(_t("Nothing to show for these settings.", m), base)] + [""] * (len(cols) - 1))
+        t = Table(data, repeatRows=1, colWidths=[(page[0] - 28 * mm) / max(1, len(cols))] * len(cols))
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), brand), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f7fa")]),
+                               ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#e2e6ec")),
+                               ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]))
+        story.append(t)
+        if len(sec["rows"]) > max_rows:
+            story.append(_p(_t("Only the first rows are in the PDF. Download Excel or CSV for all of them.", m), base))
+
+    def footer(canvas, d):
+        canvas.saveState()
+        canvas.setFont("Noto", 7.5)
+        canvas.setFillColor(colors.HexColor("#5d6573"))
+        canvas.drawString(14 * mm, 9 * mm, b["name"])
+        canvas.drawRightString(page[0] - 14 * mm, 9 * mm, f"{d.page}")
+        canvas.setStrokeColor(brand)
+        canvas.setLineWidth(1.2)
+        canvas.line(14 * mm, page[1] - 9 * mm, page[0] - 14 * mm, page[1] - 9 * mm)
+        canvas.restoreState()
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def sections_csv(result: dict) -> str:
+    """All sections one after another (a title line, the header, the rows, a blank line)."""
+    import csv
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    for k, v in (result.get("summary") or {}).items():
+        w.writerow([k, v])
+    w.writerow([])
+    for sec in result["sections"]:
+        w.writerow([sec["title"]])
+        w.writerow([c["label"] for c in sec["columns"]])
+        for r in sec["rows"]:
+            row = []
+            for c in sec["columns"]:
+                s = "" if r.get(c["key"]) is None else str(r.get(c["key"]))
+                row.append("'" + s if s[:1] in ("=", "+", "-", "@") and c.get("type", "text") == "text" else s)
+            w.writerow(row)
+        w.writerow([])
     return buf.getvalue()

@@ -119,6 +119,12 @@ app.include_router(api_trunks)   # before api_pbx: /api/pbx/trunks must not be t
 app.include_router(api_pbx)
 from .api_tenants import router as api_tenants  # noqa: E402
 app.include_router(api_tenants)
+from .api_switchboard import router as api_switchboard  # noqa: E402  (8.4.8)
+app.include_router(api_switchboard)
+from .api_activity import router as api_activity  # noqa: E402  (8.4.8)
+app.include_router(api_activity)
+from .api_admin import router as api_admin  # noqa: E402  (8.4.8)
+app.include_router(api_admin)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -339,7 +345,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
     return resp
 
 
-PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
+PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace"}
 
 
@@ -376,6 +382,21 @@ def staff_page(user: User = Depends(current_user)):
 @app.get("/agent", include_in_schema=False)
 def agent_page(user: User = Depends(current_user)):
     return serve_page("agent.html", "/agent", user)
+
+
+@app.get("/switchboard", include_in_schema=False)
+def switchboard_page(user: User = Depends(current_user)):
+    return serve_page("switchboard.html", "/switchboard", user)
+
+
+@app.get("/activity", include_in_schema=False)
+def activity_page(user: User = Depends(current_user)):
+    return serve_page("activity.html", "/activity", user)
+
+
+@app.get("/wallboard", include_in_schema=False)
+def wallboard_page(user: User = Depends(current_user)):
+    return serve_page("wallboard.html", "/wallboard", user)
 
 
 @app.get("/supervisor", include_in_schema=False)
@@ -510,7 +531,7 @@ def nav_js():
     return Response((WEB / "nav.js").read_text(), media_type="application/javascript", headers={"Cache-Control": "max-age=300"})
 
 
-PHONE_PAGES = {"/workspace", "/inbox", "/agent", "/supervisor", "/manager", "/compliance", "/phone", "/pbx"}
+PHONE_PAGES = {"/workspace", "/inbox", "/agent", "/supervisor", "/switchboard", "/manager", "/compliance", "/phone", "/pbx"}
 STATIC_JS = {"phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js"}
 
 
@@ -767,16 +788,26 @@ def agent_overview(user: User = Depends(require("agent", "supervisor")), db: Ses
 
 
 @app.post("/api/agent/status")
-def agent_status(request: Request, background: BackgroundTasks, status: str = Body(..., embed=True), user: User = Depends(require("agent", "supervisor")),
-                 db: Session = Depends(get_db)):
+def agent_status(request: Request, background: BackgroundTasks, status: str = Body(..., embed=True), reason: str = Body("", embed=True, max_length=40),
+                 user: User = Depends(require("agent", "supervisor")), db: Session = Depends(get_db)):
     if status not in AGENT_STATUSES:
         raise HTTPException(422, "status must be one of: " + ", ".join(AGENT_STATUSES))
     old, user.status = user.status, status
-    audit(db, user, "agent_status", user.username, f"{old} -> {status}", request.client.host if request.client else None)
+    user.status_reason = " ".join(reason.split())[:40] or None if status == "break" else None
+    audit(db, user, "agent_status", user.username, f"{old} -> {status}{' (' + user.status_reason + ')' if user.status_reason else ''}",
+          request.client.host if request.client else None)
     db.commit()
-    # Fast Blue CC: only Available agents get queue calls (pause the phone in every queue otherwise)
-    background.add_task(telephony.set_queue_state, telephony.extension_of(db, user), status == "available")
-    return {"status": user.status}
+    # Fast Blue CC: only Available agents get queue calls (pause the phone in every queue otherwise), with the reason (8.4.8)
+    background.add_task(_queue_state, telephony.extension_of(db, user), status == "available", user.status_reason or AGENT_STATUSES[status])
+    return {"status": user.status, "reason": user.status_reason}
+
+
+async def _queue_state(ext: str, available: bool, reason: str) -> None:
+    from . import ami, switchboard
+    try:
+        await switchboard.pause(ext, not available, reason)
+    except ami.AmiError:
+        await telephony.set_queue_state(ext, available)
 
 
 # ------------------------------------------------------------------ FastPay adapter proxy

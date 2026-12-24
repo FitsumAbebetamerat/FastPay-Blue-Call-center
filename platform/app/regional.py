@@ -142,8 +142,8 @@ window.ccTime={zone:Z,
  left:function(v,now){var x=d(v);if(!x)return '';var s=Math.round((x-(now||Date.now()))/1000),a=Math.abs(s),h=Math.floor(a/3600),m=Math.floor(a%3600/60),q=a%60;
   var t=(h?h+' h ':'')+(h||m?(h?String(m).padStart(2,'0'):m)+' min ':'')+String(q).padStart(2,'0')+' s';return s<0?'overdue by '+t:'in '+t},
  zones:function(v){var x=d(v);if(!x)return '';var me=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
-  function z(tz){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZoneName:'shortOffset'}).formatToParts(x).forEach(function(q){p[q.type]=q.value});return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute+' '+tz+' ('+(p.timeZoneName||'UTC').replace('GMT','UTC')+')'}
-  return [z(me)+' your browser',me===Z?'':z(Z)+' organisation',z('UTC')].filter(Boolean).join(' · ')}};
+  function z(tz){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZoneName:'shortOffset'}).formatToParts(x).forEach(function(q){p[q.type]=q.value});return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute+' '+tz+' ('+(tz==='UTC'?'GMT':(p.timeZoneName||'GMT').replace(/^GMT$/,'GMT+00:00'))+')'}
+  return [z(me)+' your browser',me===Z?'':z(Z)+' organisation',z('UTC').replace(' UTC (',' GMT (')].filter(Boolean).join(' · ')}};
 // Live SLA countdowns (8.4.7): any element with data-due="<UTC ISO>" shows the time left, ticking every second, in real
 // seconds (so the same everywhere); its tooltip gives the deadline in the browser's zone, the organisation's zone and UTC.
 function tick(){document.querySelectorAll('[data-due]').forEach(function(e){var v=e.getAttribute('data-due');var t=window.ccTime.left(v);if(e.textContent!==t)e.textContent=t;
@@ -159,7 +159,9 @@ def head_inject(db: Session) -> str:
     c = b["color"]
     css = (f"<style>:root{{--brand:light-dark({c},color-mix(in srgb,{c} 80%,white));--tint:color-mix(in srgb,{c} 11%,transparent)}}"
            ".bsub{display:block;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--brand);margin:2px 0 2px}.side .bsub{color:inherit;font-size:14px;letter-spacing:0;margin-top:6px;opacity:.9}"
-           ".brandbox img.blogo{max-width:170px;max-height:44px;display:block}</style>")
+           ".brandbox img.blogo{max-width:170px;max-height:44px;display:block}"
+           # 8.4.8: the section menu shows every entry (it was a small scroll box under the page links: only two showed)
+           "aside #tabs{flex:0 0 auto!important;overflow:visible!important}</style>")
     return ("<link rel='stylesheet' href='/static/fonts/inter.css'>" + css
             + f"<script>{APPEAR_EARLY}</script><style>{APPEAR_CSS}</style><script>{APPEAR_UI}</script>")
 

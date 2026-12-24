@@ -45,7 +45,8 @@
 
   let cfg = null, ua = null, sess = null, regState = 'off', callInfo = null, popData = null, started = 0, timer = null, open = false, muted = false, held = false,
       ringTone = null, error = '', view = 'main', transferTo = '', mine = null, dialVal = '', parkSlot = '1';
-  open = store.get('open') !== '0';                                  // the phone sidebar stays as the person left it
+  open = store.get('open') !== '0';
+  let chat = {unread: 0, messages: []}, chatSeen = 0, chatDraft = '';                                  // the phone sidebar stays as the person left it
   const audio = new Audio(); audio.autoplay = true;
   // The phone lives in its own shadow DOM: page styles can't reach it and its styles can't leak into the page.
   const host = document.createElement('div'); host.id = 'ccphone';
@@ -218,7 +219,7 @@
     if (!open) {
       root.innerHTML = `<div class="rail"><button data-a="toggle" aria-label="Open the phone" title="${esc(title)}"><span class="dot ${dot}"></span></button>
         <button data-a="toggle" aria-label="Dial pad" title="Dial pad">&#9742;</button>${sess && held ? '<button class="resume" data-a="hold" title="Resume call">&#9654;</button>' : ''}
-        ${sess ? '<button class="stop" data-a="hangup" title="Hang up">&#10005;</button>' : ''}<span class="vlabel">${esc(title)}</span></div>`;
+        ${sess ? '<button class="stop" data-a="hangup" title="Hang up">&#10005;</button>' : ''}${chat.unread ? `<button data-a="toggle" class="resume" title="${chat.unread} new message(s)">${chat.unread}✉</button>` : ''}<span class="vlabel">${esc(title)}</span></div>`;
       return;
     }
     let body = '';
@@ -228,7 +229,11 @@
       const talking = sess && callInfo && callInfo.state === 'talking';
       const codes = mine ? mine.codes : {};
       const s0 = mine ? mine.settings : null;
-      body = callCard() + (error ? `<p class="err">${esc(error)}</p>` : '')
+      const chatBox = chat.messages.length || chat.unread ? `<section><h4>Messages from your supervisor ${chat.unread ? `<span class="tag red">${chat.unread} new</span>` : ''}</h4>
+          <div class="card ${chat.unread ? 'ring' : ''}" style="padding:8px 10px"><ul class="recent">${chat.messages.slice(-6).map(m => `<li style="display:block"><b>${esc(m.lead ? m.from : 'You')}</b> <span class="meta">${esc(String(m.at).slice(11, 16))}</span><br>${esc(m.body)}</li>`).join('')}</ul>
+          <div class="dialrow" style="margin-top:6px"><input id="ccChatIn" maxlength="2000" placeholder="Reply…" value="${esc(chatDraft)}" aria-label="Reply to your supervisor"><button data-a="chatsend">Send</button></div>
+          ${chat.unread ? '<button data-a="chatread" style="margin-top:6px;width:100%">Mark as read</button>' : ''}</div></section>` : '';
+      body = callCard() + chatBox + (error ? `<p class="err">${esc(error)}</p>` : '')
         + `<section><h4>${talking ? 'Keypad (tones to the call)' : 'Dial'}</h4>
           ${talking ? '' : `<div class="dialrow"><input id="ccDial" inputmode="tel" autocomplete="off" value="${esc(dialVal)}" placeholder="Number or extension" aria-label="Number to call"><button data-a="bs" aria-label="Delete last digit">&#9003;</button></div>`}
           ${keys()}
@@ -280,6 +285,10 @@
     if (a === 'mon') { const e2 = (root.querySelector('#ccMonExt').value || '').replace(/\D/g, ''); if (!e2) return; dial(b.dataset.code + e2).catch(err => { error = err.message; render(); }); return; }
     if (a === 'bs') { dialVal = dialVal.slice(0, -1); return render(); }
     if (a === 'dnd' || a === 'fwd' || a === 'fwdoff') { saveMine(a); return; }
+    if (a === 'chatread') { ccFetch('/api/chat/mine/read', {method: 'POST'}).then(() => { chat.unread = 0; render(); }).catch(() => {}); return; }
+    if (a === 'chatsend') { const t = (root.querySelector('#ccChatIn').value || '').trim(); if (!t) return;
+      ccFetch('/api/chat/mine', {method: 'POST', body: JSON.stringify({body: t})}).then(d => { chat.messages = d.messages; chat.unread = 0; chatDraft = ''; render(); })
+        .catch(err => { error = err.message; render(); }); return; }
     if (a === 'keys' || a === 'xfer') { view = view === a ? 'main' : a; return render(); }
     if (a === 'doxfer') { const t = (root.querySelector('#ccXfer').value || '').replace(/[^0-9]/g, ''); if (!t) return;
       transferTo = t; const s0 = sess; let fallback = null;
@@ -295,7 +304,12 @@
     if (a === 'dial' || a === 'echo') { const v = a === 'echo' ? '600' : (root.querySelector('#ccDial') || {}).value || dialVal;
       dialVal = ''; dial(v).catch(err => { error = err.message; render(); }); }
   });
-  root.addEventListener('input', e => { if (e.target.id === 'ccDial') dialVal = e.target.value; if (e.target.id === 'ccPark') parkSlot = e.target.value; });
+  root.addEventListener('input', e => { if (e.target.id === 'ccChatIn') chatDraft = e.target.value; if (e.target.id === 'ccDial') dialVal = e.target.value; if (e.target.id === 'ccPark') parkSlot = e.target.value; });
+  const loadChat = () => ccFetch('/api/chat/mine', {headers: {'X-CC-Background': '1'}}).then(d => {
+      const last = d.messages.length ? d.messages[d.messages.length - 1].id : 0;
+      const fresh = d.unread && last !== chatSeen; chat = d;
+      if (fresh) { chatSeen = last; if (!open) { open = true; store.set('open', '1'); } }
+      if (!document.activeElement || document.activeElement !== host) render(); }).catch(() => {});
   const loadMine = () => ccFetch('/api/phone/mine', {headers: {'X-CC-Background': '1'}}).then(d => { mine = d; render(); }).catch(() => {});
   const saveMine = a => {
     if (!mine) return;
@@ -307,12 +321,12 @@
     if (e.target.id === 'ccMic') store.set('mic', e.target.value);
     if (e.target.id === 'ccSpk') { store.set('speaker', e.target.value); setSink(); }
   });
-  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ccDial') root.querySelector('[data-a=dial]').click(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ccChatIn') root.querySelector('[data-a=chatsend]').click(); if (e.key === 'Enter' && e.target.id === 'ccDial') root.querySelector('[data-a=dial]').click(); });
   window.addEventListener('beforeunload', e => { if (sess) { e.preventDefault(); e.returnValue = 'You are on a call.'; } });
 
   const go = () => {
     const st = document.createElement('style'); st.textContent = css; shadow.append(st, root); document.body.append(host); document.head.append(pageStyle); render();
-    ccFetch('/api/phone/me').then(c => { cfg = c; if (c.mode === 'none') { host.remove(); setWidth(); return; } loadMine(); render(); emit(); if (c.mode === 'browser') {
+    ccFetch('/api/phone/me').then(c => { cfg = c; if (c.mode === 'none') { host.remove(); setWidth(); return; } loadMine(); loadChat(); setInterval(() => { if (!document.hidden) loadChat(); }, 8000); render(); emit(); if (c.mode === 'browser') {
       // ask for the microphone once, up front, so the first call doesn't wait for the permission prompt
       (navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({audio: true}).then(s => s.getTracks().forEach(t => t.stop())) : Promise.reject(new Error('no media')))
         .catch(() => { error = 'Allow the microphone for this site (lock icon in the address bar), then reload.'; render(); })

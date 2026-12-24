@@ -59,6 +59,14 @@ def put_email(request: Request, value: dict = Body(..., embed=True), user: User 
     return _state(db)
 
 
+@router.post("/system/email/check")
+def check_email(request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    r = mailer.check_connection(db)
+    audit(db, user, "email_check", mailer.cfg(db)["host"] or "-", ("ok" if r["ok"] else "failed: " + r["detail"])[:300], _ip(request))
+    db.commit()
+    return r
+
+
 @router.post("/system/email/test")
 def test_email(request: Request, to: str = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     to = to.strip()

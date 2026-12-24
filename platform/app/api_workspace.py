@@ -67,8 +67,10 @@ def workspace(user: User = Depends(require(*ROLES)), db: Session = Depends(get_d
                         Conversation.channel == name, Conversation.status != "closed", vis,
                         (Conversation.assigned_to == user.username) | Conversation.assigned_to.is_(None))) or 0}
     from .main import AGENT_STATUSES
-    return {"role": user.role, "me": {"name": user.full_name, "username": user.username, "ext": phone.extension(db, user), "status": user.status},
-            "statuses": AGENT_STATUSES, "can": {"team": lead, "ops": user.role in OPS, "voice": user.role in phone.PHONE_ROLES},
+    from . import switchboard
+    return {"role": user.role, "me": {"name": user.full_name, "username": user.username, "ext": phone.extension(db, user), "status": user.status,
+                   "reason": user.status_reason or ""},
+            "statuses": AGENT_STATUSES, "pause_reasons": switchboard.pause_reasons(db), "can": {"team": lead, "ops": user.role in OPS, "voice": user.role in phone.PHONE_ROLES},
             "channels": {"voice": {"enabled": phone.configured(), "waiting": len(waiting), "talking": board["counts"]["talking"],
                                    "longest_wait_s": max([r["waiting_seconds"] or 0 for r in waiting], default=0), "my_call": my_call,
                                    "my_queues": sorted(mine)}, **ch},
