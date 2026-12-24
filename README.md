@@ -13,8 +13,8 @@ Web platform for agents, supervisors, managers and compliance, connected to Fast
 
 ## Install and run (one package, everything included)
 
-**Windows laptop:** unzip the package, double-click **`Install FastPay Blue.bat`** (asks for administrator rights once,
-may restart Windows once, 40-60 minutes the first time). Then double-click **FastPay Blue** on the desktop; the browser
+**Windows laptop:** unzip the package, double-click **`Install Fast Blue CC.bat`** (asks for administrator rights once,
+may restart Windows once, 40-60 minutes the first time). Then double-click **Fast Blue CC** on the desktop; the browser
 opens http://localhost:8080. Includes the phone server and browser phones; call **7000** from any phone to ring in as a test customer.
 
 **Ubuntu server (UAT / production):**

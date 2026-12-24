@@ -9,6 +9,7 @@ under per-tenant/role/department/queue/person rules and budgets, emergency calls
 address, branded Excel and PDF exports, languages including right-to-left Arabic, and no third-party prompts or codecs.
 
 **Changed**
+- **New name: Fast Blue CC** (was FastPay Blue). Every page, email, export, sign-in page and the Windows files (Install / Start / Stop Fast Blue CC.bat) use it. Installs still showing the old default name switch at the next start; a name an administrator chose is kept. Command and folder names (`fastpay-blue`) are unchanged so updates keep working.
 - **Tenants.** Every table has a tenant; every database query is limited to the signed-in person's tenant (also UPDATE and
   DELETE), writes into another tenant are refused, and nothing is readable before sign-in. PostgreSQL row-level security on
   every tenant table is a second wall (migration 0011). Settings (numbers, carriers, queues, dialing rules, emergency set-up,

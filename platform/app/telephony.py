@@ -167,7 +167,7 @@ async def originate(agent_ext: str, dial: str, call_id: str, caller_id: str = ""
     return {"mode": "live", "state": "ringing_agent", "channel": r.json().get("id", call_id)}
 
 
-# ------------------------------------------------------------------ FastPay Blue (Asterisk) call-end report
+# ------------------------------------------------------------------ Fast Blue CC (Asterisk) call-end report
 LANG_BY_CODE = {"en": "English", "am": "Amharic", "om": "Afaan Oromo", "ti": "Tigrinya", "ar": "Arabic", "fr": "French"}
 
 

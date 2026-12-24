@@ -99,7 +99,7 @@ async def lifespan(app: FastAPI):
 
 _VERSION_FILE = Path(__file__).resolve().parents[2] / "VERSION"
 VERSION = _VERSION_FILE.read_text().strip() if _VERSION_FILE.exists() else "8.4.0"
-app = FastAPI(title="FastPay Blue CC VoIP Phone System", version=VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app = FastAPI(title="Fast Blue CC", version=VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(api_v2)
 app.include_router(api_ivr)
 app.include_router(api_access)
@@ -356,7 +356,7 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
         html = regional.apply(html, db, PAGE_LABELS[path])
         inject = (regional.boot_script(db, boot) + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
                   + "<script src='/static/i18n.js'></script>")
-    if path in PHONE_PAGES and user.role in PHONE_ROLES:   # FastPay Blue phone in the page
+    if path in PHONE_PAGES and user.role in PHONE_ROLES:   # Fast Blue CC phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
     if path == "/supervisor" and user.role in SUPERVISE:   # live monitor
         inject += "<script src='/static/live.js' defer></script>"
@@ -498,7 +498,7 @@ def put_branding(request: Request, value: dict = Body(..., embed=True), user: Us
     if "short_name" in clean or "product_name" in clean:
         cur = {**settings_store.get(db, "branding"), **clean}
         if not cur["product_name"].startswith(cur["short_name"]):
-            raise HTTPException(422, "The product name must start with the short name (e.g. 'FastPay Blue' + ' CC VoIP Phone System')")
+            raise HTTPException(422, "The product name must start with the short name (e.g. 'Fast Blue CC' + ' CC VoIP Phone System')")
     settings_store.put(db, "branding", clean, user.username)
     audit(db, user, "setting_changed", "branding", ", ".join(f"{k} changed" for k in clean)[:500], request.client.host if request.client else None)
     db.commit()
@@ -774,7 +774,7 @@ def agent_status(request: Request, background: BackgroundTasks, status: str = Bo
     old, user.status = user.status, status
     audit(db, user, "agent_status", user.username, f"{old} -> {status}", request.client.host if request.client else None)
     db.commit()
-    # FastPay Blue: only Available agents get queue calls (pause the phone in every queue otherwise)
+    # Fast Blue CC: only Available agents get queue calls (pause the phone in every queue otherwise)
     background.add_task(telephony.set_queue_state, telephony.extension_of(db, user), status == "available")
     return {"status": user.status}
 

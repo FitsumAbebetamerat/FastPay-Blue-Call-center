@@ -1,7 +1,7 @@
-"""FastPay Blue PBX settings and the Asterisk configuration generated from them.
+"""Fast Blue CC PBX settings and the Asterisk configuration generated from them.
 
 Everything people change on the Phone system page lives in settings key "pbx" and in each user's phone_settings.
-GET /api/telephony/pbx-config turns it into Asterisk files; FastPay Blue fetches them every minute
+GET /api/telephony/pbx-config turns it into Asterisk files; Fast Blue CC fetches them every minute
 (install-asterisk.sh --sync), checks them, writes them and reloads. Phone passwords and voicemail PINs are never
 in these files: they carry placeholders that the PBX fills in from PHONE_SECRET.
 Do-not-disturb and forwarding also take effect at once through ARI (global variables), without waiting for the sync.

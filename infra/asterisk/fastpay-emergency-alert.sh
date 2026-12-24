@@ -1,5 +1,5 @@
 #!/bin/sh
-# FastPay Blue: emergency call alert. Run in the background by the dialplan ([cc-emergency-call]) the moment an emergency
+# Fast Blue CC: emergency call alert. Run in the background by the dialplan ([cc-emergency-call]) the moment an emergency
 # number is dialled, so supervisors and administrators are told at once. It never delays or blocks the call itself.
 # Arguments: tenant extension dialled-number location uniqueid. Settings: /etc/asterisk/fastpay-vm-mail.env.
 set -u

@@ -495,7 +495,7 @@ class IvrSession(Tenanted, Base):
 
 
 class LiveCall(Tenanted, Base):
-    """Calls in progress on FastPay Blue, kept up to date by the dialplan's call events (FastAGI). Removed at hang-up."""
+    """Calls in progress on Fast Blue CC, kept up to date by the dialplan's call events (FastAGI). Removed at hang-up."""
     __tablename__ = "live_calls"
     uniqueid: Mapped[str] = mapped_column(String(80), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)

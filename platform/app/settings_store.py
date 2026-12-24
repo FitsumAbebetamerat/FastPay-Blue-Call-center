@@ -16,7 +16,7 @@ from .models import TENANT, Setting
 
 DEFAULTS: dict[str, dict] = {
     # Product name, logo and colour (white-label). Shown in every page title, header, sign-in page, emails and exports.
-    "branding": {"product_name": "FastPay Blue CC VoIP Phone System", "short_name": "FastPay Blue", "company_name": "FastPay",
+    "branding": {"product_name": "Fast Blue CC", "short_name": "Fast Blue CC", "company_name": "FastPay",
                  "logo_data": "", "primary_color": "#1d4ed8", "accent_color": "#0f766e"},
     # Time zone for everything shown to people (stored times stay UTC). IANA name; daylight saving is automatic.
     # 24-hour clock everywhere. The working calendar (business hours, holidays) follows this zone.
@@ -106,7 +106,7 @@ DEFAULTS: dict[str, dict] = {
     "ai": {"provider": "test", "model": "claude-sonnet-5-5", "max_tokens": 1200, "send_personal_data": False, "timeout_seconds": 30,
            "features": {"copilot": True, "call_summary": True, "knowledge_answers": True, "investigation_assistant": True, "str_draft": True, "voice_agent": True},
            "note": "provider 'test' is a built-in stand-in that is NOT AI. Set provider to 'anthropic' and CC_ANTHROPIC_API_KEY to use Claude."},
-    # FastPay Blue phone system (Phone system page). Turned into Asterisk configuration by app/pbx.py.
+    # Fast Blue CC phone system (Phone system page). Turned into Asterisk configuration by app/pbx.py.
     "pbx": {
         "numbers": [{"number": "+18005550100", "name": "Customer line (US/Canada toll-free)", "open": {"type": "ivr"}, "closed": {"type": "ivr"}}],
         "queues": [

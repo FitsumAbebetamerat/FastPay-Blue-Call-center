@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin &amp; API setup · FastPay Blue CC VoIP Phone System</title>
+<title>Admin &amp; API setup · Fast Blue CC</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
@@ -573,7 +573,7 @@ $('#main').addEventListener('input',e=>{if(e.target.id==='secretOnce'){secretMem
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h)){tab=h;render()}});
 const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Remittance Intelligence Platform</small>`:`<div class="wm">FastPay Blue</div><small>Remittance Intelligence Platform</small>`};
+const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Remittance Intelligence Platform</small>`:`<div class="wm">Fast Blue CC</div><small>Remittance Intelligence Platform</small>`};
 const setBrand=v=>{document.documentElement.style.setProperty('--brand',v);$('#brand').value=v};
 setBrand(ld('rap-brand')||'#1d4ed8');drawLogo();
 $('#brand').addEventListener('input',e=>{setBrand(e.target.value)});

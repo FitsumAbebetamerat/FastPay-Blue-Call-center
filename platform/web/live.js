@@ -20,7 +20,7 @@
   const section = () => {
     let s = document.getElementById('live'); if (s) return s;
     s = document.createElement('section'); s.className = 'card'; s.id = 'live';
-    s.innerHTML = `<h2>Live now <span class="tag" id="liveAt">connecting…</span></h2><p class="mute">Calls on FastPay Blue right now. Listen: only you hear the call. Coach: only the agent hears you. Join: everyone hears you. Every use is recorded in the audit log.</p><div id="liveBody"><p class="mute">Loading…</p></div><div class="lmsg" id="liveMsg" role="status"></div>`;
+    s.innerHTML = `<h2>Live now <span class="tag" id="liveAt">connecting…</span></h2><p class="mute">Calls on Fast Blue CC right now. Listen: only you hear the call. Coach: only the agent hears you. Join: everyone hears you. Every use is recorded in the audit log.</p><div id="liveBody"><p class="mute">Loading…</p></div><div class="lmsg" id="liveMsg" role="status"></div>`;
     const content = document.querySelector('.content'); content.insertBefore(s, content.firstChild);
     const nav = document.getElementById('tabs'); if (nav) { const a = document.createElement('a'); a.href = '#live'; a.textContent = 'Live now'; nav.prepend(a); }
     return s;
@@ -47,7 +47,7 @@
       <td><span class="pill st-${s.on_call ? 'on_call' : s.status}">${STATUS[s.on_call ? 'on_call' : s.status] || esc(s.status)}</span></td><td><small>${esc(s.languages)}</small></td><td class="n">${s.on_call ? mmss(s.talk_seconds) : ''}</td>
       <td>${s.role === 'agent' ? `<div class="acts">${s.status === 'break' ? `<button class="ghost" data-q="resume" data-id="${s.id}">Back to calls</button>` : `<button class="ghost" data-q="pause" data-id="${s.id}">Pause calls</button>`}</div>` : ''}</td></tr>`).join('')}</tbody></table>`;
     document.getElementById('liveBody').innerHTML = `<div class="lgrid">${nums.map(([l, v, a]) => `<div class="lnum ${a ? 'alert' : ''}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`
-      + (d.connected ? '' : '<p class="mute">FastPay Blue isn\'t connected yet: this board fills in once calls flow through it.</p>') + calls + queues + staff;
+      + (d.connected ? '' : '<p class="mute">Fast Blue CC isn\'t connected yet: this board fills in once calls flow through it.</p>') + calls + queues + staff;
     document.getElementById('liveAt').textContent = 'updated ' + ccTime.time();
   };
 

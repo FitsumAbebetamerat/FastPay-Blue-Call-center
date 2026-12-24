@@ -1,6 +1,6 @@
 @echo off
-rem FastPay Blue: double-click to install everything on this Windows PC (WSL, Ubuntu, FastPay Blue).
-title FastPay Blue set-up
+rem Fast Blue CC: double-click to install everything on this Windows PC (WSL, Ubuntu, Fast Blue CC).
+title Fast Blue CC set-up
 cd /d "%~dp0"
 rem --- ask for administrator rights (once), then run again in the new window
 net session >nul 2>&1
@@ -9,7 +9,7 @@ if errorlevel 1 (
   powershell.exe -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs" 2>nul
   if errorlevel 1 (
     echo.
-    echo Administrator rights were not given. Right-click "Install FastPay Blue.bat" and choose "Run as administrator".
+    echo Administrator rights were not given. Right-click "Install Fast Blue CC.bat" and choose "Run as administrator".
     pause
   )
   exit /b

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phone system · FastPay Blue CC VoIP Phone System</title>
+<title>Phone system · Fast Blue CC</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -128,7 +128,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Phone system</small></div>
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>Phone system</small></div>
   <nav id="tabs" aria-label="Sections">
     <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP carriers &amp; trunks</a><a href="#dialing" data-admin hidden>Outbound dialing</a><a href="#emergency" data-admin hidden>Emergency calling</a>
     <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
@@ -136,7 +136,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
   </nav>
 </aside>
 <div>
-  <div class="topbar"><div><div class="crumb">Administration › FastPay Blue</div><h1>Phone system</h1></div>
+  <div class="topbar"><div><div class="crumb">Administration › Fast Blue CC</div><h1>Phone system</h1></div>
     <div class="tools"><span class="tag" id="conn"></span></div></div>
   <div class="content">
     <p class="note" id="who"></p>
@@ -350,7 +350,7 @@ const renderHours=()=>{const c=D.calendar,f=$('#hForm');f.timezone.value=c.timez
  $('#hDays').innerHTML=DAYS.map((d,i)=>`<label class="chip"><input type="checkbox" data-day="${i}" ${c.workdays[i]?'checked':''}> ${d}</label>`).join('')};
 $('#hForm').addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  const cal={timezone:f.timezone.value.trim(),start:f.start.value,end:f.end.value,workdays:$$('[data-day]').map(x=>x.checked?1:0),holidays:f.holidays.value.split(/\s+/).filter(Boolean)};
- api('/api/settings/sla',{method:'POST',body:JSON.stringify({value:{calendar:cal}})}).then(()=>{D.calendar=cal;say('#hMsg','Hours saved. FastPay Blue uses them within a minute.',true)}).catch(err=>say('#hMsg',err.message))});
+ api('/api/settings/sla',{method:'POST',body:JSON.stringify({value:{calendar:cal}})}).then(()=>{D.calendar=cal;say('#hMsg','Hours saved. Fast Blue CC uses them within a minute.',true)}).catch(err=>say('#hMsg',err.message))});
 
 /* ---------------- features */
 const renderFeatures=()=>{const f=C.features,F=$('#fForm');['pickup_code','intercom_prefix','voicemail_code','park_prefix','park_slots','park_timeout_seconds'].forEach(k=>F[k].value=f[k]);
@@ -535,7 +535,7 @@ const perms=()=>{const can=D.can;
   :`You can change phone settings, queue skill levels and ring group members for ${can.team?'your team ('+can.team+')':'agents'}. Other settings are shown read-only.`};
 const renderAll=()=>{if(D.can.features){$$('[data-admin]').forEach(a=>a.hidden=false);loadTrunks().catch(e=>say('#trunkMsg',e.message));dLoad().catch(e=>say('#dMsg',e.message));eLoad()}renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
 const load=quiet=>api('/api/pbx').then(d=>{D=d;C=JSON.parse(JSON.stringify(d.config));if(!quiet)renderAll();else{renderQueues();renderExt()}
- $('#conn').textContent=d.connected?'FastPay Blue connected':'FastPay Blue not connected yet (practice)';});
+ $('#conn').textContent=d.connected?'Fast Blue CC connected':'Fast Blue CC not connected yet (practice)';});
 const show=h=>{const id=(h||(D&&D.can.features?'#start':'#ext')).slice(1);$$('.sec').forEach(s=>s.hidden=s.id!=='s-'+id);$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))};
 window.addEventListener('hashchange',()=>show(location.hash));
 setInterval(()=>{if(T&&!tEdit&&!document.hidden)loadTrunks().catch(()=>{})},60000);   // live trunk status

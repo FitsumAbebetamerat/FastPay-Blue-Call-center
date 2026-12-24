@@ -1,4 +1,4 @@
-"""FastPay Blue (Asterisk) integration on the platform side: the hang-up report, queue pause from the agent desktop,
+"""Fast Blue CC (Asterisk) integration on the platform side: the hang-up report, queue pause from the agent desktop,
 and the IVR surviving a missing prompt recording. The same flows were also run against a real Asterisk 24.0.0
 (see infra/asterisk/README.md, "What was tested")."""
 import asyncio

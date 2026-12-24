@@ -1,4 +1,4 @@
-# Firewalls: app server and FastPay Blue (Asterisk)
+# Firewalls: app server and Fast Blue CC (Asterisk)
 
 Every network connection the contact center uses, and who may make it. Anything not in these tables is refused.
 
@@ -11,7 +11,7 @@ Every network connection the contact center uses, and who may make it. Anything 
 | App | 443/tcp | `VENDOR_CIDRS` | Identity-verification vendor sending results (also HMAC-signed) |
 | App | 4573/tcp | `PBX_IP` only | FastAGI: the IVR, called by Asterisk |
 | App | 9093/tcp | `PBX_IP` only | AI voice agent (AudioSocket audio from Asterisk) |
-| App | 443/tcp | `PBX_IP` | FastPay Blue fetching the staff phone list every 5 minutes |
+| App | 443/tcp | `PBX_IP` | Fast Blue CC fetching the staff phone list every 5 minutes |
 | PBX | 22/tcp | `ADMIN_CIDRS` only | SSH |
 | PBX | 5061/tcp (SIP over TLS) | `CARRIER_SIGNALLING` and `AGENT_CIDRS` | Calls from the SIP carriers; agents' phones |
 | PBX | 10000-20000/udp (RTP) | `CARRIER_MEDIA` and `AGENT_CIDRS` | Voice, including browser phones (encrypted DTLS-SRTP) |

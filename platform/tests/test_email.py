@@ -144,7 +144,7 @@ def test_test_email_over_starttls_and_a_wrong_password(server, smtp):
     assert r["ok"] is True, r["detail"]
     m = last(box)[0]
     assert len(box.mail) == n + 1 and m["To"] == "fitsum@fastpay.example" and m["From"] == "FastPay Contact Center <contactcenter@fastpay.example>"
-    assert m["Subject"] == "FastPay Blue CC VoIP Phone System: test email" and m["Auto-Submitted"] == "auto-generated"
+    assert m["Subject"] == "Fast Blue CC: test email" and m["Auto-Submitted"] == "auto-generated"
     assert m.get_body(("html",)) is not None and "If you can read this" in m.get_body(("plain",)).get_content()
     configure(adm, port, password="Wrong-Pass")
     r = adm.post("/api/system/email/test", json={"to": "fitsum@fastpay.example"}, headers=H).json()
@@ -179,7 +179,7 @@ def test_queue_retries_when_the_server_is_down(server, smtp):
 
 def _asterisk_vm(box_no, caller, dur, wav=b"RIFF....WAVEfmt fake audio"):
     m = EmailMessage()
-    m["From"] = "FastPay Blue voicemail <voicemail@pbx.invalid>"
+    m["From"] = "Fast Blue CC voicemail <voicemail@pbx.invalid>"
     m["To"] = "agent@fastpay.example"
     m["Subject"] = f"FastPay voicemail {box_no}"
     m.set_content(f"FASTPAY-VM|{box_no}|{caller}|{dur}|Thursday, December 24, 2026 at 09:15:00 AM|0|\n")
@@ -241,7 +241,7 @@ def test_scheduled_report_is_emailed_with_csv(server, smtp):
     m = last(box)[0]
     att = list(m.iter_attachments())
     assert len(box.mail) == n + 1 and m["Subject"].startswith("Daily calls and handling (")
-    assert att[0].get_filename().startswith("FastPay-Blue_Daily-calls-and-handling_") and "2026-12-23,120" in att[0].get_content()
+    assert att[0].get_filename().startswith("Fast-Blue-CC_Daily-calls-and-handling_") and "2026-12-23,120" in att[0].get_content()
 
 
 def test_password_reset_by_email(server, smtp):
@@ -271,7 +271,7 @@ def test_password_reset_by_email(server, smtp):
     assert "expired or was already used" in c.post("/reset", data={"t": tok, "pw": "Another-Pass-2027x", "pw2": "Another-Pass-2027x"}).text
     login("compliance", "New-Strong-Pass-2027")
     run_outbox()
-    assert last(box)[0]["Subject"] == "Your FastPay Blue CC VoIP Phone System password was changed"
+    assert last(box)[0]["Subject"] == "Your Fast Blue CC password was changed"
     with dbm._Session() as db:                                          # put the demo password back for other tests
         from app import access
         u = db.scalar(select(User).where(User.username == "compliance"))
@@ -323,5 +323,5 @@ def test_templates_are_checked_and_used(server, smtp):
     assert r.status_code == 422 and "{{link}}" in r.json()["error"]
     assert adm.post("/api/system/email/templates/test", json={"value": {"subject": "Hello from {{product}}", "body": "Custom body {{sent_at}}"}}, headers=H).status_code == 200
     adm.post("/api/system/email/test", json={"to": "fitsum@fastpay.example"}, headers=H)
-    assert last(box)[0]["Subject"] == "Hello from FastPay Blue CC VoIP Phone System"
+    assert last(box)[0]["Subject"] == "Hello from Fast Blue CC"
     assert adm.post("/api/system/email/templates/test", json={"value": {"reset": True}}, headers=H).json()["templates"]["test"]["customised"] is False

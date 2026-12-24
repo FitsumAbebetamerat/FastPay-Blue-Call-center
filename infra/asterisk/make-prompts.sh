@@ -1,5 +1,5 @@
 #!/bin/bash
-# FastPay Blue: makes every sound file the phone system plays, from FastPay Blue's own text, so no third-party recordings
+# Fast Blue CC: makes every sound file the phone system plays, from Fast Blue CC's own text, so no third-party recordings
 # (and no CC BY-SA Asterisk prompts or hold music) are installed. Run by install-asterisk.sh (--build, --sync, --prompts).
 #   system prompts  prompts/system_en.json   -> /var/lib/asterisk/sounds/en/<name>.wav       (espeak-ng, 8 kHz mono)
 #   IVR prompts     platform /api/ivr/telephony/ivr-prompts -> /var/lib/asterisk/sounds/fastpay/<lang>/<key>.wav
@@ -46,7 +46,7 @@ for code, path, text in jobs:
     os.remove(raw)
     made[path] = (hashlib.sha256(open(path, "rb").read()).hexdigest(), th)
 with open(man, "w") as f:
-    f.write("# FastPay Blue generated sounds: sha256  text-hash  file. Licence: FastPay Blue's own text; audio generated with espeak-ng.\n")
+    f.write("# Fast Blue CC generated sounds: sha256  text-hash  file. Licence: Fast Blue CC's own text; audio generated with espeak-ng.\n")
     for p, (h, th) in sorted(made.items()):
         if os.path.exists(p):
             f.write(f"{h}  {th}  {p}\n")

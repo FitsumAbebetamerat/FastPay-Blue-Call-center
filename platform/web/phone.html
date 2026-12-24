@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My phone · FastPay Blue CC VoIP Phone System</title>
+<title>My phone · Fast Blue CC</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -102,9 +102,9 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>My phone</small></div></aside>
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>My phone</small></div></aside>
 <div>
-  <div class="topbar"><div><div class="crumb">FastPay Blue</div><h1>My phone</h1></div></div>
+  <div class="topbar"><div><div class="crumb">Fast Blue CC</div><h1>My phone</h1></div></div>
   <div class="content">
     <div class="cols">
       <section class="card"><h2>My extension</h2><div class="big" id="ext">–</div><p class="note">Colleagues dial this number. Your phone is at the bottom right of every page: keep a page open to take calls.</p>
@@ -139,7 +139,7 @@ const fill=()=>{const p=D.settings,f=$('#f');
  $('#setCard').classList.toggle('ro',!D.can_edit);
  $('#setNote').textContent=D.can_edit?'Takes effect straight away.':'Your supervisor or an administrator manages these settings. Ask them for changes.'};
 document.addEventListener('DOMContentLoaded',()=>ccFetch('/api/phone/mine').then(d=>{D=d;$('#ext').textContent=d.extension;
- $('#kv').innerHTML=[['Name',d.name],['Voicemail PIN',d.voicemail_pin||'shown once FastPay Blue is connected'],['Ring groups',d.ring_groups.map(g=>`${g.name} (${g.number})`).join(', ')||'–'],['Queues',d.queues.join(', ')||'–']]
+ $('#kv').innerHTML=[['Name',d.name],['Voicemail PIN',d.voicemail_pin||'shown once Fast Blue CC is connected'],['Ring groups',d.ring_groups.map(g=>`${g.name} (${g.number})`).join(', ')||'–'],['Queues',d.queues.join(', ')||'–']]
   .map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
  const c=d.codes;$('#codes').innerHTML=[['My voicemail',c.voicemail],['Pick up a ringing phone in my team',c.pickup],['Pick up a colleague\'s phone',c.directed_pickup],['Intercom a colleague',c.intercom],['Park a call (transfer to)',c.park],['Pick up a parked call',c.retrieve],['Conference rooms','3000-3099'],['Headset test',c.echo_test]]
   .concat(d.speed_dials.map(s=>[s.name,s.code])).map(([k,v])=>`<dt>${esc(k)}</dt><dd><span class="code">${esc(v)}</span></dd>`).join('');

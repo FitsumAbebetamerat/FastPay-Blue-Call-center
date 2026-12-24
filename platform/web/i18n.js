@@ -1,4 +1,4 @@
-/* FastPay Blue languages (8.4.7). Translates the page in the browser from /static/i18n/<lang>.json (keyed by the English text)
+/* Fast Blue CC languages (8.4.7). Translates the page in the browser from /static/i18n/<lang>.json (keyed by the English text)
    plus the organisation's own wording (System settings > Languages), and sets lang/dir (Arabic: right to left).
    Text that has no translation stays in English. Content (customer names, messages) is never touched. */
 (function(){

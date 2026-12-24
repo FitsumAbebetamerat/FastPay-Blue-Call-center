@@ -1,4 +1,4 @@
-"""browser phones (users.phone_type) and live calls on FastPay Blue
+"""browser phones (users.phone_type) and live calls on Fast Blue CC
 
 Revision ID: 0006
 Revises: 0005

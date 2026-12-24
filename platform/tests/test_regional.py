@@ -19,7 +19,7 @@ from app.main import app  # noqa: E402
 from app.models import AuditLog, Call, Setting  # noqa: E402
 
 H = {"X-Requested-With": "cc-web"}
-PRODUCT = "FastPay Blue CC VoIP Phone System"
+PRODUCT = "Fast Blue CC"
 PAGES = {"agent": ["/agent", "/phone", "/knowledge", "/account"], "supervisor": ["/supervisor", "/agent", "/manager", "/ivr"],
          "manager": ["/manager", "/supervisor", "/pbx", "/ivr"], "compliance": ["/compliance", "/manager"], "admin": ["/admin", "/staff", "/pbx", "/settings"]}
 
@@ -66,7 +66,7 @@ def test_branding_is_configurable_and_validated(server):
     assert r.status_code == 200 and r.json()["brand"]["suffix"] == "Contact Suite"
     html = login("agent").get("/phone").text
     assert "<title>My phone · Acme Voice Contact Suite</title>" in html and "--brand:light-dark(#0f766e," in html
-    assert adm.post("/api/system/branding", json={"value": {"product_name": PRODUCT, "short_name": "FastPay Blue", "primary_color": "#1d4ed8"}}, headers=H).status_code == 200
+    assert adm.post("/api/system/branding", json={"value": {"product_name": PRODUCT, "short_name": "Fast Blue CC", "primary_color": "#1d4ed8"}}, headers=H).status_code == 200
     with dbm._Session() as db:
         assert db.query(AuditLog).filter(AuditLog.action == "setting_changed", AuditLog.target == "branding").count() >= 2
 

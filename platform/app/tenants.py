@@ -41,6 +41,13 @@ def ensure_default(db: Session) -> None:
     if db.get(Tenant, TENANT) is None:
         db.add(Tenant(id=TENANT, name="FastPay", active=True, created_at=datetime.utcnow()))
         db.commit()
+    # 8.4.7 rename: installs still showing the old default product name get the new one (a name an admin chose is kept)
+    from . import settings_store
+    for t in active_ids(db) or [TENANT]:
+        b = settings_store.get(db, "branding", tenant=t)
+        if b.get("product_name") in ("FastPay Blue CC VoIP Phone System", "FastPay Blue") and b.get("short_name") in ("FastPay Blue", ""):
+            settings_store.put(db, "branding", {"product_name": "Fast Blue CC", "short_name": "Fast Blue CC"}, "upgrade-8.4.7", tenant=t)
+    db.commit()
 
 
 def active_ids(db: Session) -> list[str]:

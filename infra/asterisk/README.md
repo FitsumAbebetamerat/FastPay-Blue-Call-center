@@ -1,6 +1,6 @@
-# FastPay Blue: Asterisk 24 LTS phone server
+# Fast Blue CC: Asterisk 24 LTS phone server
 
-FastPay Blue is the phone server of the contact center. It is open-source **Asterisk 24.0.0 (LTS)**, included here
+Fast Blue CC is the phone server of the contact center. It is open-source **Asterisk 24.0.0 (LTS)**, included here
 as source code, with the configuration for FastPay's call flow. It connects the SIP carriers, plays the IVR,
 queues callers, rings agents' phones, records calls, and tells the platform how each call went.
 
@@ -84,7 +84,7 @@ agent's queue calls. Agents' status changes to "On call" by itself when they pic
 
 ## Phone system page: configure the PBX from the platform
 
-**Phone system** (admin, manager, supervisor) is where FastPay Blue is set up. Every change is checked, written to the
+**Phone system** (admin, manager, supervisor) is where Fast Blue CC is set up. Every change is checked, written to the
 audit log, and applied on the PBX within a minute (`install-asterisk.sh --sync`, run every minute by cron): the
 platform generates the Asterisk files, the PBX fills in passwords and voicemail PINs itself, reloads, and checks
 that the new version is live, or puts the previous one back.
@@ -147,7 +147,7 @@ Built from this source and run here, with simulated carriers and phones (SIP tes
 
 18 Dec 2026, browser phones: two real Chromium browsers (agent and supervisor, simulated microphones) signed in
 through nginx to Asterisk 24, with a simulated carrier placing calls. 13 of 13 checks passed:
-* Both browser phones sign in; FastPay Blue lists them.
+* Both browser phones sign in; Fast Blue CC lists them.
 * A customer call goes through the IVR and rings in the agent's page, showing reason, language, queue and the masked
   number; the agent answers; voice flows both ways (408 packets sent, none lost; encrypted, ICE connected).
 * The live board shows the call with the agent; the supervisor clicks Listen and hears the call from their browser.

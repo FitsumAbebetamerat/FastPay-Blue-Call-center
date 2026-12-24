@@ -48,7 +48,7 @@ def call_info(uniqueid: str, user: User = Depends(require(*phone.PHONE_ROLES)), 
 
 @router.get("/telephony/phones", dependencies=[Depends(telephony_auth)])
 def pbx_phone_directory(db: Session = Depends(get_db)):
-    """For FastPay Blue: install-asterisk.sh --sync turns this into staff phones and queue members (no passwords here)."""
+    """For Fast Blue CC: install-asterisk.sh --sync turns this into staff phones and queue members (no passwords here)."""
     return {"phones": phone.directory(db)}
 
 
@@ -64,7 +64,7 @@ async def live_board(user: User = Depends(LEAD), db: Session = Depends(get_db)):
 
 
 async def _phones_online() -> list[str] | None:
-    """Extensions whose phone is signed in to FastPay Blue (ARI). None when the PBX isn't connected."""
+    """Extensions whose phone is signed in to Fast Blue CC (ARI). None when the PBX isn't connected."""
     url = os.environ.get("CC_ARI_URL", "").rstrip("/")
     if not url:
         return None

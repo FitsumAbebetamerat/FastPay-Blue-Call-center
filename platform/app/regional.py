@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from . import settings_store
 from .models import Setting
 
-PRODUCT = "FastPay Blue CC VoIP Phone System"
+PRODUCT = "Fast Blue CC"
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 LOGO_MAX = 200_000                      # bytes after decoding
 LOGO_TYPES = ("image/png", "image/svg+xml", "image/jpeg", "image/webp")

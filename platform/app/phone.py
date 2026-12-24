@@ -1,4 +1,4 @@
-"""Phones on FastPay Blue (Asterisk): staff phone accounts, browser phone settings, live calls and the supervisors' live board.
+"""Phones on Fast Blue CC (Asterisk): staff phone accounts, browser phone settings, live calls and the supervisors' live board.
 
 Phone passwords are never stored: both the platform and the PBX derive them from CC_PHONE_SECRET (PHONE_SECRET in
 pbx.env) and the extension, so the PBX can sync staff from GET /api/telephony/phones without any password crossing
@@ -86,7 +86,7 @@ def browser_config(db: Session, user: User) -> dict:
     if not has_phone(user):
         return {**base, "mode": "none", "reason": "Your role has no phone." if user.role not in PHONE_ROLES else "Your phone is switched off in Staff & access."}
     if not configured():
-        return {**base, "mode": "practice", "reason": "FastPay Blue isn't connected yet (CC_PHONE_SECRET is not set). Calls are practice only."}
+        return {**base, "mode": "practice", "reason": "Fast Blue CC isn't connected yet (CC_PHONE_SECRET is not set). Calls are practice only."}
     if (user.phone_type or "browser") != "browser":
         return {**base, "mode": "desk", "reason": "You use a desk phone or softphone. Calls ring there; this page still shows who is calling."}
     ice = [s.strip() for s in os.environ.get("CC_PHONE_STUN", "").split(",") if s.strip()]

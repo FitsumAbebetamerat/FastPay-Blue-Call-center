@@ -1,5 +1,5 @@
 {
- "license": "Original wording written for FastPay Blue (no third-party text). Audio is generated on the phone server with espeak-ng; replace with studio recordings for production quality.",
+ "license": "Original wording written for Fast Blue CC (no third-party text). Audio is generated on the phone server with espeak-ng; replace with studio recordings for production quality.",
  "prompts": {
   "cc-call-not-allowed": "This call isn't allowed. Please check the number, or ask your supervisor.",
   "cc-all-carriers-busy": "All outside lines are busy. Please try again in a moment.",

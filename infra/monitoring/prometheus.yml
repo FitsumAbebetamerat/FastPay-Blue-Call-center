@@ -4,7 +4,7 @@ scrape_configs:
   - job_name: cc-platform
     metrics_path: /metrics
     static_configs: [{targets: ["platform:8000"]}]
-  # FastPay Blue (Asterisk 24): calls, channels, phones and carriers. The firewall allows port 8088 from the app server only.
+  # Fast Blue CC (Asterisk 24): calls, channels, phones and carriers. The firewall allows port 8088 from the app server only.
   # Replace PBX_PRIVATE_IP; remove this job if the PBX isn't installed yet (it would raise PbxDown).
   - job_name: fastpay-blue
     metrics_path: /metrics

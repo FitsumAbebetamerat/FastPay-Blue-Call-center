@@ -1,4 +1,4 @@
-"""Phone system (FastPay Blue) settings. Admin: everything. Manager: routing (numbers, queues, ring groups, blocklist,
+"""Phone system (Fast Blue CC) settings. Admin: everything. Manager: routing (numbers, queues, ring groups, blocklist,
 speed dials) and everyone's phone settings. Supervisors no longer open these pages (decision 1, 23 Dec 2026).
 Staff change their own phone settings only if Features > staff_self_service is on."""
 from __future__ import annotations
@@ -83,7 +83,7 @@ def put_section(section: str, request: Request, value: list | dict = Body(..., e
         value = {**c[section], **value}
     new = {**c, section: value}
     saved = _save(db, user, request, section, new, f"{section}: {len(value) if isinstance(value, list) else ', '.join(sorted(value))}")
-    return {"section": section, "value": saved, "applies": "FastPay Blue picks this up within a minute."}
+    return {"section": section, "value": saved, "applies": "Fast Blue CC picks this up within a minute."}
 
 
 @router.post("/pbx/queues/{name}/members")
@@ -173,7 +173,7 @@ async def put_my_phone(request: Request, value: dict = Body(..., embed=True), us
     return await _apply_personal(db, user, user, request, value)
 
 
-# ------------------------------------------------------------------ for FastPay Blue
+# ------------------------------------------------------------------ for Fast Blue CC
 @router.get("/telephony/pbx-config", dependencies=[Depends(telephony_auth)])
 def pbx_config(db: Session = Depends(get_db)):
     """Generated Asterisk files (install-asterisk.sh --sync, every minute). No passwords or PINs: placeholders only."""

@@ -1,5 +1,5 @@
 #!/bin/bash
-# FastPay Blue: commercial licensing check (8.4.7). Exit 0 = clean, 1 = something to fix (listed).
+# Fast Blue CC: commercial licensing check (8.4.7). Exit 0 = clean, 1 = something to fix (listed).
 #   - no Asterisk core prompts (CC BY-SA 3.0) or opsound hold music installed; every sound file listed in the generated manifest
 #     or added by you (studio recordings: list them with their licence in /etc/fastpay-blue/sounds-licences.txt)
 #   - no G.729 transcoding module (codec_g729*) and no closed-source binary codec (Digium/Sangoma codec_opus, codec_silk,
@@ -20,7 +20,7 @@ if [ -f "$MAN" ]; then
     [ -f "$OWN" ] && grep -qF "$f" "$OWN" && continue
     unknown=$((unknown + 1)); [ $unknown -le 10 ] && say "      not listed: $f"
   done < <(find "$SND" "$MOH" -type f \( -name '*.wav' -o -name '*.gsm' -o -name '*.ulaw' -o -name '*.alaw' -o -name '*.g722' -o -name '*.sln*' -o -name '*.mp3' \) 2>/dev/null)
-  [ $unknown -eq 0 ] && ok "every sound file is FastPay Blue's own or licensed (manifest)" || fail "$unknown sound files with no known licence (list them in $OWN or remove them)"
+  [ $unknown -eq 0 ] && ok "every sound file is Fast Blue CC's own or licensed (manifest)" || fail "$unknown sound files with no known licence (list them in $OWN or remove them)"
 else
   fail "no sound manifest: run --prompts"
 fi

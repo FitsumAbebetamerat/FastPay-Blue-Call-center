@@ -1,5 +1,5 @@
 #!/bin/sh
-# FastPay Blue: Asterisk's voicemail "mailcmd". Reads the message Asterisk built (with the recording) on stdin and hands
+# Fast Blue CC: Asterisk's voicemail "mailcmd". Reads the message Asterisk built (with the recording) on stdin and hands
 # it to the platform, which sends the branded email (System settings > Email). Installed as /usr/local/sbin/fastpay-vm-mail.
 # Settings: /etc/asterisk/fastpay-vm-mail.env (written by install-asterisk.sh --sync, readable by Asterisk only).
 set -u

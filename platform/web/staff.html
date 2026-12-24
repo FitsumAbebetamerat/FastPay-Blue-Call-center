@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Staff & access · FastPay Blue CC VoIP Phone System</title>
+<title>Staff & access · Fast Blue CC</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -95,7 +95,7 @@ td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Staff &amp; access</small></div></aside>
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>Staff &amp; access</small></div></aside>
 <div>
   <div class="topbar"><div><div class="crumb">Administration › Staff &amp; access</div><h1>Staff &amp; access</h1></div>
     <div class="tools"><button id="bAdd">Add staff</button></div></div>
@@ -196,7 +196,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  const call=a==='disable'||a==='enable'?api(`/api/admin/users/${id}/active`,{method:'POST',body:JSON.stringify({active:a==='enable'})}):api(`/api/admin/users/${id}/${a}`,{method:'POST'});
  call.then(r=>{if(r.temporary_password)showTemp(r.user,r.temporary_password);const u=r.user||r;say('#rowMsg',`${LABEL[a]}: done for ${u.name}.`,true);load()}).catch(err=>{say('#rowMsg',err.message);load()})});
 document.addEventListener('change',e=>{const p=e.target.closest('select[data-phone]');if(!p)return;
- api(`/api/admin/users/${p.dataset.phone}/phone`,{method:'POST',body:JSON.stringify({phone_type:p.value})}).then(u=>{say('#rowMsg',`${u.name}: phone set to "${PHONE[u.phone]}". FastPay Blue picks this up within 5 minutes.`,true);load()}).catch(err=>{say('#rowMsg',err.message);load()})});
+ api(`/api/admin/users/${p.dataset.phone}/phone`,{method:'POST',body:JSON.stringify({phone_type:p.value})}).then(u=>{say('#rowMsg',`${u.name}: phone set to "${PHONE[u.phone]}". Fast Blue CC picks this up within 5 minutes.`,true);load()}).catch(err=>{say('#rowMsg',err.message);load()})});
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-signin]');if(!b)return;
  api(`/api/admin/users/${b.dataset.signin}/phone-signin`,{method:'POST'}).then(r=>{$('#temp').hidden=false;
   $('#temp').innerHTML=`<b>Desk phone / softphone sign-in for extension ${esc(r.extension)}</b><p>Server <code>${esc(r.server)}</code> · port ${r.port} · ${esc(r.transport)} · voice ${esc(r.media_encryption)} · codecs ${esc(r.codecs)}</p><p>User name <code>${esc(r.username)}</code> · password <code id="tempPw">${esc(r.password)}</code> <button id="bCopy" type="button">Copy</button> <button id="bTempX" class="ghost" type="button">Close</button></p><p class="mute">Type it into the phone yourself or give it to the person privately. Switch off any cloud transcription or AI features in the app.</p>`}).catch(err=>say('#rowMsg',err.message))});

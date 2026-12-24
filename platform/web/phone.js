@@ -1,4 +1,4 @@
-/* FastPay Blue phone in the page: SIP over WebSocket (JsSIP) to Asterisk, voice in the browser (WebRTC, encrypted).
+/* Fast Blue CC phone in the page: SIP over WebSocket (JsSIP) to Asterisk, voice in the browser (WebRTC, encrypted).
    Added to the agent, supervisor, manager and compliance pages for staff who have a browser phone.
    Other scripts use window.ccPhone: call(target), state(), and the 'ccphone' event on window. */
 (() => {
@@ -71,14 +71,14 @@
     const wsUrl = /^wss?:/.test(cfg.ws_url) ? cfg.ws_url : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + cfg.ws_url;
     const socket = new JsSIP.WebSocketInterface(wsUrl);
     ua = new JsSIP.UA({sockets: [socket], uri: `sip:${cfg.extension}@${cfg.sip_domain}`, password: cfg.password, authorization_user: cfg.extension,
-                       display_name: cfg.name, register: true, register_expires: 120, session_timers: false, user_agent: 'FastPay Blue web phone',
+                       display_name: cfg.name, register: true, register_expires: 120, session_timers: false, user_agent: 'Fast Blue CC web phone',
                        connection_recovery_min_interval: 2, connection_recovery_max_interval: 30});
     ua.on('connecting', () => { regState = 'connecting'; render(); });
     ua.on('connected', () => { regState = 'connecting'; render(); });
-    ua.on('disconnected', () => { regState = 'bad'; error = 'Lost the connection to FastPay Blue. Reconnecting…'; render(); });
+    ua.on('disconnected', () => { regState = 'bad'; error = 'Lost the connection to Fast Blue CC. Reconnecting…'; render(); });
     ua.on('registered', () => { regState = 'ok'; error = ''; render(); emit(); });
     ua.on('unregistered', () => { regState = 'bad'; render(); emit(); });
-    ua.on('registrationFailed', e => { regState = 'bad'; error = 'FastPay Blue refused the sign-in (' + (e.cause || 'error') + '). Ask IT to check your phone account.'; render(); emit(); });
+    ua.on('registrationFailed', e => { regState = 'bad'; error = 'Fast Blue CC refused the sign-in (' + (e.cause || 'error') + '). Ask IT to check your phone account.'; render(); emit(); });
     ua.on('newRTCSession', e => onSession(e.session, e.originator, e.request));
     ua.start();
     // keep the session to one call: a second incoming call is refused (the queue tries someone else)
@@ -122,7 +122,7 @@
     if (!target) return Promise.reject(new Error('Nothing to dial.'));
     if (!ua || regState !== 'ok') return Promise.reject(new Error('The phone isn\'t connected.'));
     if (sess) return Promise.reject(new Error('Finish the current call first.'));
-    // Outside numbers go through the platform (checked, audited, customer numbers stay hidden): FastPay Blue rings this phone first.
+    // Outside numbers go through the platform (checked, audited, customer numbers stay hidden): Fast Blue CC rings this phone first.
     if (/^\+|^\d{10,11}$/.test(target)) return ccFetch('/api/telephony/dial', {method: 'POST', body: JSON.stringify({target_type: 'number', value: target})});
     callInfo = {dir: 'out', label, state: 'calling'}; open = true;   // show the call controls (keypad, hang up) straight away
     ua.call(`sip:${target}@${cfg.sip_domain}`, {mediaConstraints: media(), pcConfig: pc()});
@@ -145,7 +145,7 @@
   // ---------------------------------------------------------------- UI
   const status = () => {
     if (!cfg) return ['', 'Phone', 'loading…'];
-    if (cfg.mode === 'practice') return ['warn', 'Phone: practice', 'FastPay Blue not connected'];
+    if (cfg.mode === 'practice') return ['warn', 'Phone: practice', 'Fast Blue CC not connected'];
     if (cfg.mode === 'desk') return ['ok', `Desk phone · ext ${cfg.extension}`, 'calls ring on your phone'];
     if (sess && callInfo && callInfo.state === 'ringing') return ['live', 'Incoming call', esc(callInfo.label)];
     if (sess) return ['live', callInfo.state === 'talking' ? (held ? 'On hold' : 'On a call') : 'Calling…', esc(callInfo.label)];

@@ -311,7 +311,7 @@ def put_security(request: Request, value: dict = Body(..., embed=True), user: Us
     return {"value": access.cfg(db)}
 
 
-# ------------------------------------------------------------------ staff phones (FastPay Blue)
+# ------------------------------------------------------------------ staff phones (Fast Blue CC)
 @router.post("/admin/users/{uid}/phone")
 def set_phone(uid: int, request: Request, phone_type: str = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     """browser = phone in the agent page; desk = desk phone or softphone app; none = no phone. The PBX picks it up at its next sync."""
@@ -333,10 +333,10 @@ def desk_phone_signin(uid: int, request: Request, user: User = Depends(require("
     if u.role not in phone.PHONE_ROLES or (u.phone_type or "browser") != "desk":
         raise HTTPException(422, "Only for staff with a desk phone or softphone")
     if not phone.configured():
-        raise HTTPException(409, "FastPay Blue isn't connected yet (CC_PHONE_SECRET is not set)")
+        raise HTTPException(409, "Fast Blue CC isn't connected yet (CC_PHONE_SECRET is not set)")
     ext = phone.extension(db, u)
     audit(db, user, "phone_signin_shown", u.username, f"desk phone sign-in for {ext}", request.client.host if request.client else None)
     db.commit()
-    return {"extension": ext, "username": ext, "password": phone.sip_password(ext), "server": os.environ.get("CC_PHONE_SERVER", "your FastPay Blue address"),
+    return {"extension": ext, "username": ext, "password": phone.sip_password(ext), "server": os.environ.get("CC_PHONE_SERVER", "your Fast Blue CC address"),
             "port": 5061, "transport": "TLS", "media_encryption": "SRTP (SDES)", "codecs": "G.722, G.711 u-law"}
 

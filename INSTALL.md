@@ -2,12 +2,12 @@
 
 Two ways:
 
-* **Option A: the FastPay Blue installer** (recommended). One command on Ubuntu, or a double-click on Windows. Installs
+* **Option A: the Fast Blue CC installer** (recommended). One command on Ubuntu, or a double-click on Windows. Installs
   everything, including Asterisk 24 for the phones, and runs it with automatic restart.
 * **Option B: Docker Compose** (below), for teams that run everything in containers. The phone server (Asterisk) is
   then installed separately with `infra/asterisk/install-asterisk.sh`.
 
-## Option A: the FastPay Blue installer
+## Option A: the Fast Blue CC installer
 
 ### Windows laptop (demo, training, development)
 
@@ -17,12 +17,12 @@ Two ways:
 | Rights | Administrator once, for installing WSL (Windows Subsystem for Linux) |
 | Internet | Microsoft (WSL, Ubuntu), Ubuntu package mirrors, PyPI |
 
-1. Unzip the package somewhere permanent, e.g. `C:\FastPay Blue`.
-2. Double-click **`Install FastPay Blue.bat`** and allow administrator rights.
+1. Unzip the package somewhere permanent, e.g. `C:\Fast Blue CC`.
+2. Double-click **`Install Fast Blue CC.bat`** and allow administrator rights.
    It installs WSL and Ubuntu 24.04 if missing (Windows may ask to restart once; set-up then continues by itself after
-   sign-in), copies FastPay Blue into Ubuntu and runs the installer there. The first run builds the phone server from
+   sign-in), copies Fast Blue CC into Ubuntu and runs the installer there. The first run builds the phone server from
    source, about 40-60 minutes. A log is kept in `%LOCALAPPDATA%\FastPayBlue\setup.log`.
-3. Double-click **FastPay Blue** on the desktop (or `Start FastPay Blue.bat`). Keep that window open; the browser opens
+3. Double-click **Fast Blue CC** on the desktop (or `Start Fast Blue CC.bat`). Keep that window open; the browser opens
    http://localhost:8080 when it is ready. Close the window to stop everything.
 4. Sign in as `agent`, `supervisor`, `manager`, `compliance` or `admin` with the demo password shown at the end of set-up.
    Allow the microphone when asked. Dial **7000** from any staff phone to call in as a test customer (goes through the IVR to the queues).
@@ -52,7 +52,7 @@ demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FAST
 | `sudo fastpay-blue logs web` | last log lines of one service (`web ivr voice jobs adapter asterisk pbxsync`) |
 | `sudo fastpay-blue restart` | restart everything |
 | `sudo fastpay-blue update` | after unzipping a newer package, run its `installer/fastpay-blue.sh update` |
-| `sudo fastpay-blue uninstall` | remove FastPay Blue, its settings and data |
+| `sudo fastpay-blue uninstall` | remove Fast Blue CC, its settings and data |
 
 Every service is restarted automatically if it stops (tested: the web service killed, back within 10 seconds).
 
@@ -116,21 +116,21 @@ cp /path/to/privkey.pem   nginx/certs/privkey.pem && chmod 600 nginx/certs/privk
 
 Follow `infra/firewall/README.md`: copy `firewall.conf.example` to `firewall.conf`, fill in your addresses (SIP trunks' ranges are added automatically from Phone system > SIP trunks), run `--check`, then apply (it rolls back automatically unless you confirm from a new SSH session). Install the fail2ban jails from the same folder.
 
-### 2c. FastPay Blue phone server (separate server)
+### 2c. Fast Blue CC phone server (separate server)
 
 Asterisk 24 LTS is included as source in `infra/asterisk`. On the phone server: `sudo ./install-asterisk.sh --build`,
 fill in `/etc/fastpay-blue/pbx.env`, then `--config` and `--agents agents.csv`. Full steps, phone codes and what
 was tested: `infra/asterisk/README.md`. Then set `CC_ARI_URL`, `CC_ARI_USER`, `CC_ARI_PASSWORD`, `CC_AGI_BIND`,
 `CC_PHONE_SECRET` (same as `PHONE_SECRET` on the PBX) and `CC_PBX_PRIVATE_IP` here. Staff phones then appear on
-FastPay Blue within 5 minutes; each person's phone type (in the page, desk phone/app, none) is on **Staff & access**.
+Fast Blue CC within 5 minutes; each person's phone type (in the page, desk phone/app, none) is on **Staff & access**.
 
 From 8.4.6 the carriers live in the platform (**Phone system › SIP carriers & trunks** and **Outbound dialing**), not in
 `pbx.env`: on the first sync the phone server copies any old `CC_TRUNK_*` carriers across once. Also set
 `CC_AMI_HOST` (phone server private address) and the same `CC_AMI_PASSWORD` in both env files so supervisors can move
-calls from the Workspace (the FastPay Blue installer does this itself); the firewall opens 5038 to the app server only.
+calls from the Workspace (the Fast Blue CC installer does this itself); the firewall opens 5038 to the app server only.
 
 From 8.4.7: build Asterisk again (`--build`; it adds geolocation for emergency calls and checks licences), then run
-`--prompts` once (makes every prompt and the hold music from FastPay Blue's text; needs espeak-ng and sox) and
+`--prompts` once (makes every prompt and the hold music from Fast Blue CC's text; needs espeak-ng and sox) and
 `--license-check`. Before live calls: Phone system › Emergency calling (office address, call-back number registered with the
 carrier, emergency carriers) and Admin & API setup › Calling policy & spend (rates and a budget); the **Ready for live
 carriers?** list on Emergency calling must be all green. PostgreSQL: run migration 0011 as the owner account; the app account

@@ -1,6 +1,6 @@
-# FastPay Blue: Windows set-up. Started by "Install FastPay Blue.bat" (double-click).
+# Fast Blue CC: Windows set-up. Started by "Install Fast Blue CC.bat" (double-click).
 # Installs what is missing (WSL and Ubuntu 24.04), then runs installer/fastpay-blue.sh inside Ubuntu, which installs
-# everything else (Python packages, nginx, Asterisk 24) and the FastPay Blue contact center itself.
+# everything else (Python packages, nginx, Asterisk 24) and the Fast Blue CC contact center itself.
 # Safe to run again: finished steps are skipped. If Windows needs a restart, set-up carries on by itself after it.
 param([switch]$Resume)
 $ErrorActionPreference = 'Stop'
@@ -53,7 +53,7 @@ function WslVisible([string[]]$a) {
 function DistroReady { (Wsl @('-d', $Distro, '-u', 'root', '-e', 'true')).Code -eq 0 }
 
 Write-Host ""
-Write-Host "  FastPay Blue contact center - set-up for Windows" -ForegroundColor Cyan
+Write-Host "  Fast Blue CC contact center - set-up for Windows" -ForegroundColor Cyan
 Write-Host "  ------------------------------------------------"
 Write-Host "  First time: about 40-60 minutes (most of it builds the phone server). Keep the laptop on and connected."
 Write-Host ""
@@ -61,7 +61,7 @@ Write-Host ""
 # ---- 0. Windows version and administrator rights
 $build = [int](Get-CimInstance Win32_OperatingSystem).BuildNumber
 if ($build -lt 19041) { Fail "Windows 10 version 2004 (build 19041) or newer, or Windows 11, is needed. This PC has build $build." }
-if (-not (IsAdmin)) { Fail "Administrator rights are needed. Right-click 'Install FastPay Blue.bat' and choose 'Run as administrator'." }
+if (-not (IsAdmin)) { Fail "Administrator rights are needed. Right-click 'Install Fast Blue CC.bat' and choose 'Run as administrator'." }
 Say "Running as administrator"
 if (-not (Test-Path (Join-Path $Root 'installer\fastpay-blue.sh'))) { Fail "The package is incomplete: installer\fastpay-blue.sh is missing next to this file. Unzip the whole package and try again." }
 $free = [math]::Round((Get-PSDrive -Name $env:SystemDrive.TrimEnd(':')).Free / 1GB)
@@ -90,9 +90,9 @@ if (-not (WslInstalled)) {
   }
   # carry on after the restart
   Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'FastPayBlueSetup' `
-    -Value "cmd.exe /c `"`"$(Join-Path $Root 'Install FastPay Blue.bat')`"`""
+    -Value "cmd.exe /c `"`"$(Join-Path $Root 'Install Fast Blue CC.bat')`"`""
   Write-Host ""
-  Warn "Restart Windows now. After you sign in again, FastPay Blue set-up continues by itself."
+  Warn "Restart Windows now. After you sign in again, Fast Blue CC set-up continues by itself."
   Stop-Transcript | Out-Null
   if ((Read-Host "Restart now? (Y/N)") -match '^[Yy]') { Restart-Computer -Force }
   exit 3
@@ -103,7 +103,7 @@ $null = Wsl @('--update') 300   # newest WSL, fixes many networking issues
 
 # ---- 2. Ubuntu 24.04 inside WSL
 Say "2/5  Checking Ubuntu 24.04 inside WSL"
-# Reuse an Ubuntu that is already there (e.g. from 'wsl --install'), if it is a version FastPay Blue supports
+# Reuse an Ubuntu that is already there (e.g. from 'wsl --install'), if it is a version Fast Blue CC supports
 function UbuntuVersion($d) {
   $r = Wsl @('-d', $d, '-u', 'root', '-e', 'bash', '-c', '. /etc/os-release; echo $ID $VERSION_ID') 60
   if ($r.Code -eq 0) { return $r.Out.Trim() } else { return '' }
@@ -111,7 +111,7 @@ function UbuntuVersion($d) {
 foreach ($d in @('Ubuntu-24.04', 'Ubuntu', 'Ubuntu-22.04')) {
   $ver = UbuntuVersion $d
   if ($ver -match '^ubuntu (24\.04|22\.04)$') { $Distro = $d; Say "     Using the Ubuntu already installed: $d ($ver)"; break }
-  elseif ($ver) { Say "     Found $d ($ver), not a supported version (22.04 or 24.04); FastPay Blue will use its own Ubuntu 24.04" }
+  elseif ($ver) { Say "     Found $d ($ver), not a supported version (22.04 or 24.04); Fast Blue CC will use its own Ubuntu 24.04" }
 }
 if (-not (DistroReady)) {
   Say "     Installing Ubuntu 24.04 (download about 1 GB)..."
@@ -122,30 +122,30 @@ if (-not (DistroReady)) {
     $exe = Get-Command 'ubuntu2404.exe' -ErrorAction SilentlyContinue
     if ($exe) { & $exe.Source install --root | Out-Null }
   }
-  if (-not (DistroReady)) { Fail "Ubuntu 24.04 was installed but doesn't start. Restart Windows and run 'Install FastPay Blue.bat' again." }
+  if (-not (DistroReady)) { Fail "Ubuntu 24.04 was installed but doesn't start. Restart Windows and run 'Install Fast Blue CC.bat' again." }
 }
 Set-Content -Path (Join-Path $LogDir 'distro.txt') -Value $Distro -Encoding ASCII -NoNewline   # used by Start/Stop
 $v = (Wsl @('-d', $Distro, '-u', 'root', '-e', 'bash', '-c', '. /etc/os-release; echo $VERSION_ID')).Out.Trim()
 Say "     Ubuntu $v is ready"
 
-# ---- 3. FastPay Blue inside Ubuntu (installs Python packages, nginx, Asterisk 24...)
-Say "3/5  Installing FastPay Blue inside Ubuntu (first time 40-60 minutes; progress is shown below)"
+# ---- 3. Fast Blue CC inside Ubuntu (installs Python packages, nginx, Asterisk 24...)
+Say "3/5  Installing Fast Blue CC inside Ubuntu (first time 40-60 minutes; progress is shown below)"
 $wslRoot = (Wsl @('-d', $Distro, '-u', 'root', '-e', 'wslpath', '-a', $Root)).Out.Trim()
 # copy the package into Ubuntu's own disk (fast, and safe from Windows line endings), then run the installer
 $cmd = "set -e; rm -rf /root/fastpay-package; mkdir -p /root/fastpay-package; cp -a '$wslRoot/.' /root/fastpay-package/; " +
        "find /root/fastpay-package -type f \( -name '*.sh' -o -name '*.conf' -o -name '*.py' -o -name '*.env*' \) -exec sed -i 's/\r$//' {} +; " +
        "bash /root/fastpay-package/installer/fastpay-blue.sh install"
 & wsl.exe -d $Distro -u root -e bash -c $cmd
-if ($LASTEXITCODE -ne 0) { Fail "The FastPay Blue installer inside Ubuntu stopped (see the messages above)." }
+if ($LASTEXITCODE -ne 0) { Fail "The Fast Blue CC installer inside Ubuntu stopped (see the messages above)." }
 
 # ---- 4. Shortcuts
-Say "4/5  Adding 'FastPay Blue' to the desktop and Start menu"
+Say "4/5  Adding 'Fast Blue CC' to the desktop and Start menu"
 $shell = New-Object -ComObject WScript.Shell
 foreach ($dir in @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) {
-  $lnk = $shell.CreateShortcut((Join-Path $dir 'FastPay Blue.lnk'))
-  $lnk.TargetPath = Join-Path $Root 'Start FastPay Blue.bat'
+  $lnk = $shell.CreateShortcut((Join-Path $dir 'Fast Blue CC.lnk'))
+  $lnk.TargetPath = Join-Path $Root 'Start Fast Blue CC.bat'
   $lnk.WorkingDirectory = $Root
-  $lnk.Description = 'Start the FastPay Blue contact center'
+  $lnk.Description = 'Start the Fast Blue CC contact center'
   $lnk.IconLocation = "$env:SystemRoot\System32\shell32.dll,43"
   $lnk.Save()
 }
@@ -154,9 +154,9 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPD
 Say "5/5  Set-up finished"
 $pw = (Wsl @('-d', $Distro, '-u', 'root', '-e', 'bash', '-c', "sed -n 's/^CC_DEMO_PASSWORD=//p' /etc/fastpay-blue/app.env")).Out.Trim()
 Write-Host ""
-Write-Host "  To start FastPay Blue: double-click 'FastPay Blue' on the desktop." -ForegroundColor Cyan
+Write-Host "  To start Fast Blue CC: double-click 'Fast Blue CC' on the desktop." -ForegroundColor Cyan
 Write-Host "  Then open http://localhost:8080 and sign in as agent, supervisor, manager, compliance or admin."
 Write-Host "  Demo password: $pw" -ForegroundColor Cyan
 Write-Host ""
 Stop-Transcript | Out-Null
-if ((Read-Host "Start FastPay Blue now? (Y/N)") -match '^[Yy]') { Start-Process (Join-Path $Root 'Start FastPay Blue.bat') }
+if ((Read-Host "Start Fast Blue CC now? (Y/N)") -match '^[Yy]') { Start-Process (Join-Path $Root 'Start Fast Blue CC.bat') }

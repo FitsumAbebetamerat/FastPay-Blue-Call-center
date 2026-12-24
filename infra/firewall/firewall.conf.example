@@ -3,7 +3,7 @@
 # carriers publish them (Twilio and Telnyx list their SIP signalling and media IP ranges in their docs) and change them
 # from time to time, so review these lists every quarter.
 
-# Which server this file is for: "app" (platform, Docker, nginx) or "pbx" (FastPay Blue / Asterisk)
+# Which server this file is for: "app" (platform, Docker, nginx) or "pbx" (Fast Blue CC / Asterisk)
 ROLE=app
 
 # Network interfaces: public (internet) and private (between the app server and the PBX). Can be the same interface.
@@ -25,7 +25,7 @@ STAFF_CIDRS="0.0.0.0/0"
 # Callbacks are also signed (HMAC), so a request from elsewhere is refused anyway.
 VENDOR_CIDRS=""
 
-# ---------------- PBX (FastPay Blue) ----------------
+# ---------------- PBX (Fast Blue CC) ----------------
 # SIP carriers' signalling ranges (primary and backup). Only these may send SIP to the PBX from the internet.
 CARRIER_SIGNALLING="198.51.100.0/24 192.0.2.0/24"
 # Carriers' media (RTP) ranges. Often different from signalling.

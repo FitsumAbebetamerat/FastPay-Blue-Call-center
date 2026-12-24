@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FastPay Blue: build, install and configure Asterisk 24 LTS for the FastPay contact center.
+# Fast Blue CC: build, install and configure Asterisk 24 LTS for the FastPay contact center.
 #
 #   sudo ./install-asterisk.sh --build                 compile and install Asterisk 24.0.0 from the bundled source (about 20-40 min)
 #   sudo ./install-asterisk.sh --config                write /etc/asterisk from this folder + /etc/fastpay-blue/pbx.env, then reload
@@ -71,7 +71,7 @@ build() {
 
 sounds() {
   # 8.4.7: no third-party prompts or hold music. Asterisk's English prompts (CC BY-SA 3.0) and the opsound hold music are
-  # removed if an older version installed them, and every sound is made from FastPay Blue's own text (make-prompts.sh).
+  # removed if an older version installed them, and every sound is made from Fast Blue CC's own text (make-prompts.sh).
   apt-get remove -y -qq asterisk-core-sounds-en-wav asterisk-core-sounds-en asterisk-moh-opsound-wav >/dev/null 2>&1 || true
   [ -L /var/lib/asterisk/sounds/en ] && rm -f /var/lib/asterisk/sounds/en
   if ls /var/lib/asterisk/sounds/en/.asterisk-core-sounds-* /var/lib/asterisk/sounds/en/LICENSE-asterisk-core-en-* >/dev/null 2>&1; then
@@ -82,7 +82,7 @@ sounds() {
   command -v espeak-ng >/dev/null || apt-get install -y -qq espeak-ng sox >/dev/null
   CC_PLATFORM_URL="$(env_get CC_PLATFORM_URL 2>/dev/null || true)" CC_TELEPHONY_TOKEN="$(env_get CC_TELEPHONY_TOKEN 2>/dev/null || true)" \
     bash "$HERE/make-prompts.sh"
-  say "Prompts and hold music made from FastPay Blue's own text (no third-party recordings)"
+  say "Prompts and hold music made from Fast Blue CC's own text (no third-party recordings)"
 }
 
 render() {
@@ -415,7 +415,7 @@ report_status() {
 
 install_cron() {
   cat > /etc/cron.d/fastpay-blue-sync <<CRON
-# FastPay Blue: apply the phone system settings from the platform (install-asterisk.sh --sync)
+# Fast Blue CC: apply the phone system settings from the platform (install-asterisk.sh --sync)
 * * * * * root $HERE/install-asterisk.sh --sync >/dev/null 2>&1
 CRON
   chmod 644 /etc/cron.d/fastpay-blue-sync

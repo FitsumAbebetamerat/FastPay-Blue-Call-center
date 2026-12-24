@@ -25,7 +25,7 @@ groups:
         expr: up{job="fastpay-blue"} == 0
         for: 1m
         labels: {severity: critical}
-        annotations: {summary: "FastPay Blue (Asterisk) is not answering: no calls can come in"}
+        annotations: {summary: "Fast Blue CC (Asterisk) is not answering: no calls can come in"}
       - alert: CarrierUnreachable
         expr: asterisk_endpoints_state{resource=~"trunk-.*"} == 1
         for: 3m

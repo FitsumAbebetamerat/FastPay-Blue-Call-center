@@ -18,7 +18,7 @@ x-platform-env: &platform-env
   CC_STORAGE_DIR: /srv/storage
   CC_TELEPHONY_TOKEN: ${CC_TELEPHONY_TOKEN:-}
   CC_ARI_URL: ${CC_ARI_URL:-}            # Asterisk ARI for the dial pad; empty = practice mode, nothing is dialled
-  CC_PHONE_SECRET: ${CC_PHONE_SECRET:-}      # same as PHONE_SECRET in FastPay Blue's pbx.env; empty = browser phones in practice mode
+  CC_PHONE_SECRET: ${CC_PHONE_SECRET:-}      # same as PHONE_SECRET in Fast Blue CC's pbx.env; empty = browser phones in practice mode
   CC_PHONE_WS: ${CC_PHONE_WS:-/phone/ws}
   CC_PHONE_SERVER: ${CC_PHONE_SERVER:-}      # host name desk phones sign in to (shown on the staff page)
   CC_PHONE_STUN: ${CC_PHONE_STUN:-}          # optional STUN server(s) for browser phones outside the office network
@@ -126,7 +126,7 @@ services:
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
-      CC_PBX_PRIVATE_IP: ${CC_PBX_PRIVATE_IP:-127.0.0.1}   # FastPay Blue's private address (browser phones)
+      CC_PBX_PRIVATE_IP: ${CC_PBX_PRIVATE_IP:-127.0.0.1}   # Fast Blue CC's private address (browser phones)
       NGINX_ENVSUBST_FILTER: "^CC_PBX_"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
