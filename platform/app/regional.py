@@ -235,7 +235,7 @@ html[data-size=l] body{zoom:1.125}html[data-size=xl] body{zoom:1.25}
 .ccx-right{display:flex;align-items:center;gap:12px;margin-left:auto}
 .ccx-btn{width:auto!important;margin:0!important;flex:none!important;display:inline-flex!important;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:600;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line,#d0d5dd);background:var(--panel,#fff);color:var(--ink,#111827);cursor:pointer}
 .ccx-btn:hover{background:var(--soft,var(--bg,#f4f6f9))}.ccx-btn svg{width:16px;height:16px;flex:none}
-.ccx-btn.ccx-float{position:fixed!important;top:14px!important;right:16px!important;left:auto!important;z-index:50}[dir=rtl] .ccx-float{right:auto!important;left:16px!important}
+.ccx-btn.ccx-float{position:fixed!important;top:14px!important;right:calc(16px + var(--ccphone-w,0px))!important;left:auto!important;z-index:50}[dir=rtl] .ccx-float{right:auto!important;left:16px!important}
 .ccx-pop{font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.45;position:fixed;z-index:2147483100;width:300px;max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--panel,#fff);color:var(--ink,#111827);border:1px solid var(--line,#d0d5dd);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:16px;font-size:13.5px}
 .ccx-pop[hidden]{display:none}.ccx-pop h2{font-size:15px;margin:0 0 12px}.ccx-pop fieldset{border:0;padding:0;margin:0 0 14px}
 .ccx-pop legend{font-size:12px;font-weight:600;color:var(--mute,#5d6573);margin-bottom:6px;padding:0;text-transform:uppercase;letter-spacing:.04em}

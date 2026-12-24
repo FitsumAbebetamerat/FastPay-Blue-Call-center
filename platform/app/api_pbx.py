@@ -127,7 +127,7 @@ async def _apply_personal(db: Session, me: User, u: User, request: Request, valu
     except pbx.Invalid as e:
         raise HTTPException(422, str(e))
     old = pbx.personal(u)
-    u.phone_settings = p
+    u.phone_settings = {**{k: v for k, v in (u.phone_settings or {}).items() if k not in pbx.PERSONAL}, **p}   # keep ui_language
     changed = {k: v for k, v in p.items() if old.get(k) != v}
     audit(db, me, "phone_settings", u.username, "; ".join(f"{k}: {old.get(k)!r} -> {v!r}" for k, v in changed.items())[:1000], _ip(request))
     db.commit()

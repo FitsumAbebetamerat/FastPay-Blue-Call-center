@@ -8,24 +8,44 @@
   const store = { get: k => { try { return localStorage.getItem('ccphone.' + k); } catch (e) { return null; } },
                   set: (k, v) => { try { localStorage.setItem('ccphone.' + k, v); } catch (e) {} } };
   const css = `
-:host{all:initial;color-scheme:inherit}.ccph{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#111827)}
-.ccph .bar{display:flex;align-items:center;gap:10px;background:var(--panel,#fff);border:1px solid var(--line,#e2e6ec);border-radius:12px;padding:9px 12px;box-shadow:0 6px 24px rgba(0,0,0,.12);cursor:pointer;user-select:none}
+:host{all:initial;color-scheme:inherit}
+.ccph{position:fixed;top:0;right:0;bottom:0;z-index:2147483000;box-sizing:border-box;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#111827);
+ background:var(--panel,#fff);border-left:1px solid var(--line,#e2e6ec);box-shadow:-4px 0 18px rgba(0,0,0,.06);display:flex;flex-direction:column}
+.ccph.closed{width:60px}.ccph.open{width:340px}
+.ccph .rail{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0}
+.ccph .rail button{width:44px;height:44px;padding:0;display:grid;place-items:center;font-size:18px}
+.ccph .vlabel{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12.5px;color:var(--mute,#5d6573);font-weight:600;letter-spacing:.02em}
+.ccph .head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line,#e2e6ec)}
+.ccph .head .grow{flex:1;min-width:0}.ccph .head b{font-size:14.5px}.ccph .head span{color:var(--mute,#5d6573);font-size:12.5px}
+.ccph .body{flex:1;overflow:auto;padding:12px 14px 18px}
+.ccph section{margin-bottom:14px}.ccph section>h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute,#5d6573)}
 .ccph .dot{width:10px;height:10px;border-radius:50%;background:#9aa2ad;flex:none}.ccph .dot.ok{background:#12b76a}.ccph .dot.warn{background:#f79009}.ccph .dot.bad{background:#d92d20}.ccph .dot.live{background:#12b76a;animation:ccpulse 1.2s infinite}
 @keyframes ccpulse{0%{box-shadow:0 0 0 0 rgba(18,183,106,.6)}100%{box-shadow:0 0 0 10px rgba(18,183,106,0)}}
-.ccph .bar b{font-size:14px}.ccph .bar span{color:var(--mute,#5d6573);font-size:12.5px}.ccph .bar .grow{flex:1;min-width:0}.ccph .bar .t{font-variant-numeric:tabular-nums;font-weight:600}
-.ccph .pane{margin-bottom:8px;background:var(--panel,#fff);border:1px solid var(--line,#e2e6ec);border-radius:12px;padding:14px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
-.ccph .ring{border-color:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.25),0 6px 24px rgba(0,0,0,.15)}
-.ccph h3{margin:0 0 4px;font-size:15px}.ccph .meta{color:var(--mute,#5d6573);font-size:12.5px}.ccph .facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0;font-size:13px}.ccph .facts dt{color:var(--mute,#5d6573)}.ccph .facts dd{margin:0}
-.ccph .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.ccph button{font:inherit;font-size:13px;border:1px solid var(--line,#e2e6ec);background:var(--soft,#f6f8fa);color:var(--ink,#111827);border-radius:8px;padding:7px 11px;cursor:pointer;min-height:36px}
-.ccph button:hover{border-color:var(--brand,#1d4ed8)}.ccph button.go{background:#12b76a;border-color:#12b76a;color:#fff;font-weight:600}.ccph button.stop{background:#d92d20;border-color:#d92d20;color:#fff;font-weight:600}.ccph button.on{background:var(--tint,#e8effd);border-color:var(--brand,#1d4ed8);color:var(--brand,#1d4ed8)}
-.ccph .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.ccph .keys button{font-size:17px;font-weight:600;min-height:40px}
-.ccph input,.ccph select{font:inherit;font-size:14px;width:100%;box-sizing:border-box;min-height:38px;border:1px solid var(--line,#e2e6ec);border-radius:8px;padding:6px 9px;background:var(--panel,#fff);color:var(--ink,#111827)}
-.ccph label{display:block;font-size:12.5px;color:var(--mute,#5d6573);margin-top:8px}.ccph .note{font-size:12.5px;color:var(--mute,#5d6573);margin-top:8px}.ccph .err{color:var(--danger,#d92d20)}
-.ccph .tag{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--soft,#f6f8fa);border:1px solid var(--line,#e2e6ec)}.ccph .tag.red{color:light-dark(#d92d20,#f97066);border-color:light-dark(#fda29b,#912018)}.ccph .tag.green{color:light-dark(#067647,#47cd89);border-color:light-dark(#75e0a7,#067647)}
-@media (max-width:700px){.ccph{right:8px;bottom:8px}}`;
+.ccph .card{background:var(--soft,#f6f8fa);border:1px solid var(--line,#e2e6ec);border-radius:12px;padding:12px}
+.ccph .ring{border-color:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.25)}
+.ccph .held{border-color:#f79009;box-shadow:0 0 0 3px rgba(247,144,9,.22)}
+.ccph h3{margin:0 0 2px;font-size:15px;display:flex;justify-content:space-between}.ccph .meta{color:var(--mute,#5d6573);font-size:12.5px}
+.ccph .facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0;font-size:13px}.ccph .facts dt{color:var(--mute,#5d6573)}.ccph .facts dd{margin:0}
+.ccph .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ccph .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.ccph button{font:inherit;font-size:13px;border:1px solid var(--line,#e2e6ec);background:var(--panel,#fff);color:var(--ink,#111827);border-radius:8px;padding:7px 9px;cursor:pointer;min-height:38px}
+.ccph button:hover{border-color:var(--brand,#1d4ed8)}.ccph button:disabled{opacity:.5;cursor:not-allowed}
+.ccph button.go{background:#12b76a;border-color:#12b76a;color:#fff;font-weight:600}.ccph button.stop{background:#d92d20;border-color:#d92d20;color:#fff;font-weight:600}
+.ccph button.on{background:var(--tint,#e8effd);border-color:var(--brand,#1d4ed8);color:var(--brand,#1d4ed8);font-weight:600}.ccph button.big{font-size:15px;font-weight:700;min-height:46px}
+.ccph button.resume{background:#f79009;border-color:#f79009;color:#fff;font-weight:700}
+.ccph .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.ccph .keys button{font-size:19px;font-weight:600;min-height:44px}
+.ccph .keys button small{display:block;font-size:9px;font-weight:500;color:var(--mute,#5d6573);letter-spacing:.08em}
+.ccph input,.ccph select{font:inherit;font-size:14px;width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line,#e2e6ec);border-radius:8px;padding:6px 9px;background:var(--panel,#fff);color:var(--ink,#111827)}
+.ccph .dialrow{display:flex;gap:6px}.ccph .dialrow input{flex:1;font-size:17px;letter-spacing:.03em}
+.ccph label{display:block;font-size:12.5px;color:var(--mute,#5d6573);margin-top:6px}.ccph .note{font-size:12px;color:var(--mute,#5d6573);margin-top:6px}.ccph .err{color:var(--danger,#d92d20);font-size:13px}
+.ccph .tag{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--soft,#f6f8fa);border:1px solid var(--line,#e2e6ec)}.ccph .tag.red{color:light-dark(#d92d20,#f97066)}.ccph .tag.green{color:light-dark(#067647,#47cd89)}
+.ccph .sw{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13.5px}
+.ccph .sw input[type=checkbox]{width:40px;min-height:22px;height:22px;accent-color:var(--brand,#1d4ed8)}
+.ccph .recent{list-style:none;margin:0;padding:0;font-size:12.5px}.ccph .recent li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#e2e6ec)}
+@media (max-width:900px){.ccph.open{width:min(340px,100vw)}}`;
 
   let cfg = null, ua = null, sess = null, regState = 'off', callInfo = null, popData = null, started = 0, timer = null, open = false, muted = false, held = false,
-      ringTone = null, error = '', view = 'main', transferTo = '';
+      ringTone = null, error = '', view = 'main', transferTo = '', mine = null, dialVal = '', parkSlot = '1';
+  open = store.get('open') !== '0';                                  // the phone sidebar stays as the person left it
   const audio = new Audio(); audio.autoplay = true;
   // The phone lives in its own shadow DOM: page styles can't reach it and its styles can't leak into the page.
   const host = document.createElement('div'); host.id = 'ccphone';
@@ -102,7 +122,7 @@
     const done = ev => { ring(false); clearInterval(timer); timer = null;
       const why = ev && ev.cause && !['Terminated', 'Canceled', 'Bye'].includes(ev.cause) && ev.originator !== 'local' ? ev.cause : '';
       callInfo = callInfo ? {...callInfo, state: 'ended', why} : null; sess = null; audio.srcObject = null; render(); emit();
-      ccFetch('/api/me').catch(() => {}); setTimeout(() => { if (!sess) { callInfo = null; popData = null; render(); } }, why ? 6000 : 2500); };
+      ccFetch('/api/me').catch(() => {}); setTimeout(loadMine, 3000); setTimeout(() => { if (!sess) { callInfo = null; popData = null; render(); } }, why ? 6000 : 2500); };
     s.on('ended', done); s.on('failed', done);
     if (originator === 'remote') {
       if (auto) { answer(); }              // click-to-call and supervisor tools: the platform asked for this call
@@ -160,37 +180,80 @@
       .filter(r => r[1]);
     return `<dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${k === 'Identity' ? v : esc(v)}</dd>`).join('')}</dl>` + (p.priority >= 10 ? '<p><span class="tag red">Fraud priority</span></p>' : '');
   };
-  const keys = () => `<div class="keys">${'123456789*0#'.split('').map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>`;
+  const LET = {'2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ', '0': '+'};
+  const keys = () => `<div class="keys">${'123456789*0#'.split('').map(k => `<button data-k="${k}" aria-label="${k}">${k}<small>${LET[k] || '&nbsp;'}</small></button>`).join('')}</div>`;
+  // the page leaves room for the phone sidebar (and the floating Appearance button moves left of it)
+  const pageStyle = document.createElement('style');
+  const setWidth = () => { const w = !host.isConnected ? 0 : open ? 340 : 60;
+    pageStyle.textContent = w ? `html{--ccphone-w:${w}px}body{padding-right:${w}px!important;box-sizing:border-box}@media (max-width:900px){body{padding-right:60px!important}}` : ''; };
+  const lead = () => C.user && ['supervisor', 'manager', 'admin'].includes(C.user.role);
+
+  const callCard = () => {
+    if (sess && callInfo.state === 'ringing') return `<section><div class="card ring" role="alertdialog" aria-label="Incoming call"><h3>Incoming call</h3><p class="meta">${esc(callInfo.label)}</p>${popHtml()}
+      <div class="row"><button class="go big" data-a="answer" style="flex:1">Answer</button><button class="big" data-a="decline">Decline</button></div></div></section>`;
+    if (sess) {
+      const talking = callInfo.state === 'talking';
+      return `<section><div class="card ${held ? 'held' : ''}"><h3><span>${talking ? (held ? 'On hold' : 'On a call') : 'Calling…'}</span><span class="t">${started && talking ? mmss(Math.round((Date.now() - started) / 1000)) : ''}</span></h3>
+        <p class="meta">${esc(callInfo.label)}</p><p class="err q" ${quality ? '' : 'hidden'}>${esc(quality)}</p>${popHtml()}
+        ${held ? '<button class="resume big" data-a="hold" style="width:100%;margin-top:8px">Resume call</button>' : ''}
+        <div class="grid3"><button data-a="mute" class="${muted ? 'on' : ''}">${muted ? 'Unmute' : 'Mute'}</button>
+          <button data-a="hold" class="${held ? 'on' : ''}" ${talking ? '' : 'disabled'}>${held ? 'Resume' : 'Hold'}</button>
+          <button data-a="xfer" class="${view === 'xfer' ? 'on' : ''}" ${talking ? '' : 'disabled'}>Transfer</button>
+          <button data-a="park" ${talking ? '' : 'disabled'} title="Park in slot ${esc(parkSlot)}; pick it up again with 70${esc(String(parkSlot).padStart(2, '0'))}">Park</button>
+          <button data-a="conf" ${talking ? '' : 'disabled'} title="Move the caller into conference room 3000, then dial 3000 to join">Conference</button>
+          <button class="stop" data-a="hangup">Hang up</button></div>
+        ${view === 'xfer' ? `<label>Transfer to (extension, team line 2001-2004, conference 3000-3099)<input id="ccXfer" inputmode="tel" value="${esc(transferTo)}" placeholder="e.g. 2002"></label><div class="row"><button class="go" data-a="doxfer">Transfer now</button></div>` : ''}
+        <label>Park slot<input id="ccPark" type="number" min="1" max="${mine ? (+(mine.codes.retrieve || '').split('-')[1] - 700) || 20 : 20}" value="${esc(parkSlot)}" style="max-width:90px"></label></div></section>`;
+    }
+    if (callInfo && callInfo.state === 'ended') return `<section><div class="card"><h3>Call ended</h3><p class="meta">${esc(callInfo.label)}${callInfo.why ? ' · ' + esc(callInfo.why) : ''}</p></div></section>`;
+    return '';
+  };
 
   const render = () => {
     const [dot, title, sub] = status();
-    let pane = '';
-    if (open || (sess && callInfo && callInfo.state === 'ringing')) {
-      if (cfg && cfg.mode !== 'browser') {
-        pane = `<div class="pane"><h3>${esc(title)}</h3><p class="meta">${esc(cfg.reason || '')}</p></div>`;
-      } else if (sess && callInfo.state === 'ringing') {
-        pane = `<div class="pane ring" role="alertdialog" aria-label="Incoming call"><h3>Incoming call</h3><p class="meta">${esc(callInfo.label)}</p>${popHtml()}
-          <div class="row"><button class="go" data-a="answer">Answer</button><button data-a="decline">Decline</button></div></div>`;
-      } else if (sess) {
-        pane = `<div class="pane"><h3>${callInfo.state === 'talking' ? (held ? 'On hold' : 'On a call') : 'Calling…'} <span class="t" style="float:right">${started && callInfo.state === 'talking' ? mmss(Math.round((Date.now() - started) / 1000)) : ''}</span></h3>
-          <p class="meta">${esc(callInfo.label)}</p><p class="err q" ${quality ? '' : 'hidden'}>${esc(quality)}</p>${popHtml()}
-          <div class="row"><button data-a="mute" class="${muted ? 'on' : ''}">${muted ? 'Unmute' : 'Mute'}</button><button data-a="hold" class="${held ? 'on' : ''}">${held ? 'Resume' : 'Hold'}</button>
-          <button data-a="keys" class="${view === 'keys' ? 'on' : ''}">Keypad</button><button data-a="xfer" class="${view === 'xfer' ? 'on' : ''}">Transfer</button><button class="stop" data-a="hangup">Hang up</button></div>
-          ${view === 'keys' ? keys() : ''}
-          ${view === 'xfer' ? `<label>Transfer to (extension, team line 2001-2004, conference 3000-3099)<input id="ccXfer" inputmode="tel" value="${esc(transferTo)}" placeholder="e.g. 2002"></label><div class="row"><button class="go" data-a="doxfer">Transfer now</button></div><p class="note">The caller goes straight there and your call ends. For a three-way call, transfer to a conference room and join it.</p>` : ''}</div>`;
-      } else if (callInfo && callInfo.state === 'ended') {
-        pane = `<div class="pane"><h3>Call ended</h3><p class="meta">${esc(callInfo.label)}${callInfo.why ? ' · ' + esc(callInfo.why) : ''}</p></div>`;
-      } else {
-        pane = `<div class="pane"><h3>${esc(title)}</h3>${error ? `<p class="err">${esc(error)}</p>` : ''}
-          <label>Call an extension, team line or conference<input id="ccDial" inputmode="tel" placeholder="e.g. 1007, 2001, 3000"></label>
-          <div class="row"><button class="go" data-a="dial">Call</button><button data-a="echo">Test my headset</button></div>
-          <details style="margin-top:10px"><summary class="meta">Headset and speaker</summary><label>Microphone<select id="ccMic"></select></label><label>Speaker<select id="ccSpk"></select></label></details>
-          <p class="note">Customers: use the dial pad on the agent page, or Call back after a call. Keep this page open to receive calls.</p></div>`;
-      }
+    setWidth();
+    const ringing = sess && callInfo && callInfo.state === 'ringing';
+    if (ringing && !open) { open = true; }
+    root.className = 'ccph ' + (open ? 'open' : 'closed');
+    if (!open) {
+      root.innerHTML = `<div class="rail"><button data-a="toggle" aria-label="Open the phone" title="${esc(title)}"><span class="dot ${dot}"></span></button>
+        <button data-a="toggle" aria-label="Dial pad" title="Dial pad">&#9742;</button>${sess && held ? '<button class="resume" data-a="hold" title="Resume call">&#9654;</button>' : ''}
+        ${sess ? '<button class="stop" data-a="hangup" title="Hang up">&#10005;</button>' : ''}<span class="vlabel">${esc(title)}</span></div>`;
+      return;
     }
-    root.innerHTML = pane + `<div class="bar" data-a="toggle" role="button" tabindex="0" aria-expanded="${open}"><span class="dot ${dot}"></span><span class="grow"><b>${esc(title)}</b><br><span>${sub}</span></span>${sess && callInfo && callInfo.state === 'talking' ? '<span class="t"></span>' : ''}</div>`;
+    let body = '';
+    if (cfg && cfg.mode !== 'browser') {
+      body = `<section><div class="card"><h3>${esc(title)}</h3><p class="meta">${esc(cfg.reason || sub)}</p></div></section>`;
+    } else {
+      const talking = sess && callInfo && callInfo.state === 'talking';
+      const codes = mine ? mine.codes : {};
+      const s0 = mine ? mine.settings : null;
+      body = callCard() + (error ? `<p class="err">${esc(error)}</p>` : '')
+        + `<section><h4>${talking ? 'Keypad (tones to the call)' : 'Dial'}</h4>
+          ${talking ? '' : `<div class="dialrow"><input id="ccDial" inputmode="tel" autocomplete="off" value="${esc(dialVal)}" placeholder="Number or extension" aria-label="Number to call"><button data-a="bs" aria-label="Delete last digit">&#9003;</button></div>`}
+          ${keys()}
+          ${talking ? '' : `<div class="row"><button class="go big" data-a="dial" style="flex:1" ${sess ? 'disabled' : ''}>Call</button><button data-a="echo">Headset test</button></div>`}</section>`
+        + `<section><h4>Features</h4><div class="grid3">
+          <button data-a="code" data-code="${esc(codes.voicemail || '*97')}" data-label="Voicemail">Voicemail</button>
+          <button data-a="code" data-code="${esc(codes.pickup || '*8')}" data-label="Pick up a ringing call">Pick up</button>
+          <button data-a="code" data-code="${esc(String(700 + (+parkSlot || 1)))}" data-label="Parked call (slot ${esc(parkSlot)})" title="Pick up the call parked in slot ${esc(parkSlot)}">Parked call ${esc(parkSlot)}</button>
+          <button data-a="code" data-code="3000" data-label="Conference room 3000">Conference</button>
+          ${(mine && mine.ring_groups || []).slice(0, 2).map(g => `<button data-a="code" data-code="${esc(g.number)}" data-label="${esc(g.name)}">${esc(g.name)}</button>`).join('')}
+          ${(mine && mine.speed_dials || []).slice(0, 6).map(d => `<button data-a="code" data-code="${esc(d.code)}" data-label="${esc(d.name)}">${esc(d.name)}</button>`).join('')}</div></section>`
+        + (lead() ? `<section><h4>Supervise an agent</h4><div class="dialrow"><input id="ccMonExt" inputmode="tel" placeholder="Agent extension, e.g. 1001" aria-label="Agent extension"></div>
+          <div class="grid3"><button data-a="mon" data-code="*221">Listen</button><button data-a="mon" data-code="*222">Whisper</button><button data-a="mon" data-code="*223">Barge in</button></div></section>` : '')
+        + (s0 ? `<section><h4>My phone</h4>
+          <div class="sw"><span>Do not disturb</span><button data-a="dnd" class="${s0.dnd ? 'on' : ''}" ${mine.can_edit ? '' : 'disabled'}>${s0.dnd ? 'On' : 'Off'}</button></div>
+          <div class="sw"><span>Forward all calls</span>${s0.forward_always ? `<span class="tag">${esc(s0.forward_always)}</span><button data-a="fwdoff" ${mine.can_edit ? '' : 'disabled'}>Stop</button>` : ''}</div>
+          ${s0.forward_always ? '' : `<div class="dialrow" style="margin-top:6px"><input id="ccFwd" inputmode="tel" placeholder="Forward to…" ${mine.can_edit ? '' : 'disabled'}><button data-a="fwd" ${mine.can_edit ? '' : 'disabled'}>Forward</button></div>`}
+          ${mine.can_edit ? '' : '<p class="note">Do not disturb and forwarding are set by your manager (Phone system › Features › staff self-service).</p>'}</section>` : '')
+        + (mine && mine.calls && mine.calls.length ? `<section><h4>Recent calls</h4><ul class="recent">${mine.calls.slice(0, 5).map(c => `<li><span>${c.direction === 'inbound' ? '&#8601;' : '&#8599;'} ${esc(c.queue || c.intent || c.direction)}</span><span class="meta">${esc(window.ccTime && ccTime.short ? ccTime.short(c.at + "Z") : String(c.at).slice(5, 16).replace("T", " "))} · ${mmss(c.seconds || 0)}</span></li>`).join('')}</ul></section>` : '')
+        + `<section><details><summary class="meta">Headset and speaker</summary><label>Microphone<select id="ccMic"></select></label><label>Speaker<select id="ccSpk"></select></label></details>
+          <p class="note">Keep this page open to receive calls. Customers: use Call a number in the Workspace or Call back after a call.</p></section>`;
+    }
+    root.innerHTML = `<div class="head"><span class="dot ${dot}"></span><span class="grow"><b>${esc(title)}</b><br><span>${sub}</span></span>
+      <button data-a="toggle" aria-label="Hide the phone" title="Hide (the phone keeps working)">&#10095;</button></div><div class="body">${body}</div>`;
     if (root.querySelector('#ccMic')) fillDevices();
-    if (sess && started) { const t = root.querySelector('.bar .t'); if (t) t.textContent = mmss(Math.round((Date.now() - started) / 1000)); }
   };
 
   const fillDevices = () => navigator.mediaDevices && navigator.mediaDevices.enumerateDevices().then(ds => {
@@ -200,14 +263,23 @@
 
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-a],[data-k]'); if (!b) return;
-    if (b.dataset.k) { if (sess) try { sess.sendDTMF(b.dataset.k, {transportType: 'RFC2833'}); } catch (err) {} return; }
+    if (b.dataset.k) { if (sess && callInfo && callInfo.state === 'talking') { try { sess.sendDTMF(b.dataset.k, {transportType: 'RFC2833'}); } catch (err) {} }
+      else { dialVal += b.dataset.k; render(); const i = root.querySelector('#ccDial'); if (i) i.focus(); } return; }
     const a = b.dataset.a;
-    if (a === 'toggle') { open = !open; return render(); }
+    if (a === 'toggle') { open = !open; store.set('open', open ? '1' : '0'); return render(); }
     if (a === 'answer') return answer();
     if (a === 'decline') return decline();
     if (a === 'hangup') return hangup();
     if (a === 'mute') { muted = !muted; muted ? sess.mute({audio: true}) : sess.unmute({audio: true}); return render(); }
-    if (a === 'hold') { held ? sess.unhold() : sess.hold(); held = !held; return render(); }
+    if (a === 'hold') {             // ask JsSIP whether the call is on hold: its 'hold'/'unhold' events update the button
+      const on = sess.isOnHold().local; on ? sess.unhold() : sess.hold(); held = sess.isOnHold().local; return render(); }
+    if (a === 'park') { const code = (mine && mine.codes.park || '*7001').split('-')[0].slice(0, -2) + String(parkSlot).padStart(2, '0');
+      try { sess.refer(`sip:${code}@${cfg.sip_domain}`); } catch (err) {} return; }
+    if (a === 'conf') { try { sess.refer(`sip:3000@${cfg.sip_domain}`); } catch (err) {} return; }
+    if (a === 'code') { const c = b.dataset.code; if (sess) { error = 'Finish the current call first.'; return render(); } dial(c, b.dataset.label).catch(err => { error = err.message; render(); }); return; }
+    if (a === 'mon') { const e2 = (root.querySelector('#ccMonExt').value || '').replace(/\D/g, ''); if (!e2) return; dial(b.dataset.code + e2).catch(err => { error = err.message; render(); }); return; }
+    if (a === 'bs') { dialVal = dialVal.slice(0, -1); return render(); }
+    if (a === 'dnd' || a === 'fwd' || a === 'fwdoff') { saveMine(a); return; }
     if (a === 'keys' || a === 'xfer') { view = view === a ? 'main' : a; return render(); }
     if (a === 'doxfer') { const t = (root.querySelector('#ccXfer').value || '').replace(/[^0-9]/g, ''); if (!t) return;
       transferTo = t; const s0 = sess; let fallback = null;
@@ -220,19 +292,27 @@
           failed: () => { clearTimeout(fallback); const q = root.querySelector('.q'); if (q) { q.hidden = false; q.textContent = `Nobody took the transfer to ${t}. You are still on the call.`; } },
         }});
       } catch (err) { error = err.message; } return; }
-    if (a === 'dial' || a === 'echo') { const v = a === 'echo' ? '600' : root.querySelector('#ccDial').value;
-      dial(v).catch(err => { error = err.message; render(); }); }
+    if (a === 'dial' || a === 'echo') { const v = a === 'echo' ? '600' : (root.querySelector('#ccDial') || {}).value || dialVal;
+      dialVal = ''; dial(v).catch(err => { error = err.message; render(); }); }
   });
+  root.addEventListener('input', e => { if (e.target.id === 'ccDial') dialVal = e.target.value; if (e.target.id === 'ccPark') parkSlot = e.target.value; });
+  const loadMine = () => ccFetch('/api/phone/mine', {headers: {'X-CC-Background': '1'}}).then(d => { mine = d; render(); }).catch(() => {});
+  const saveMine = a => {
+    if (!mine) return;
+    const v = a === 'dnd' ? {dnd: !mine.settings.dnd} : a === 'fwdoff' ? {forward_always: ''} : {forward_always: (root.querySelector('#ccFwd').value || '').trim()};
+    ccFetch('/api/phone/mine', {method: 'POST', body: JSON.stringify({value: v})}).then(r => { mine.settings = r.settings; error = ''; render(); })
+      .catch(err => { error = err.message; render(); });
+  };
   root.addEventListener('change', e => {
     if (e.target.id === 'ccMic') store.set('mic', e.target.value);
     if (e.target.id === 'ccSpk') { store.set('speaker', e.target.value); setSink(); }
   });
-  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ccDial') root.querySelector('[data-a=dial]').click(); if (e.key === 'Enter' && e.target.classList.contains('bar')) { open = !open; render(); } });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ccDial') root.querySelector('[data-a=dial]').click(); });
   window.addEventListener('beforeunload', e => { if (sess) { e.preventDefault(); e.returnValue = 'You are on a call.'; } });
 
   const go = () => {
-    const st = document.createElement('style'); st.textContent = css; shadow.append(st, root); document.body.append(host); render();
-    ccFetch('/api/phone/me').then(c => { cfg = c; if (c.mode === 'none') { host.remove(); return; } render(); emit(); if (c.mode === 'browser') {
+    const st = document.createElement('style'); st.textContent = css; shadow.append(st, root); document.body.append(host); document.head.append(pageStyle); render();
+    ccFetch('/api/phone/me').then(c => { cfg = c; if (c.mode === 'none') { host.remove(); setWidth(); return; } loadMine(); render(); emit(); if (c.mode === 'browser') {
       // ask for the microphone once, up front, so the first call doesn't wait for the permission prompt
       (navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({audio: true}).then(s => s.getTracks().forEach(t => t.stop())) : Promise.reject(new Error('no media')))
         .catch(() => { error = 'Allow the microphone for this site (lock icon in the address bar), then reload.'; render(); })

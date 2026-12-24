@@ -2,6 +2,24 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.8 (24 December 2026): phone sidebar, hold fixed, natural voices
+
+**Hold and resume fixed.** In the browser phone, Resume didn't take the call off hold: the button flipped its own state back, so the second click sent "hold" again and the caller stayed silent. The phone now asks the call itself whether it is on hold. Tested live: no audio on hold, audio back straight after Resume.
+
+**Phone sidebar.** The small floating phone is now a sidebar docked on the right of every page, with everything in one place:
+- dial pad (types the number before a call, sends tones during a call) and a Call button
+- call controls: Answer, Decline, Mute, Hold / a large orange **Resume call** button, Transfer, Park (choose the slot), Conference, Hang up
+- feature buttons: Voicemail, Pick up a ringing call, Parked call, Conference room, your ring groups and the speed dials
+- supervisors, managers and administrators: Listen, Whisper and Barge in on an agent's extension
+- Do not disturb and Forward all calls (when the manager allows staff self-service), recent calls, microphone and speaker
+- the sidebar folds to a slim strip (it remembers), opens by itself when a call rings, and the page and the Appearance button move to make room.
+
+**Natural voices (Piper).** The phone prompts can now be spoken by Piper, an open-source neural voice engine, instead of the robotic espeak-ng voice. `install-asterisk.sh --prompts` (run by every update) installs Piper on the phone server and downloads the voices listed in `infra/asterisk/prompts/voices.json`. Only voices whose licence was checked for commercial use are switched on: English (LJ Speech, public domain) and French (SIWIS, CC BY 4.0). Arabic and Swahili voices are listed but stay off until someone reads their licence; Amharic and Afaan Oromo have no Piper voice yet and keep espeak-ng. Recordings you upload always win. The licence check now fails if a voice without a checked licence is on the server.
+- Prompts are also made at 16 kHz, so browser phones (G.722) hear wideband sound instead of telephone-band; the espeak-ng voice is tuned to be less harsh.
+- `silence/1` to `silence/10` are generated (they disappeared with the third-party sounds and the IVR logged warnings).
+
+**Also fixed:** saving Do not disturb or forwarding no longer fails for people who chose an interface language.
+
 ## 8.4.7 (24 December 2026): tenants, calling policy and spend, emergency calls, exports, languages, licensing
 
 Removes the remaining platform limits in this release: several companies on one installation, outbound calls to any country

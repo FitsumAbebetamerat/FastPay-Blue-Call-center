@@ -1,0 +1,10 @@
+{
+ "about": "Neural voices for the phone prompts (Piper, https://github.com/OHF-Voice/piper1-gpl). Piper runs on the phone server as a separate program (GPL-3.0); its audio output carries no licence obligation. Each voice model has its own licence: only voices marked commercial_ok are used unless you change it after reading the voice's MODEL_CARD. Languages without a voice here use espeak-ng; studio recordings always win.",
+ "engine": {"package": "piper-tts==1.9.2", "dir": "/opt/fastpay-blue/piper", "voices": "/var/lib/fastpay-blue/piper-voices"},
+ "voices": {
+  "en": {"voice": "en_US-ljspeech-high", "dataset": "LJ Speech", "licence": "public domain dataset", "commercial_ok": true},
+  "fr": {"voice": "fr_FR-siwis-medium", "dataset": "SIWIS", "licence": "CC BY 4.0 dataset (credit: SIWIS database)", "commercial_ok": true},
+  "ar": {"voice": "ar_JO-kareem-medium", "dataset": "kareem", "licence": "check the MODEL_CARD before enabling", "commercial_ok": false},
+  "sw": {"voice": "sw_CD-lanfrica-medium", "dataset": "lanfrica", "licence": "check the MODEL_CARD before enabling", "commercial_ok": false}
+ }
+}

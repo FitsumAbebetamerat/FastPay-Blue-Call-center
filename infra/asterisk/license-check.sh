@@ -24,6 +24,15 @@ if [ -f "$MAN" ]; then
 else
   fail "no sound manifest: run --prompts"
 fi
+VD=/var/lib/fastpay-blue/piper-voices
+if [ -d "$VD" ]; then
+  for m in "$VD"/*.onnx; do
+    [ -e "$m" ] || continue
+    v="$(basename "$m" .onnx)"
+    python3 -c "import json,sys;d=json.load(open('$(dirname "$0")/prompts/voices.json'))['voices'];sys.exit(0 if any(x['voice']=='$v' and x.get('commercial_ok') for x in d.values()) else 1)" \
+      && ok "Piper voice $v (licence checked: prompts/voices.json)" || fail "Piper voice $v has no checked commercial licence (prompts/voices.json)"
+  done
+fi
 for m in codec_g729 codec_g729a codec_opus codec_silk codec_siren7 codec_siren14; do
   [ -e "$MOD/$m.so" ] && fail "$m.so is installed (licensed or closed-source codec)" || ok "no $m"
 done

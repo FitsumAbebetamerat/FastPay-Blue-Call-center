@@ -52,3 +52,18 @@ def test_codecs_negotiated_without_transcoding_licences():
     assert allows and all(a.split(",")[:3] == ["g722", "ulaw", "alaw"] and "opus" in a and "g729" not in a for a in allows[:2])
     from app import trunks
     assert "g729" not in trunks.DEFAULT.get("codecs", [])
+
+
+def test_prompts_use_piper_with_licence_list_and_make_silence():
+    import json
+    root = Path(__file__).resolve().parents[2] / "infra" / "asterisk"
+    mp = (root / "make-prompts.sh").read_text()
+    assert "piper.download_voices" in mp and "commercial_ok" in mp and "silence/$n.wav" in mp
+    v = json.loads((root / "prompts" / "voices.json").read_text())
+    assert all("licence" in x for x in v["voices"].values()) and v["voices"]["en"]["commercial_ok"]
+    assert "Piper voice" in (root / "license-check.sh").read_text()
+
+
+def test_phone_hold_asks_jssip_instead_of_toggling():
+    js = (Path(__file__).resolve().parents[1] / "web" / "phone.js").read_text()
+    assert "held = !held" not in js and "isOnHold().local" in js

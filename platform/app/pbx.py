@@ -45,7 +45,8 @@ def departments(db: Session) -> list[dict]:
 
 
 def personal(user: User) -> dict:
-    return {**PERSONAL, **(user.phone_settings or {})}
+    """Phone settings only (phone_settings also keeps the person's interface language, ui_language, since 8.4.7)."""
+    return {**PERSONAL, **{k: v for k, v in (user.phone_settings or {}).items() if k in PERSONAL}}
 
 
 def secret() -> str:
