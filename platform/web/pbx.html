@@ -105,12 +105,32 @@ td .tag.on{color:light-dark(#067647,#47cd89);border-color:light-dark(#75e0a7,#06
 .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 input[type=email]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;max-width:100%;font:inherit;font-size:15px;color:var(--ink)}
 .ro input,.ro select,.ro button.edit{pointer-events:none;opacity:.6}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}.steps li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel)}
+.steps .n{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--soft);border:1px solid var(--line)}
+.steps li.done .n{background:light-dark(#dcfae6,#053321);border-color:light-dark(#75e0a7,#067647);color:light-dark(#067647,#47cd89)}
+.steps li.todo .n{background:var(--tint);border-color:var(--brand);color:var(--brand)}
+.steps b{display:block;font-size:15px}.steps p{margin:2px 0 0;color:var(--mute);font-size:13.5px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--soft)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.pill.good{color:light-dark(#067647,#47cd89);border-color:light-dark(#75e0a7,#067647)}.pill.good::before{background:light-dark(#17b26a,#47cd89)}
+.pill.warn{color:light-dark(#b54708,#fdb022);border-color:light-dark(#fec84b,#93370d)}.pill.warn::before{background:#f79009}
+.pill.bad{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,transparent)}.pill.bad::before{background:var(--danger)}
+.trunk{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;background:var(--panel)}
+.trunk .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.trunk .hd b{font-size:16px}.trunk .meta{color:var(--mute);font-size:13px}
+.trunk .acts{margin-left:auto}.prio{font-size:12px;font-weight:700;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.tres{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:13.5px}.tres li::before{display:inline-block;width:20px;font-weight:700}
+.tres li{color:var(--ink)}.tres .r-ok::before{content:"\2713";color:light-dark(#067647,#47cd89)}.tres .r-warn::before{content:"!";color:#f79009}.tres .r-fail::before{content:"\2715";color:var(--danger)}
+.ted{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;margin:6px 0}.ted fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0 0 12px}.ted legend{font-weight:700;font-size:13.5px;padding:0 6px}
+.ted textarea{width:100%;min-height:64px;font:inherit;font-size:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-sizing:border-box}
+.ted details{margin-top:4px}.ted summary{cursor:pointer;font-weight:600;font-size:13.5px}.hint{font-size:12.5px;color:var(--mute);font-weight:400}
+.codecs{display:flex;flex-wrap:wrap;gap:8px}.codecs label{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13.5px;color:var(--ink)}
 </style>
 </head>
 <body>
 <div class="app">
 <aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Phone system</small></div>
   <nav id="tabs" aria-label="Sections">
+    <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP trunks</a>
     <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
     <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist &amp; speed dials</a>
   </nav>
@@ -120,6 +140,19 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
     <div class="tools"><span class="tag" id="conn"></span></div></div>
   <div class="content">
     <p class="note" id="who"></p>
+
+    <section class="sec" id="s-start" hidden>
+      <div class="card"><h2>Get calls working</h2><p class="note">Four steps from nothing to customers reaching your agents. Each step shows what's done; select a step to finish it.</p>
+        <ol class="steps" id="startSteps"></ol></div>
+    </section>
+
+    <section class="sec" id="s-trunks" hidden>
+      <div class="card"><h2>SIP trunks</h2><p class="note">Your phone carriers. Calls go out through the first trunk that is working, in the order below, so put your main carrier first. Incoming calls are accepted only from the addresses listed for each trunk. Passwords are stored encrypted and never shown again. Changes reach the phone system within a minute.</p>
+        <div id="trunkList" style="display:grid;gap:12px"></div>
+        <div class="row" style="margin-top:14px"><button id="trunkAdd">Add a SIP trunk</button><span class="note" id="trunkAt"></span></div>
+        <div id="trunkEd"></div>
+        <div class="msgline" id="trunkMsg" role="status"></div></div>
+    </section>
 
     <section class="sec" id="s-ext">
       <div class="card"><h2>Extensions</h2><p class="note">Everyone with a phone has an extension (1000 + their user id). Do not disturb, forwarding and follow-me take effect at once; everything else within a minute. Phone type (in the page, desk phone/app, none) is on Staff &amp; access.</p>
@@ -307,6 +340,100 @@ $('#sAdd').onclick=()=>{C.speed_dials=readList('#sList',['code','name','number']
 $('#bSave').onclick=()=>save('blocklist',readList('#bList',['number','note']),'#bMsg',renderLists);
 $('#sSave').onclick=()=>save('speed_dials',readList('#sList',['code','name','number']),'#sMsg',renderLists);
 
+/* ---------------- SIP trunks (administrators) */
+let T=null,tEdit=null,tests={};
+const LV={good:'good',warn:'warn',bad:'bad',unknown:'',off:''};
+const loadTrunks=()=>api('/api/pbx/trunks').then(d=>{T=d;renderTrunks();renderStart()});
+const opts=(o,v)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
+const renderTrunks=()=>{if(!T)return;
+ $('#trunkAt').textContent=T.status_at?`Status from the phone server at ${ccTime.time(T.status_at)}; updates every minute.`:'Waiting for the first status report from the phone server.';
+ $('#trunkList').innerHTML=T.trunks.length?T.trunks.map((t,i)=>`<div class="trunk"><div class="hd"><span class="prio" title="Failover order">${i+1}</span><b>${esc(t.name)}</b>
+   <span class="pill ${LV[t.status.level]||''}">${esc(t.status.text)}</span>
+   <span class="acts"><button class="ghost" data-tt="${t.id}">Test connection</button><button class="ghost" data-te="${t.id}">Change</button>
+   <button class="ghost" data-tu="${i}" ${i?'':'disabled'} aria-label="Move ${esc(t.name)} up">\u2191</button><button class="ghost" data-td="${i}" ${i<T.trunks.length-1?'':'disabled'} aria-label="Move ${esc(t.name)} down">\u2193</button>
+   <button class="x" data-tx="${t.id}">Remove</button></span></div>
+   <div class="meta">${esc(T.presets[t.provider].label)} · ${esc(t.host)}:${t.port} ${t.transport.toUpperCase()} · ${esc(T.auth_modes[t.auth])}${t.auth!=='ip'?' ('+esc(t.username)+')':''} · ${t.media==='srtp'?'encrypted voice':'unencrypted voice'} · ${t.codecs.map(c=>T.codecs[c].split(' (')[0]).join(', ')}
+   ${t.max_channels?' · up to '+t.max_channels+' calls':''}${t.caller_id?' · caller ID '+esc(t.caller_id):''}${!t.inbound?' · no incoming':''}${!t.outbound?' · no outgoing':''}${!t.enabled?' · <b>switched off</b>':''}</div>
+   ${tests[t.id]?`<ul class="tres">${tests[t.id].map(s=>`<li class="r-${s.result}"><b>${esc(s.step)}:</b> ${esc(s.detail)}</li>`).join('')}</ul>`:''}
+   ${tEdit===t.id?trunkEditor(t):''}</div>`).join(''):'<p class="mute">No SIP trunks yet. Add your carrier to make and receive calls with the outside world.</p>';
+ $('#trunkEd').innerHTML=tEdit==='new'?`<div class="trunk">${trunkEditor(null)}</div>`:''};
+const trunkEditor=t=>{const n=!t,pr=T.presets[(t&&t.provider)||'telnyx'];t=t||{provider:'telnyx',name:'',enabled:true,host:'',port:pr.port,transport:pr.transport,auth:pr.auth,username:'',auth_username:'',realm:'',register_expiry:3600,
+  outbound_proxy:'',from_domain:'',from_user:'',media:pr.media,codecs:pr.codecs,dtmf:pr.dtmf,signalling_ips:[],media_ips:[],caller_id:'',max_channels:0,inbound:true,outbound:true,password_set:false};
+ const order=[...t.codecs,...Object.keys(T.codecs).filter(c=>!t.codecs.includes(c))];
+ return `<form class="ted" data-tid="${n?'':t.id}" novalidate>
+ <fieldset><legend>Carrier</legend><div class="grid">
+  <label class="f">Provider<select name="provider">${Object.entries(T.presets).map(([k,p])=>`<option value="${k}" ${k===t.provider?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+  <label class="f">Name<input name="name" value="${esc(t.name)}" placeholder="e.g. Telnyx main" required maxlength="40"></label>
+  <label class="f"><span><input type="checkbox" name="enabled" ${t.enabled?'checked':''}> In use</span></label></div>
+  <p class="hint" data-note>${esc(T.presets[t.provider].note)}</p></fieldset>
+ <fieldset><legend>Connection</legend><div class="grid">
+  <label class="f">SIP host<input name="host" value="${esc(t.host)}" placeholder="${esc(T.presets[t.provider].host_hint)}" required spellcheck="false" autocomplete="off"></label>
+  <label class="f">Port<input name="port" type="number" min="1" max="65535" value="${t.port}"></label>
+  <label class="f">Transport<select name="transport">${opts(T.transports,t.transport)}</select></label></div></fieldset>
+ <fieldset><legend>Sign-in</legend><div class="grid">
+  <label class="f">Authentication<select name="auth">${opts(T.auth_modes,t.auth)}</select></label>
+  <label class="f" data-cred>Username<input name="username" value="${esc(t.username)}" autocomplete="off" spellcheck="false"></label>
+  <label class="f" data-cred>Password<input name="password" type="password" autocomplete="new-password" placeholder="${t.password_set?'Saved (leave empty to keep)':'Carrier password'}"></label></div>
+  <details><summary>Advanced sign-in</summary><div class="grid" style="margin-top:8px">
+  <label class="f">Auth username <span class="hint">if different</span><input name="auth_username" value="${esc(t.auth_username)}" autocomplete="off"></label>
+  <label class="f">Realm<input name="realm" value="${esc(t.realm)}"></label>
+  <label class="f">Registration expiry (s)<input name="register_expiry" type="number" min="60" max="86400" value="${t.register_expiry}"></label>
+  <label class="f">Outbound proxy<input name="outbound_proxy" value="${esc(t.outbound_proxy)}" placeholder="host:port"></label>
+  <label class="f">From domain<input name="from_domain" value="${esc(t.from_domain)}"></label>
+  <label class="f">From user<input name="from_user" value="${esc(t.from_user)}"></label></div></details></fieldset>
+ <fieldset><legend>Calls</legend><div class="grid">
+  <label class="f"><span><input type="checkbox" name="inbound" ${t.inbound?'checked':''}> Incoming calls</span></label>
+  <label class="f"><span><input type="checkbox" name="outbound" ${t.outbound?'checked':''}> Outgoing calls</span></label>
+  <label class="f">Caller ID <span class="hint">E.164; empty = default</span><input name="caller_id" value="${esc(t.caller_id)}" placeholder="+18005550100"></label>
+  <label class="f">Most calls at once <span class="hint">0 = no limit</span><input name="max_channels" type="number" min="0" max="10000" value="${t.max_channels}"></label></div>
+  <label class="f" style="margin-top:10px">Carrier's signalling IP addresses <span class="hint">from the carrier's portal, e.g. 54.172.60.0/30; one per line. Empty: the host's own address.</span><textarea name="signalling_ips" spellcheck="false">${esc(t.signalling_ips.join('\n'))}</textarea></label></fieldset>
+ <fieldset><legend>Audio</legend><div class="grid">
+  <label class="f">Voice encryption<select name="media">${opts(T.media,t.media)}</select></label>
+  <label class="f">Keypad tones (DTMF)<select name="dtmf">${opts(T.dtmf,t.dtmf)}</select></label></div>
+  <p class="hint" style="margin:10px 0 6px">Codecs, preferred first (use the arrows to change the order):</p>
+  <div class="codecs">${order.map((c,i)=>`<label><input type="checkbox" name="codec" value="${c}" ${t.codecs.includes(c)?'checked':''}>${esc(T.codecs[c])}${i?`<button type="button" class="ghost" data-cup="${c}" aria-label="Prefer ${esc(T.codecs[c])}" style="min-height:24px;padding:0 6px">\u2191</button>`:''}</label>`).join('')}</div>
+  <details><summary>Media IP addresses</summary><label class="f" style="margin-top:8px">If the carrier sends voice from other addresses than signalling<textarea name="media_ips" spellcheck="false">${esc(t.media_ips.join('\n'))}</textarea></label></details></fieldset>
+ <div class="row"><button type="submit">${n?'Add trunk':'Save trunk'}</button><button type="button" class="ghost" data-tcancel>Cancel</button></div></form>`};
+const readTrunk=f=>{const v=Object.fromEntries(['provider','name','host','port','transport','auth','username','auth_username','realm','register_expiry','outbound_proxy','from_domain','from_user','caller_id','max_channels','media','dtmf']
+   .map(k=>[k,f.elements[k].value.trim()]));
+ ['enabled','inbound','outbound'].forEach(k=>v[k]=f.elements[k].checked);
+ v.codecs=[...f.querySelectorAll('input[name=codec]:checked')].map(x=>x.value);
+ v.signalling_ips=f.elements.signalling_ips.value;v.media_ips=f.elements.media_ips.value;
+ if(f.elements.password.value)v.password=f.elements.password.value;return v};
+const credShow=f=>f.querySelectorAll('[data-cred]').forEach(el=>el.hidden=f.elements.auth.value==='ip');
+document.addEventListener('change',e=>{const f=e.target.closest('form.ted');if(!f)return;
+ if(e.target.name==='auth')credShow(f);
+ if(e.target.name==='transport'&&e.target.value!=='tls'){f.elements.media.value='rtp';if(+f.elements.port.value===5061)f.elements.port.value=5060}
+ if(e.target.name==='transport'&&e.target.value==='tls'&&+f.elements.port.value===5060)f.elements.port.value=5061;
+ if(e.target.name==='provider'){const p=T.presets[e.target.value];f.querySelector('[data-note]').textContent=p.note;f.elements.host.placeholder=p.host_hint;
+   if(!f.dataset.tid){f.elements.port.value=p.port;f.elements.transport.value=p.transport;f.elements.auth.value=p.auth;f.elements.media.value=p.media;f.elements.dtmf.value=p.dtmf;
+     f.querySelectorAll('input[name=codec]').forEach(x=>x.checked=p.codecs.includes(x.value));credShow(f)}}});
+document.addEventListener('submit',e=>{const f=e.target.closest('form.ted');if(!f)return;e.preventDefault();const v=readTrunk(f),id=f.dataset.tid;
+ const b=f.querySelector('button[type=submit]');b.disabled=true;
+ api(id?`/api/pbx/trunks/${id}`:'/api/pbx/trunks',{method:id?'PUT':'POST',body:JSON.stringify({value:v})}).then(d=>{T=d;tEdit=null;renderTrunks();renderStart();say('#trunkMsg',`Saved. The phone system uses it within a minute; then select Test connection.`,true)})
+  .catch(err=>{b.disabled=false;say('#trunkMsg',err.message);f.scrollIntoView({block:'nearest'})})});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!T)return;
+ if(b.matches('[data-cup]')){const lab=b.closest('label'),prev=lab.previousElementSibling;if(prev)lab.parentNode.insertBefore(lab,prev);return}
+ if(b.matches('[data-tcancel]')){tEdit=null;renderTrunks();return}
+ if(b.id==='trunkAdd'){tEdit='new';renderTrunks();$('#trunkEd form').elements.name.focus();credShow($('#trunkEd form'));return}
+ if(b.dataset.te){tEdit=tEdit===b.dataset.te?null:b.dataset.te;renderTrunks();const f=document.querySelector(`form.ted[data-tid="${b.dataset.te}"]`);if(f)credShow(f);return}
+ if(b.dataset.tt){const id=b.dataset.tt;b.disabled=true;b.textContent='Testing…';api(`/api/pbx/trunks/${id}/test`,{method:'POST'}).then(r=>{tests[id]=r.steps;renderTrunks()}).catch(err=>say('#trunkMsg',err.message)).finally(()=>{b.disabled=false});return}
+ if(b.dataset.tu||b.dataset.td){const i=+(b.dataset.tu??b.dataset.td),j=b.dataset.tu?i-1:i+1,ids=T.trunks.map(t=>t.id);[ids[i],ids[j]]=[ids[j],ids[i]];
+   api('/api/pbx/trunks/order',{method:'POST',body:JSON.stringify({ids})}).then(d=>{T=d;renderTrunks();say('#trunkMsg','Failover order saved.',true)}).catch(err=>say('#trunkMsg',err.message));return}
+ if(b.dataset.tx){const t=T.trunks.find(x=>x.id===b.dataset.tx);if(!confirmRemove(b,t))return;
+   api(`/api/pbx/trunks/${t.id}`,{method:'DELETE'}).then(d=>{T=d;renderTrunks();renderStart();say('#trunkMsg',`${t.name} removed.`,true)}).catch(err=>say('#trunkMsg',err.message))}});
+const confirmRemove=(b,t)=>{if(b.dataset.sure)return true;b.dataset.sure='1';b.textContent='Select again to remove';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Remove'}},4000);return false};
+
+/* ---------------- get calls working */
+const renderStart=()=>{if(!T||!D)return;const ok=T.trunks.filter(t=>t.enabled&&t.status.level==='good'),any=T.trunks.filter(t=>t.enabled);
+ const nums=C.numbers||[],people=D.staff.length,open=(C.hours||{}),
+ steps=[
+  [ok.length>0,'Connect a SIP trunk',ok.length?`${ok.map(t=>esc(t.name)).join(', ')} working.`:any.length?`${any.length} trunk${any.length>1?'s':''} added, not confirmed working yet: open SIP trunks and select Test connection.`:'Add your carrier (Twilio, Telnyx or any SIP provider) with the details from its portal.','#trunks','SIP trunks'],
+  [nums.length>0,'Add your phone numbers',nums.length?nums.map(n=>`${esc(n.number)} → ${esc(destText(n.open))}`).join('; '):'Add each number your carrier gave you and choose where its calls go (usually the IVR).','#numbers','Numbers'],
+  [people>0,'Give staff their extensions',`${people} people have an extension and a phone in their browser (agents, supervisors, managers, office). Choose desk phones on Staff &amp; access.`,'#ext','Extensions'],
+  [false,'Make a test call',`Call ${nums[0]?esc(nums[0].number):'your number'} from a mobile phone while an agent is signed in, then call a mobile from <a href="/phone">My phone</a>. On a laptop install, dial 7000 to call in as a test customer.`,'#hours','Check opening hours']];
+ $('#startSteps').innerHTML=steps.map(([done,t,p,href,lab],i)=>`<li class="${done?'done':i===steps.findIndex(s=>!s[0])?'todo':''}"><span class="n">${done?'\u2713':i+1}</span><div><b>${t}</b><p>${p}</p></div><a class="btn ghost" href="${href}">${lab}</a></li>`).join('')};
+
 /* ---------------- common */
 const save=(section,value,msg,again)=>api(`/api/pbx/${section}`,{method:'POST',body:JSON.stringify({value})}).then(r=>{C[section]=r.value;again();say(msg,'Saved. '+r.applies,true);return load(true)}).catch(err=>{say(msg,err.message);throw err});
 const perms=()=>{const can=D.can;
@@ -315,11 +442,12 @@ const perms=()=>{const can=D.can;
  $('#s-features .card').classList.toggle('ro',!can.features);
  $('#who').textContent=can.routing?(can.features?'You can change everything here.':'You can change routing, queues, ring groups, hours, blocklist and speed dials. Features are for administrators.')
   :`You can change phone settings, queue skill levels and ring group members for ${can.team?'your team ('+can.team+')':'agents'}. Other settings are shown read-only.`};
-const renderAll=()=>{renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
+const renderAll=()=>{if(D.can.features){$$('[data-admin]').forEach(a=>a.hidden=false);loadTrunks().catch(e=>say('#trunkMsg',e.message))}renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
 const load=quiet=>api('/api/pbx').then(d=>{D=d;C=JSON.parse(JSON.stringify(d.config));if(!quiet)renderAll();else{renderQueues();renderExt()}
  $('#conn').textContent=d.connected?'FastPay Blue connected':'FastPay Blue not connected yet (practice)';});
-const show=h=>{const id=(h||'#ext').slice(1);$$('.sec').forEach(s=>s.hidden=s.id!=='s-'+id);$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))};
+const show=h=>{const id=(h||(D&&D.can.features?'#start':'#ext')).slice(1);$$('.sec').forEach(s=>s.hidden=s.id!=='s-'+id);$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))};
 window.addEventListener('hashchange',()=>show(location.hash));
+setInterval(()=>{if(T&&!tEdit&&!document.hidden)loadTrunks().catch(()=>{})},60000);   // live trunk status
 document.addEventListener('DOMContentLoaded',()=>load().then(()=>show(location.hash)).catch(e=>say('#extMsg',e.message)));   // after nav.js (ccFetch)
 }
 </script>

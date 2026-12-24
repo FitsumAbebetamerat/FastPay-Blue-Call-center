@@ -2,6 +2,27 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.2 (24 December 2026): SIP trunks from the admin page; voice first
+
+**Changed**
+- **Phone system > SIP trunks** (administrators): add any number of carriers from the browser. Ready-made starting points for Twilio, Telnyx and any SIP carrier. Per trunk: host, port, TLS/TCP/UDP, outbound proxy; sign-in by registration, by username and password, or by IP address; auth username, realm, expiry; caller ID (E.164), most calls at once, incoming/outgoing on or off; encrypted (SRTP) or plain voice; codec order (Opus, G.722, G.711 u-law/a-law, G.729 pass-through); keypad tones (RFC 4733, SIP INFO, in-band); carrier signalling and media IP ranges.
+- **Failover**: outgoing calls try the trunks in the order shown (arrows to change it); a trunk that is down, congested or full is skipped automatically. Incoming calls count against each trunk's limit.
+- **Test connection** button: name lookup, network and TLS certificate, and a real SIP request to the carrier, with a sentence per step. **Live status** on every trunk (registered, reachable, response time), reported by the phone server every minute.
+- **Passwords**: stored encrypted with a key derived from the PBX's shared secret, never shown again, never in the generated files or logs in clear; only the phone server decrypts them.
+- **Get calls working**: a 4-step checklist (trunk, numbers, extensions, test call) is the first tab for administrators.
+- Security: the SIP access list (who may send SIP to the server) is now generated from the trunks plus the staff networks; the host firewall picks up trunk ranges automatically. The old `CARRIER*` lines in `pbx.env` are no longer used.
+- Installer: `update` now rewrites the nginx rules and `stop` also ends leftover processes (an old web process could keep serving the previous version).
+
+**Tested on Asterisk 24 against a second Asterisk acting as the carrier** (TLS + SRTP with registration, and UDP with username/password):
+- A customer call through the carrier reached the IVR, the English queue and an agent's browser, which rang with the caller's name; two-way audio, 0 packets lost.
+- An agent's call to +1 202 555 0123 went out through the first trunk with that trunk's caller ID; two-way audio, 0 lost.
+- With the first trunk broken, the next call went out through the second automatically; two-way audio, 0 lost.
+- A password containing ";" worked (escaped for Asterisk).
+
+**Tests:** 160 platform (6 new: admin-only access, validation, password never returned, generated config and order, status, PBX-side decryption) + 35 adapter, all passing.
+
+**Known limits:** not yet tried with a live Twilio or Telnyx account; outgoing calls are still limited to US and Canada numbers (Caribbean and premium codes blocked) until the fraud and spending engine (8.5); no emergency number handling yet (8.6), so don't take live outbound traffic before then; network readiness check (bandwidth, jitter, loss) and per-country E.164 dial rules are not built yet; IPv6 carriers not supported.
+
 ## 8.4.1 (23 December 2026): appearance for every user
 
 **Changed**

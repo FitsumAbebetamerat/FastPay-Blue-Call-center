@@ -205,15 +205,7 @@ CALLBACK_MAILBOX_PIN=$(sed -n 's/^CALLBACK_MAILBOX_PIN=//p' "$pbx" 2>/dev/null |
 PHONE_SECRET=$phone
 CC_PLATFORM_URL=$url
 CC_TELEPHONY_TOKEN=$tel
-# SIP carriers: not connected yet. Fill in from your carriers' portals, then: sudo fastpay-blue restart
-CARRIER1_HOST=$(sed -n 's/^CARRIER1_HOST=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo carrier1.not-connected.invalid)
-CARRIER1_USER=$(sed -n 's/^CARRIER1_USER=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo none)
-CARRIER1_PASSWORD=$(sed -n 's/^CARRIER1_PASSWORD=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo none)
-CARRIER1_SIGNALLING=$(sed -n 's/^CARRIER1_SIGNALLING=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo 192.0.2.251/32)
-CARRIER2_HOST=$(sed -n 's/^CARRIER2_HOST=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo carrier2.not-connected.invalid)
-CARRIER2_USER=$(sed -n 's/^CARRIER2_USER=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo none)
-CARRIER2_PASSWORD=$(sed -n 's/^CARRIER2_PASSWORD=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo none)
-CARRIER2_SIGNALLING=$(sed -n 's/^CARRIER2_SIGNALLING=//p' "$pbx" 2>/dev/null | head -1 | grep . || echo 192.0.2.252/32)
+# SIP carriers (trunks): set them up in the browser, Phone system > SIP trunks (administrators).
 EOF
   umask 022
   chmod 600 "$env" "$pbx"
@@ -283,7 +275,7 @@ locations() {
     proxy_http_version 1.1; proxy_set_header Connection ""; proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header X-Forwarded-Proto $scheme;
     # only FastPay Blue (on this machine) may use the phone-system paths
-    location ~ ^/api/(telephony/(route|calls|phones|pbx-config)|ivr/(start|[^/]+/(input|hangup)))$ { allow 127.0.0.1; deny all; proxy_pass http://platform; }
+    location ~ ^/api/(telephony/(route|calls|phones|pbx-config|pbx-status)|ivr/(start|[^/]+/(input|hangup)))$ { allow 127.0.0.1; deny all; proxy_pass http://platform; }
     location = /login { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
     location = /phone/ws {
       auth_request /_phone_auth;
@@ -407,6 +399,8 @@ stop() {
   else
     local s; for s in nginx $(services); do stop_one "$s"; done
   fi
+  # anything of ours still running (e.g. started before a crash or a container pause) would keep serving old code
+  pkill -f "$VENV/bin/uvicorn" 2>/dev/null || true; pkill -f "$VENV/bin/python -m app\.(fastagi|voice_agent|jobs)" 2>/dev/null || true
   say "Stopped."
 }
 
@@ -475,6 +469,9 @@ update() {
   rsync -a --delete --exclude .git --exclude '__pycache__' --exclude '*.db' --exclude '.pytest_cache' --exclude 'platform/storage' "$PKG/" "$APP/"
   "$VENV/bin/pip" install -q -r "$APP/platform/requirements.txt" -r "$APP/fastpay-connect-adapter/requirements.txt"
   [ "$m" = server ] && database
+  # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
+  local dom=""; [ "$m" = server ] && dom="$(sed -n 's/^[[:space:]]*server_name[[:space:]]\+\([^; ]*\).*/\1/p' /etc/nginx/fastpay-blue.conf 2>/dev/null | grep -v '^_$' | head -1)"
+  if [ "$m" = server ]; then web server "$dom" "" ""; else web "" "" "" ""; fi
   say "Updated. Start again: sudo fastpay-blue ${m/laptop/run}"
   [ "$m" = server ] && echo "        (sudo fastpay-blue start)"
 }

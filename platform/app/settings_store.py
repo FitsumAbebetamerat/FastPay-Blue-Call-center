@@ -18,6 +18,9 @@ DEFAULTS: dict[str, dict] = {
                  "logo_data": "", "primary_color": "#1d4ed8"},
     # Time zone for everything shown to people (stored times stay UTC). IANA name; daylight saving is automatic.
     # 24-hour clock everywhere. The working calendar (business hours, holidays) follows this zone.
+    # SIP trunks (carriers): Phone system page > SIP trunks. Passwords stored encrypted (app/trunks.py), never shown again.
+    "trunks": {"list": []},
+    "pbx_status": {},             # written by the PBX every minute (trunk registration and reachability); not editable
     "regional": {"timezone": "UTC", "time_format": "24h", "date_format": "YYYY-MM-DD"},
     "sla": {
         "priorities": {"P1": {"response_h": 1, "days": 1, "escalate_pct": 50, "clock": "24x7", "escalate_to": "Head of Compliance"},

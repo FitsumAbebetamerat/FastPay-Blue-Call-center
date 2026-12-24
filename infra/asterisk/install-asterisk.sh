@@ -94,6 +94,7 @@ render() {
     [[ "$key" =~ ^[A-Z0-9_]+$ ]] || continue
     val="$(printf '%s' "$val" | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"   # drop "  # comment"
     val="${val%\"}"; val="${val#\"}"
+    grep -q "@@${key}@@" "$tmp"/*.conf || continue                                        # not used by these files (e.g. old CARRIER* lines)
     [[ "$val" == *CHANGE-ME* ]] && die "$key in $ENV_FILE still says CHANGE-ME"
     [[ "$val" =~ [\|\&\\] ]] && die "$key contains | & or \\ which this script cannot write safely; choose another value"
     sed -i "s|@@${key}@@|${val}|g" "$tmp"/*.conf
@@ -216,15 +217,34 @@ sync() {
     || { rm -f "$out"; die "could not fetch the phone system configuration from $url"; }
   mkdir -p /etc/fastpay-blue
   local version; version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$out")" || { rm -f "$out"; die "bad answer from the platform"; }
-  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; return 0; fi
+  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; report_status; return 0; fi
   local stage; stage="$(mktemp -d)"
-  PHONE_SECRET_VALUE="$secret" python3 - "$out" "$stage" <<'PY' || { rm -rf "$stage" "$out"; die "could not write the configuration"; }
+  PHONE_SECRET_VALUE="$secret" ENV_PBX_PUBLIC_IP="$(env_get PBX_PUBLIC_IP)" ENV_AGENT_CIDR="$(env_get AGENT_CIDR)" \
+  ENV_APP_PRIVATE_IP="$(env_get APP_PRIVATE_IP)" python3 - "$out" "$stage" <<'PY' || { rm -rf "$stage" "$out"; die "could not write the configuration"; }
 import base64, hashlib, hmac, json, os, re, sys
 bundle = json.load(open(sys.argv[1])); stage = sys.argv[2]; secret = os.environ["PHONE_SECRET_VALUE"].encode()
 allowed = {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf"}
 def pw(ext):
     mac = hmac.new(secret, f"fastpay-phone:{ext}".encode(), hashlib.sha256).digest()
     return "".join(c for c in base64.b64encode(mac).decode() if c.isalnum())[:24]
+def unseal(blob):   # carrier passwords: same construction as the platform (app/trunks.py)
+    ke = hmac.new(secret, b"fastpay-trunk-enc", hashlib.sha256).digest(); km = hmac.new(secret, b"fastpay-trunk-mac", hashlib.sha256).digest()
+    raw = base64.urlsafe_b64decode(blob + "=" * (-len(blob) % 4)); nonce, ct, tag = raw[:16], raw[16:-16], raw[-16:]
+    if not hmac.compare_digest(tag, hmac.new(km, nonce + ct, hashlib.sha256).digest()[:16]):
+        sys.exit("a carrier password doesn't match this server's PHONE_SECRET")
+    ks, i = b"", 0
+    while len(ks) < len(ct):
+        ks += hmac.new(ke, nonce + i.to_bytes(4, "big"), hashlib.sha256).digest(); i += 1
+    pw = bytes(a ^ b for a, b in zip(ct, ks)).decode()
+    if re.search(r"[\r\n]", pw):
+        sys.exit("a carrier password contains a line break")
+    return pw.replace(";", "\\;")   # ; starts a comment in Asterisk files
+ENV_OK = {"PBX_PUBLIC_IP", "AGENT_CIDR", "APP_PRIVATE_IP"}
+def env(name):
+    v = os.environ.get("ENV_" + name, "")
+    if name not in ENV_OK or not re.fullmatch(r"[0-9a-fA-F.:/]+", v):
+        sys.exit(f"pbx.env: {name} is missing or not an address")
+    return v
 def pin(ext):
     return str(int(hmac.new(secret, f"fastpay-vm:{ext}".encode(), hashlib.sha256).hexdigest()[:12], 16) % 900000 + 100000)
 for name, text in bundle["files"].items():
@@ -234,12 +254,19 @@ for name, text in bundle["files"].items():
         sys.exit(f"{name}: includes are not allowed in generated files")
     text = re.sub(r"@@PW:(\d{4})@@", lambda m: pw(m.group(1)), text)
     text = re.sub(r"@@PIN:(\d{4})@@", lambda m: pin(m.group(1)), text)
+    text = re.sub(r"@@SECRET:([A-Za-z0-9_-]+)@@", lambda m: unseal(m.group(1)), text)
+    text = re.sub(r"@@ENV:([A-Z_]+)@@", lambda m: env(m.group(1)), text)
     if "@@" in text:
         sys.exit(f"{name}: unfilled placeholder")
     open(os.path.join(stage, name), "w").write(text)
+json.dump(bundle.get("firewall") or {}, open(os.path.join(stage, ".firewall.json"), "w"))
 PY
   local backup; backup="$(mktemp -d)"
   local f; for f in $GENERATED; do [ -f "$ETC/$f" ] && cp -a "$ETC/$f" "$backup/"; done
+  install -m 0600 "$stage/.firewall.json" /etc/fastpay-blue/trunk-ips.json 2>/dev/null || true; rm -f "$stage/.firewall.json"
+  local new_tp=""; for tp in udp tcp; do
+    if grep -q "^\[transport-$tp\]" "$stage/fastpay_pjsip.conf" && ! asterisk -rx "pjsip show transports" 2>/dev/null | grep -q "transport-$tp"; then new_tp=1; fi
+  done
   install -m 0640 -o asterisk -g asterisk "$stage"/* "$ETC"/
   rm -f "$ETC/pjsip_agents.conf" "$ETC/queues_members.conf" "$ETC/voicemail_agents.conf"   # the CSV method is replaced by the platform's files
   if running; then
@@ -257,10 +284,37 @@ PY
       rm -rf "$stage" "$backup" "$out"; die "configuration $version rejected; previous version kept"
     fi
   fi
+  if [ -n "$new_tp" ] && running; then say "A trunk uses a new SIP transport: restarting Asterisk when no calls are up"; asterisk -rx "core restart when convenient" >/dev/null; fi
+  firewall_trunks
   echo "$version" > /etc/fastpay-blue/pbx-version
+  report_status
   rm -rf "$stage" "$backup" "$out"
   logger -t fastpay-blue "phone system configuration $version applied" 2>/dev/null || true
   say "Phone system configuration $version applied"
+}
+
+firewall_trunks() {
+  # Let the trunks' addresses through the host firewall (infra/firewall, table inet fastpay), if it is in use.
+  # Adds only; ranges of removed trunks go when apply-firewall.sh runs next (it reads the same file).
+  command -v nft >/dev/null && nft list set inet fastpay carriers >/dev/null 2>&1 || return 0
+  python3 - <<'PY' | while read -r set ip; do nft add element inet fastpay "$set" "{ $ip }" 2>/dev/null || true; done
+import json
+d = json.load(open("/etc/fastpay-blue/trunk-ips.json"))
+for ip in d.get("signalling", []): print("carriers", ip)
+for ip in d.get("media", []): print("media", ip)
+PY
+}
+
+report_status() {
+  # Tell the platform how each trunk is doing (Phone system page > SIP trunks shows it). Best effort.
+  running || return 0
+  local url token plat host resolve=()
+  url="$(env_get CC_PLATFORM_URL)"; token="$(env_get CC_TELEPHONY_TOKEN)"; plat="$(env_get CC_PLATFORM_HOST)"
+  host="$(printf '%s' "$url" | sed -E 's#^https?://([^/:]+).*#\1#')"
+  if [[ "$url" == https://* ]] && [ -n "$plat" ]; then resolve=(--resolve "$host:443:$plat"); fi
+  REG="$(asterisk -rx 'pjsip show registrations' 2>/dev/null)" CON="$(asterisk -rx 'pjsip show contacts' 2>/dev/null)" VER="$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" \
+    python3 -c 'import json,os;print(json.dumps({"registrations":os.environ["REG"],"contacts":os.environ["CON"],"version":os.environ["VER"]}))' \
+    | curl -fsS --max-time 10 "${resolve[@]}" -H "X-Telephony-Token: $token" -H "Content-Type: application/json" --data-binary @- "$url/api/telephony/pbx-status" >/dev/null 2>&1 || true
 }
 
 install_cron() {

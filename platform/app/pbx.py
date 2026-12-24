@@ -301,6 +301,10 @@ def generate(db: Session) -> dict[str, str]:
                f"named_call_group = {team}", f"named_pickup_group = {team}",
                f"[{ext}](agent-auth-template)", f"username = {ext}", f"password = @@PW:{ext}@@", f"[{ext}](agent-aor-template)", ""]
 
+    # --- SIP trunks: transports, access list, endpoints, registrations (app/trunks.py)
+    from . import trunks
+    pj += trunks.pjsip(db)
+
     # --- per-phone settings as globals (also pushed at once through ARI)
     gl = [head.replace("\n", "") + " Included inside [globals] of extensions.conf."]
     for u in users:
@@ -373,6 +377,7 @@ def generate(db: Session) -> dict[str, str]:
     for s in c["speed_dials"]:
         tgt = s["number"]
         dp += [f"exten => {s['code']},1,Goto({'cc-staff' if EXT_RE.match(tgt) else 'from-agents'},{tgt},1)   ; {_safe(s['name'])}"]
+    dp += [""] + trunks.dialplan(db)
     dp += ["", "[cc-blocked]", "; Callers the FastPay team blocked. They hear nothing and the call is refused."]
     for b in c["blocklist"]:
         dp += [f"exten => {b['number']},1,Hangup(21)   ; {re.sub(r'[^A-Za-z0-9 .-]', '', b.get('note', ''))}"]
@@ -454,4 +459,5 @@ def bundle(db: Session) -> dict:
     version = hashlib.sha256("".join(f"{k}\n{v}" for k, v in sorted(files.items())).encode()).hexdigest()[:16]
     # a marker the PBX looks for after reloading, to know this exact version is live
     files["fastpay_dialplan.conf"] += f"\n[cc-version]\nexten => s,1,NoOp(fastpay-config-{version})\n"
-    return {"version": version, "files": files}
+    from . import trunks
+    return {"version": version, "files": files, "firewall": trunks.firewall_ips(db)}

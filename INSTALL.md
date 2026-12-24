@@ -27,7 +27,7 @@ Two ways:
 4. Sign in as `agent`, `supervisor`, `manager`, `compliance` or `admin` with the demo password shown at the end of set-up.
    Allow the microphone when asked. Dial **7000** from any staff phone to call in as a test customer (goes through the IVR to the queues).
 
-Data is fictional, FastPay itself is a stand-in, and carriers are placeholders until you enter real ones on the SIP page.
+Data is fictional and FastPay itself is a stand-in. To connect real phone lines, sign in as admin and follow **Phone system > Get calls working** (SIP trunk, numbers, extensions, test call).
 
 ### Ubuntu server (UAT, production)
 
@@ -42,8 +42,7 @@ sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for th
 
 It installs PostgreSQL (database migrated with Alembic), nginx (HTTPS, HTTP/2, HSTS, http redirected), Asterisk 24 and
 all Python packages, writes settings with fresh secrets to `/etc/fastpay-blue/` (readable by root only) and creates no
-demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FASTPAY_*`), carriers in
-`/etc/fastpay-blue/pbx.env` or on the SIP page, and apply the firewall in `infra/firewall`.
+demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FASTPAY_*`), carriers on **Phone system > SIP trunks** in the browser, and apply the firewall in `infra/firewall`.
 
 ### Every day
 
@@ -115,7 +114,7 @@ cp /path/to/privkey.pem   nginx/certs/privkey.pem && chmod 600 nginx/certs/privk
 
 ### 2b. Firewall (both servers)
 
-Follow `infra/firewall/README.md`: copy `firewall.conf.example` to `firewall.conf`, fill in your addresses and the SIP carriers' ranges, run `--check`, then apply (it rolls back automatically unless you confirm from a new SSH session). Install the fail2ban jails from the same folder.
+Follow `infra/firewall/README.md`: copy `firewall.conf.example` to `firewall.conf`, fill in your addresses (SIP trunks' ranges are added automatically from Phone system > SIP trunks), run `--check`, then apply (it rolls back automatically unless you confirm from a new SSH session). Install the fail2ban jails from the same folder.
 
 ### 2c. FastPay Blue phone server (separate server)
 

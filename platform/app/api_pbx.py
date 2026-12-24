@@ -178,3 +178,98 @@ async def put_my_phone(request: Request, value: dict = Body(..., embed=True), us
 def pbx_config(db: Session = Depends(get_db)):
     """Generated Asterisk files (install-asterisk.sh --sync, every minute). No passwords or PINs: placeholders only."""
     return pbx.bundle(db)
+
+
+# ------------------------------------------------------------------ SIP trunks (administrators)
+from . import trunks as tk  # noqa: E402
+
+# Own router, registered before `router`: /api/pbx/{section} would otherwise catch /api/pbx/trunks.
+trunk_router = APIRouter(prefix="/api")
+
+
+def _trunk_rows(db: Session) -> dict:
+    st = settings_store.get(db, "pbx_status")
+    return {"trunks": [dict(tk.public(t), status=tk.status_for(t, st), endpoint=tk.endpoint(t)) for t in tk.stored(db)],
+            "status_at": st.get("at"), "presets": tk.PRESETS, "transports": tk.TRANSPORTS, "auth_modes": tk.AUTH_MODES,
+            "codecs": tk.CODECS, "dtmf": tk.DTMF, "media": tk.MEDIA}
+
+
+def _put_trunks(db: Session, me: User, request: Request, lst: list[dict], summary: str):
+    settings_store.put(db, "trunks", {"list": lst}, me.username)
+    audit(db, me, "trunk_changed", "trunks", summary[:1000], _ip(request))
+    db.commit()
+
+
+@trunk_router.get("/pbx/trunks")
+def get_trunks(user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    return _trunk_rows(db)
+
+
+@trunk_router.post("/pbx/trunks")
+def add_trunk(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    lst = tk.stored(db)
+    if len(lst) >= 20:
+        raise HTTPException(422, "At most 20 trunks")
+    try:
+        t = tk.validate(value, None, lst)
+    except tk.Invalid as e:
+        raise HTTPException(422, str(e))
+    _put_trunks(db, user, request, lst + [t], f"added {t['name']} ({t['host']}:{t['port']}/{t['transport']}, {t['auth']})")
+    return _trunk_rows(db)
+
+
+@trunk_router.put("/pbx/trunks/{tid}")
+def edit_trunk(tid: str, request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    lst = tk.stored(db)
+    cur = next((t for t in lst if t["id"] == tid), None)
+    if not cur:
+        raise HTTPException(404, "No such trunk")
+    try:
+        t = tk.validate(value, cur, [o for o in lst if o["id"] != tid])
+    except tk.Invalid as e:
+        raise HTTPException(422, str(e))
+    changed = sorted(k for k in t if k != "secret" and t.get(k) != cur.get(k)) + (["password"] if t.get("secret") != cur.get("secret") else [])
+    _put_trunks(db, user, request, [t if o["id"] == tid else o for o in lst], f"changed {t['name']}: {', '.join(changed) or 'nothing'}")
+    return _trunk_rows(db)
+
+
+@trunk_router.post("/pbx/trunks/order")
+def order_trunks(request: Request, ids: list[str] = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    lst = tk.stored(db)
+    if sorted(ids) != sorted(t["id"] for t in lst):
+        raise HTTPException(422, "Send every trunk once")
+    by = {t["id"]: t for t in lst}
+    _put_trunks(db, user, request, [by[i] for i in ids], "failover order: " + " > ".join(by[i]["name"] for i in ids))
+    return _trunk_rows(db)
+
+
+@trunk_router.delete("/pbx/trunks/{tid}")
+def delete_trunk(tid: str, request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    lst = tk.stored(db)
+    t = next((t for t in lst if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "No such trunk")
+    _put_trunks(db, user, request, [o for o in lst if o["id"] != tid], f"removed {t['name']}")
+    return _trunk_rows(db)
+
+
+@trunk_router.post("/pbx/trunks/{tid}/test")
+def test_trunk(tid: str, request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    t = next((t for t in tk.stored(db) if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "No such trunk")
+    steps = tk.test(t)
+    audit(db, user, "trunk_tested", t["name"], "; ".join(f"{s['step']}: {s['result']}" for s in steps), _ip(request))
+    db.commit()
+    return {"steps": steps, "status": tk.status_for(t, settings_store.get(db, "pbx_status"))}
+
+
+@trunk_router.post("/telephony/pbx-status", dependencies=[Depends(telephony_auth)])
+def pbx_status(value: dict = Body(...), db: Session = Depends(get_db)):
+    """The PBX reports trunk registrations and reachability every minute (install-asterisk.sh --sync)."""
+    st = {"at": datetime.utcnow().isoformat(timespec="seconds"),
+          "trunks": tk.parse_status(str(value.get("registrations", ""))[:20000], str(value.get("contacts", ""))[:50000]),
+          "version": str(value.get("version", ""))[:32]}
+    settings_store.put(db, "pbx_status", st, "pbx")
+    db.commit()
+    return {"ok": True}

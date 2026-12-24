@@ -47,6 +47,7 @@ from .api_ivr import router as api_ivr
 from .api_access import router as api_access
 from .api_phone import router as api_phone
 from .api_pbx import router as api_pbx
+from .api_pbx import trunk_router as api_trunks
 
 log = logging.getLogger("cc_platform")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -97,6 +98,7 @@ app.include_router(api_v2)
 app.include_router(api_ivr)
 app.include_router(api_access)
 app.include_router(api_phone)
+app.include_router(api_trunks)   # before api_pbx: /api/pbx/trunks must not be taken for a section
 app.include_router(api_pbx)
 
 

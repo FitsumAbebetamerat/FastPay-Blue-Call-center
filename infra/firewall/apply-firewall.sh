@@ -107,6 +107,12 @@ EOF
 }
 
 render_pbx() {
+  # SIP trunks set up on the platform (Phone system > SIP trunks): their ranges are written by the PBX sync service.
+  local tj=/etc/fastpay-blue/trunk-ips.json
+  if [ -f "$tj" ]; then
+    CARRIER_SIGNALLING="${CARRIER_SIGNALLING:-} $(python3 -c 'import json,sys;print(" ".join(json.load(open(sys.argv[1])).get("signalling",[])))' "$tj")"
+    CARRIER_MEDIA="${CARRIER_MEDIA:-} $(python3 -c 'import json,sys;print(" ".join(json.load(open(sys.argv[1])).get("media",[])))' "$tj")"
+  fi
   : "${CARRIER_SIGNALLING:?}" "${CARRIER_MEDIA:?}" "${AGENT_CIDRS:?}"
   local sip="${SIP_TLS_PORT:-5061}" rs="${RTP_START:-10000}" re="${RTP_END:-20000}" flood="${SIP_FLOOD_PER_MINUTE:-30}"
   for v in "$sip" "$rs" "$re" "$flood"; do [[ "$v" =~ ^[0-9]+$ ]] || die "SIP/RTP ports and SIP_FLOOD_PER_MINUTE must be numbers"; done
