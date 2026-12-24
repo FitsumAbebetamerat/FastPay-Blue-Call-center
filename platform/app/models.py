@@ -524,3 +524,44 @@ class PasswordReset(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     used_at: Mapped[datetime | None] = mapped_column(DateTime)
     ip: Mapped[str | None] = mapped_column(String(45))
+
+
+class Conversation(Base):
+    """One thread with one customer on one channel (WhatsApp, Telegram, email). Migration 0009, app/channels.py."""
+    __tablename__ = "conversations"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    channel: Mapped[str] = mapped_column(String(12), index=True)        # whatsapp | telegram | email
+    contact_key: Mapped[str] = mapped_column(String(254), index=True)   # WhatsApp number (digits), Telegram chat id, email address
+    contact_name: Mapped[str | None] = mapped_column(String(120))
+    contact_handle: Mapped[str | None] = mapped_column(String(254))     # what people see: +1…, @username, address
+    customer_id: Mapped[str | None] = mapped_column(String(20), index=True)
+    subject: Mapped[str | None] = mapped_column(String(250))            # email threads
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)   # open | pending | closed
+    assigned_to: Mapped[str | None] = mapped_column(String(80), index=True)
+    unread: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_message_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime)  # WhatsApp: free-form replies only within 24 h of this
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    case_id: Mapped[str | None] = mapped_column(String(20))
+
+
+class ChannelMessage(Base):
+    """A message in a conversation, in or out. Outgoing ones are retried like emails. Migration 0009."""
+    __tablename__ = "channel_messages"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    conversation_id: Mapped[str] = mapped_column(String(32), ForeignKey("conversations.id"), index=True)
+    direction: Mapped[str] = mapped_column(String(3))                   # in | out | note
+    body: Mapped[str] = mapped_column(Text, default="")
+    attachments: Mapped[list | None] = mapped_column(JSON)              # [{name, size, type}] under CC_STORAGE_DIR/channels/<id>/
+    author: Mapped[str | None] = mapped_column(String(80))              # username for out and note
+    template: Mapped[str | None] = mapped_column(String(80))            # WhatsApp approved template name
+    status: Mapped[str] = mapped_column(String(10), default="received", index=True)  # received | queued | sent | delivered | read | failed | note
+    external_id: Mapped[str | None] = mapped_column(String(250), index=True)          # provider message id / email Message-ID
+    error: Mapped[str | None] = mapped_column(String(300))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime)

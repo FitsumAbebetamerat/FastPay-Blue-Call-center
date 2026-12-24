@@ -193,6 +193,69 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     <h3>Delivery log <span class="hint">last 50</span></h3>
     <div class="scroll"><table class="log"><thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead><tbody id="emLog"></tbody></table></div>
    </section>
+   <section class="card" id="channels" aria-labelledby="hCh" style="margin-top:16px">
+    <div class="emhead"><h2 id="hCh">Messaging channels</h2><span class="mute" id="chStats"></span></div>
+    <p class="mute">Customers write to the contact center on WhatsApp, Telegram or email; agents answer everything from the <a href="/inbox">Inbox</a>. Tokens and passwords are stored encrypted and never shown again.</p>
+    <form id="chForm" autocomplete="off" novalidate>
+    <div class="grid2">
+     <fieldset><legend>WhatsApp <span class="pill" id="st-whatsapp"></span></legend>
+      <label class="f sw"><span><input type="checkbox" name="wa_enabled"> <b>WhatsApp switched on</b></span></label>
+      <div class="form2">
+       <label class="f">Phone number ID<input name="wa_phone_number_id" inputmode="numeric" spellcheck="false"></label>
+       <label class="f">WhatsApp Business Account ID<input name="wa_business_account_id" inputmode="numeric" spellcheck="false"></label>
+       <label class="f">Number customers see<input name="wa_display_number" placeholder="+1 202 555 0123"></label>
+       <label class="f">Access token <span class="hint">System User token</span><input name="wa_access_token" type="password" autocomplete="new-password"></label>
+       <label class="f">App secret<input name="wa_app_secret" type="password" autocomplete="new-password"></label>
+      </div>
+      <label class="f">Callback URL <span class="hint">paste into Meta › WhatsApp › Configuration; must be public https</span><input id="waHook" readonly></label>
+      <label class="f" style="margin-top:8px">Verify token<span style="display:flex;gap:8px"><input id="waVerify" readonly><button type="button" class="ghost" id="waNewTok">New</button></span></label>
+      <label class="f" style="margin-top:8px">Approved templates <span class="hint">one per line: name | language | text with {{1}}, {{2}}; exactly as approved in Meta</span><textarea name="wa_templates" rows="4" spellcheck="false" placeholder="transfer_update | en_US | Hello {{1}}, about your transfer {{2}}: please reply to this message to continue."></textarea></label>
+      <details style="margin-top:8px"><summary class="mute">How to connect WhatsApp</summary><ol class="mute" style="font-size:13.5px;padding-left:18px">
+       <li>In Meta Business Suite, create a WhatsApp Business account and add and verify FastPay's phone number (a number not used in the WhatsApp app).</li>
+       <li>In developers.facebook.com create an app of type Business, add WhatsApp, and copy the <b>phone number ID</b>, the <b>WhatsApp Business Account ID</b> and the <b>app secret</b> (App settings › Basic).</li>
+       <li>In Business settings › System users, create a system user, give it the app and the WhatsApp account, and generate a token with <i>whatsapp_business_messaging</i> and <i>whatsapp_business_management</i>.</li>
+       <li>Save here, then in the app › WhatsApp › Configuration set the callback URL and verify token above and subscribe to <b>messages</b>.</li>
+       <li>Create message templates in WhatsApp Manager; once approved, list them here. Agents need them to write first or after 24 hours.</li></ol></details>
+      <div class="row"><button type="button" class="ghost" data-test="whatsapp">Test connection</button></div><p class="msgline" id="msg-whatsapp" role="status"></p>
+     </fieldset>
+     <div>
+     <fieldset><legend>Telegram <span class="pill" id="st-telegram"></span></legend>
+      <label class="f sw"><span><input type="checkbox" name="tg_enabled"> <b>Telegram switched on</b></span></label>
+      <label class="f">Bot token <span class="hint">from @BotFather</span><input name="tg_bot_token" type="password" autocomplete="new-password"></label>
+      <p class="mute" id="tgName" style="margin:8px 0 0"></p>
+      <details style="margin-top:8px"><summary class="mute">How to connect Telegram</summary><ol class="mute" style="font-size:13.5px;padding-left:18px">
+       <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, choose a name (e.g. FastPay Support) and a username ending in <i>bot</i>.</li>
+       <li>Copy the token BotFather gives you, paste it here, save, and press Test connection.</li>
+       <li>Customers find you at t.me/&lt;username&gt;. Telegram bots can only answer people who wrote first. No public address is needed.</li></ol></details>
+      <div class="row"><button type="button" class="ghost" data-test="telegram">Test connection</button></div><p class="msgline" id="msg-telegram" role="status"></p>
+     </fieldset>
+     <fieldset><legend>Email inbox <span class="pill" id="st-email"></span></legend>
+      <label class="f sw"><span><input type="checkbox" name="em_enabled"> <b>Email inbox switched on</b></span></label>
+      <div class="form2">
+       <label class="f">Shared mailbox address<input name="em_address" type="email" placeholder="support@fastpay.example"></label>
+       <label class="f">Name customers see<input name="em_name" placeholder="FastPay Support"></label>
+       <label class="f">IMAP server<input name="em_imap_host" placeholder="outlook.office365.com" spellcheck="false"></label>
+       <label class="f">Port<input name="em_imap_port" type="number" min="1" max="65535"></label>
+       <label class="f">Security<select name="em_imap_security"><option value="tls">TLS (port 993)</option><option value="starttls">STARTTLS (port 143)</option></select></label>
+       <label class="f">Sign-in<select name="em_auth"><option value="password">Username and password</option><option value="system">Same sign-in as Email above (same mailbox)</option></select></label>
+       <label class="f" data-em="password">Username<input name="em_username" spellcheck="false"></label>
+       <label class="f" data-em="password">Password<input name="em_password" type="password" autocomplete="new-password"></label>
+       <label class="f">Folder<input name="em_folder" placeholder="INBOX"></label>
+      </div>
+      <p class="mute" style="font-size:13px">Unread mail is read every 30 seconds and marked as read. Replies go out through the mail server set in <b>Email</b> above, from this address.</p>
+      <div class="row"><button type="button" class="ghost" data-test="email">Test connection</button></div><p class="msgline" id="msg-email" role="status"></p>
+     </fieldset>
+     </div>
+    </div>
+    <fieldset><legend>For all channels</legend>
+     <label class="f sw"><span><input type="checkbox" name="auto_reply"> <b>Automatic first reply</b> <span class="hint">sent once when a new conversation starts</span></span></label>
+     <textarea name="auto_reply_text" rows="2" maxlength="1000"></textarea>
+     <label class="f" style="margin-top:10px">Quick replies for agents <span class="hint">one per line: title | text</span><textarea name="quick_replies" rows="5"></textarea></label>
+    </fieldset>
+    <div class="row"><button type="submit">Save messaging channels</button></div>
+    <p class="msgline" id="chMsg" role="status"></p>
+    </form>
+   </section>
   </div>
 </div>
 </div>
@@ -262,6 +325,37 @@ $('#tplReset').addEventListener('click',()=>ccFetch(`/api/system/email/templates
 document.addEventListener('click',e=>{const b=e.target.closest('[data-retry]');if(!b)return;ccFetch(`/api/system/email/retry/${b.dataset.retry}`,{method:'POST'}).then(d=>{emApply(d);sayE('#emMsg','Queued again; it goes out within 30 seconds.',true)}).catch(err=>sayE('#emMsg',err.message))});
 document.addEventListener('DOMContentLoaded',()=>{load().catch(err=>toast(err.message));emLoad().catch(()=>{});setInterval(tick,1000);tick();
  setInterval(()=>{if(!document.hidden&&E)emLoad().catch(()=>{})},30000)});
+/* ---------------- messaging channels */
+let CHS=null;
+const chRender=()=>{const c=CHS.config,f=$('#chForm'),w=c.whatsapp,t=c.telegram,m=c.email,g=c.general;
+ $('#chStats').textContent=`${CHS.stats.received} received · ${CHS.stats.sent} sent · ${CHS.stats.failed} failed`;
+ for(const k of ['whatsapp','telegram','email']){const el=$('#st-'+k);el.className='pill '+(c[k].enabled?'good':'');el.textContent=c[k].enabled?'On':'Off'}
+ f.wa_enabled.checked=w.enabled;['phone_number_id','business_account_id','display_number'].forEach(k=>f['wa_'+k].value=w[k]||'');
+ f.wa_access_token.placeholder=w.secrets_set.access_token?'Saved (leave empty to keep)':'';f.wa_app_secret.placeholder=w.secrets_set.app_secret?'Saved (leave empty to keep)':'';
+ $('#waHook').value=CHS.webhook_url;$('#waVerify').value=w.verify_token||'(created when you save)';
+ f.wa_templates.value=(w.templates||[]).map(x=>`${x.name} | ${x.language} | ${x.body}`).join('\n');
+ f.tg_enabled.checked=t.enabled;f.tg_bot_token.placeholder=t.secrets_set.bot_token?'Saved (leave empty to keep)':'';$('#tgName').innerHTML=t.bot_username?`Bot: <a href="https://t.me/${esc(t.bot_username)}" target="_blank" rel="noopener">@${esc(t.bot_username)}</a>`:'';
+ f.em_enabled.checked=m.enabled;['address','name','imap_host','imap_port','imap_security','auth','username','folder'].forEach(k=>f['em_'+k].value=m[k]??'');
+ f.em_password.placeholder=m.secrets_set.password?'Saved (leave empty to keep)':'';emAuth();
+ f.auto_reply.checked=g.auto_reply;f.auto_reply_text.value=g.auto_reply_text||'';f.quick_replies.value=(g.quick_replies||[]).map(q=>`${q.title} | ${q.text}`).join('\n')};
+const emAuth=()=>{const v=$('#chForm').em_auth.value;document.querySelectorAll('[data-em]').forEach(el=>el.hidden=el.dataset.em!==v)};
+const chLoad=()=>ccFetch('/api/system/channels').then(d=>{CHS=d;chRender()});
+const chValue=extra=>{const f=$('#chForm'),split=(l,n)=>{const p=l.split('|').map(x=>x.trim());return p.length<n?null:[...p.slice(0,n-1),p.slice(n-1).join(' | ')]};
+ const v={whatsapp:{enabled:f.wa_enabled.checked,phone_number_id:f.wa_phone_number_id.value.trim(),business_account_id:f.wa_business_account_id.value.trim(),display_number:f.wa_display_number.value.trim(),
+   templates:f.wa_templates.value.split('\n').map(l=>split(l,3)).filter(Boolean).map(([name,language,body])=>({name,language,body}))},
+  telegram:{enabled:f.tg_enabled.checked},
+  email:{enabled:f.em_enabled.checked,address:f.em_address.value.trim(),name:f.em_name.value.trim(),imap_host:f.em_imap_host.value.trim(),imap_port:f.em_imap_port.value,imap_security:f.em_imap_security.value,auth:f.em_auth.value,username:f.em_username.value.trim(),folder:f.em_folder.value.trim()},
+  general:{auto_reply:f.auto_reply.checked,auto_reply_text:f.auto_reply_text.value,quick_replies:f.quick_replies.value.split('\n').map(l=>split(l,2)).filter(Boolean).map(([title,text])=>({title,text}))}};
+ if(f.wa_access_token.value)v.whatsapp.access_token=f.wa_access_token.value;if(f.wa_app_secret.value)v.whatsapp.app_secret=f.wa_app_secret.value;
+ if(f.tg_bot_token.value)v.telegram.bot_token=f.tg_bot_token.value;if(f.em_password.value)v.email.password=f.em_password.value;
+ if(extra)Object.assign(v.whatsapp,extra);return v};
+const chSave=(extra,msg)=>ccFetch('/api/system/channels',{method:'POST',body:JSON.stringify({value:chValue(extra)})}).then(d=>{CHS=d;['wa_access_token','wa_app_secret','tg_bot_token','em_password'].forEach(k=>$('#chForm')[k].value='');chRender();sayE('#chMsg',msg||'Saved.',true)}).catch(err=>sayE('#chMsg',err.message));
+$('#chForm').addEventListener('submit',e=>{e.preventDefault();chSave()});
+$('#chForm').addEventListener('change',e=>{if(e.target.name==='em_auth')emAuth()});
+$('#waNewTok').addEventListener('click',()=>chSave({new_verify_token:true},'New verify token saved: paste it into Meta.'));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-test]');if(!b)return;const ch=b.dataset.test;b.disabled=true;b.textContent='Testing…';
+ ccFetch(`/api/system/channels/test/${ch}`,{method:'POST'}).then(r=>{CHS=r;chRender();sayE('#msg-'+ch,r.detail,r.ok)}).catch(err=>sayE('#msg-'+ch,err.message)).finally(()=>{b.disabled=false;b.textContent='Test connection'})});
+document.addEventListener('DOMContentLoaded',()=>{chLoad().catch(()=>{});if(location.hash==='#channels')setTimeout(()=>$('#channels').scrollIntoView(),300)});
 </script>
 </body>
 </html>

@@ -100,8 +100,10 @@ app.include_router(api_ivr)
 app.include_router(api_access)
 app.include_router(api_phone)
 from .api_email import pages as email_pages, router as api_email  # noqa: E402
+from .api_channels import router as api_channels  # noqa: E402
 app.include_router(api_email)
 app.include_router(email_pages)
+app.include_router(api_channels)
 app.include_router(api_trunks)   # before api_pbx: /api/pbx/trunks must not be taken for a section
 app.include_router(api_pbx)
 
@@ -307,7 +309,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 
 
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
-               "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings"}
+               "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -379,6 +381,11 @@ def pbx_page(user: User = Depends(current_user)):
 @app.get("/admin", include_in_schema=False)
 def admin_page(user: User = Depends(current_user)):
     return serve_page("admin.html", "/admin", user)
+
+
+@app.get("/inbox", include_in_schema=False)
+def inbox_page(user: User = Depends(current_user)):
+    return serve_page("inbox.html", "/inbox", user)
 
 
 @app.get("/settings", include_in_schema=False)

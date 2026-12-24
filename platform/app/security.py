@@ -26,6 +26,7 @@ HOME = {"agent": "/agent", "supervisor": "/supervisor", "manager": "/manager", "
 # Which pages each role may open
 PAGES = {
     "/agent": {"agent", "supervisor"},
+    "/inbox": {"agent", "supervisor", "manager", "admin"},   # WhatsApp, Telegram and email conversations (8.4.4)
     "/supervisor": {"supervisor", "manager"},
     "/manager": {"manager", "compliance", "supervisor", "admin"},
     "/compliance": {"compliance"},

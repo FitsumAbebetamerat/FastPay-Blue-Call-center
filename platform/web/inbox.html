@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox · FastPay Blue CC VoIP Phone System</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent);
+ --wa:#1a9e55;--tg:#2a8bd0;--em:#7a5af8;--note:light-dark(#fff7e0,#2b2412);--noteline:light-dark(#f5d98a,#5c4a1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:20px 14px;gap:18px}
+.brandbox{min-height:56px;display:flex;flex-direction:column;justify-content:center;padding:0 10px 14px;border-bottom:1px solid var(--line)}
+.brandbox img{max-height:44px;max-width:200px;object-fit:contain;align-self:flex-start}
+.wm{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--brand);line-height:1}.brandbox small{color:var(--mute);font-size:13px;margin-top:4px}
+main{display:grid;grid-template-columns:340px minmax(0,1fr) 300px;height:100vh;min-height:0}
+.col{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+.col.mid{background:var(--bg)}
+.head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}h2{font-size:15px;margin:0 0 8px}
+.views{display:flex;gap:4px;flex-wrap:wrap}.views button,.chips button{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600;min-height:32px;cursor:pointer}
+.views button.on{background:var(--brand);border-color:var(--brand);color:#fff}.views button b{font-variant-numeric:tabular-nums;opacity:.8;margin-left:3px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}.chips button.on{background:var(--tint);color:var(--brand);border-color:transparent}
+input,select,textarea,button{font:inherit;color:var(--ink)}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;font-size:14px;width:100%}
+textarea{resize:vertical;line-height:1.45}
+button{background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:8px 14px;min-height:40px;font-weight:600;cursor:pointer;font-size:14px}
+button.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}button.sm{min-height:32px;padding:4px 10px;font-size:13px}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.list{overflow-y:auto;flex:1}
+.item{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;text-align:left;width:100%;background:none;color:inherit;border-radius:0;border-left:0;border-right:0;border-top:0;font-weight:400;min-height:0}
+.item:hover{background:var(--soft)}.item.on{background:var(--tint)}
+.item .nm{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.item .pv{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .tm{font-size:12px;color:var(--mute);text-align:right;white-space:nowrap}.item.unread .nm,.item.unread .pv{color:var(--ink);font-weight:650}
+.dot{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--brand);color:#fff;font-size:11.5px;font-weight:700;padding:0 6px;margin-top:4px}
+.ch{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12.5px;flex:none}
+.ch.whatsapp{background:var(--wa)}.ch.telegram{background:var(--tg)}.ch.email{background:var(--em)}
+.cht{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff}.cht.whatsapp{background:var(--wa)}.cht.telegram{background:var(--tg)}.cht.email{background:var(--em)}
+.who{font-size:12px;color:var(--mute)}
+.empty{padding:30px 20px;color:var(--mute);text-align:center}
+.thead{padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.thead .t{flex:1;min-width:180px}.thead .t b{font-size:16px}.thead .t div{font-size:13px;color:var(--mute)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.acts select{width:auto;min-height:32px;padding:4px 8px;font-size:13px}
+.msgs{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:10px}
+.b{max-width:72%;padding:9px 13px;border-radius:14px;background:var(--panel);border:1px solid var(--line);white-space:pre-wrap;word-wrap:break-word;font-size:14.5px}
+.b.out{align-self:flex-end;background:color-mix(in srgb,var(--brand) 13%,var(--panel));border-color:transparent}
+.b.note{align-self:center;max-width:86%;background:var(--note);border:1px dashed var(--noteline);font-size:13.5px}
+.b .meta{display:block;font-size:11.5px;color:var(--mute);margin-top:4px;white-space:normal}.b .meta .bad{color:var(--danger);font-weight:600}
+.b .meta .read{color:var(--brand);font-weight:700}
+.b img{display:block;max-width:240px;max-height:240px;border-radius:8px;margin:4px 0}
+.b a.file{display:flex;width:fit-content;gap:6px;align-items:center;margin-top:6px;font-size:13px}
+.daysep{align-self:center;font-size:12px;color:var(--mute);background:var(--soft);border-radius:999px;padding:2px 10px}
+.compose{border-top:1px solid var(--line);background:var(--panel);padding:12px 18px;display:flex;flex-direction:column;gap:8px}
+.ctabs{display:flex;gap:4px}.ctabs button{background:transparent;color:var(--mute);border:0;border-bottom:2px solid transparent;border-radius:0;min-height:30px;padding:2px 8px}
+.ctabs button.on{color:var(--ink);border-bottom-color:var(--brand)}
+.crow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.crow select{width:auto;flex:1;max-width:260px}.crow .sp{flex:1}
+.banner{background:color-mix(in srgb,#f79009 12%,var(--panel));border:1px solid color-mix(in srgb,#f79009 40%,transparent);border-radius:10px;padding:10px 12px;font-size:13.5px}
+.err{color:var(--danger);font-size:13.5px;min-height:18px}
+.side{overflow-y:auto;padding:64px 16px 16px;display:flex;flex-direction:column;gap:18px;border-right:0}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:13.5px}dt{color:var(--mute)}dd{margin:0;font-weight:550}
+.res{display:flex;flex-direction:column;gap:4px;margin-top:8px}.res button{justify-content:flex-start;text-align:left}
+.pill{font-size:12px;font-weight:650;padding:2px 9px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.pill.open{color:var(--brand)}.pill.pending{color:light-dark(#b54708,#fdb022)}.pill.closed{color:var(--mute)}
+.pill.r-High,.pill.r-Critical{color:var(--danger)}
+.earl a{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.earl a:hover{color:var(--brand)}
+.placeholder{flex:1;display:grid;place-items:center;color:var(--mute);text-align:center;padding:30px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:20px;width:min(520px,94vw)}
+dialog::backdrop{background:rgb(0 0 0 / .35)}dialog form{display:flex;flex-direction:column;gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}label.f input,label.f select,label.f textarea{font-weight:400;color:var(--ink)}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
+.back{display:none}
+[hidden]{display:none!important}
+@media(max-width:1280px){main{grid-template-columns:300px minmax(0,1fr)}.side{display:none}.side.show{display:flex;position:fixed;right:0;top:0;bottom:0;width:320px;z-index:20;box-shadow:-8px 0 24px rgb(0 0 0 / .15)}#custBtn{display:inline-flex!important}}
+@media(max-width:900px){body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);height:auto}aside{height:auto;padding:12px 14px}main{grid-template-columns:minmax(0,1fr);height:calc(100vh - 10px)}
+ main.thread .col.list-col{display:none}main:not(.thread) .col.mid{display:none}.back{display:inline-flex}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Inbox</small></div></aside>
+<main id="main">
+ <section class="col list-col" aria-label="Conversations">
+  <div class="head">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1>Inbox</h1><button class="sm" id="newBtn" type="button">New message</button></div>
+   <div class="views" id="views" role="tablist"></div>
+   <div class="chips" id="chips"></div>
+   <input id="q" type="search" placeholder="Search name, customer ID or subject" aria-label="Search conversations">
+  </div>
+  <div class="list" id="list" aria-live="polite"></div>
+ </section>
+ <section class="col mid" id="thread" aria-label="Conversation"><div class="placeholder" id="ph"><div><b>Pick a conversation</b><br>WhatsApp, Telegram and email messages from customers arrive here.</div></div></section>
+ <section class="col side" id="side" aria-label="Customer" hidden></section>
+</main>
+</div>
+
+<dialog id="newDlg"><form method="dialog" id="newForm">
+ <h2>New message</h2>
+ <label class="f">Channel<select name="channel"><option value="email">Email</option><option value="whatsapp">WhatsApp (approved template)</option></select></label>
+ <label class="f"><span id="toLbl">Email address</span><input name="to" required autocomplete="off"></label>
+ <label class="f" data-for="email">Subject<input name="subject" maxlength="200"></label>
+ <label class="f" data-for="whatsapp">Template<select name="template"></select></label>
+ <div id="newParams" data-for="whatsapp"></div>
+ <label class="f" data-for="email">Message<textarea name="text" rows="6"></textarea></label>
+ <label class="f">Customer ID <span style="font-weight:400">(optional)</span><input name="customer_id" placeholder="e.g. C-100289"></label>
+ <p class="err" id="newErr" role="alert"></p>
+ <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" value="cancel" formnovalidate type="submit">Cancel</button><button id="newSend" type="button">Send</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2800)};
+const CH={whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email']};
+const STATUS={open:'Open',pending:'Waiting for customer',closed:'Closed'};
+let L=null,view='mine',chan='',cur=null,C=null,mode='reply',firstLoad=true,qTimer;
+const when=v=>{const d=new Date(v),n=new Date();return ccTime.date(v)===ccTime.date(n)?ccTime.time(v):ccTime.short(v)};
+const tick=m=>m.status==='queued'?'Sending…':m.status==='sent'?'✓ Sent':m.status==='delivered'?'✓✓ Delivered':m.status==='read'?'<span class="read">✓✓ Read</span>':m.status==='failed'?'<span class="bad">Not sent</span>':'';
+
+async function loadList(){
+  L=await ccFetch(`/api/inbox?view=${view}&channel=${chan}&q=${encodeURIComponent($('#q').value.trim())}`);
+  if(firstLoad){firstLoad=false;if(view==='mine'&&!L.counts.mine&&L.counts.unassigned){view='unassigned';return loadList()}}
+  const v=[['mine','Mine',L.counts.mine],['unassigned','Unassigned',L.counts.unassigned]];if(L.lead)v.push(['all','All open',L.counts.all]);v.push(['closed','Closed']);
+  $('#views').innerHTML=v.map(([k,l,n])=>`<button role="tab" aria-selected="${k===view}" class="${k===view?'on':''}" data-view="${k}">${l}${n!=null?`<b>${n}</b>`:''}</button>`).join('');
+  $('#chips').innerHTML=[['','All channels'],...Object.entries(CH).map(([k,v])=>[k,v[1]])].map(([k,l])=>`<button class="${k===chan?'on':''}" data-chan="${k}">${l}</button>`).join('');
+  const none=!Object.values(L.channels).some(Boolean);
+  $('#list').innerHTML=L.items.length?L.items.map(i=>`<button class="item ${i.id===cur?'on':''} ${i.unread?'unread':''}" data-open="${i.id}">
+    <span class="ch ${i.channel}" aria-label="${CH[i.channel][1]}">${CH[i.channel][0]}</span>
+    <span><div class="nm">${esc(i.name)}</div><div class="pv">${esc(i.subject&&i.channel==='email'?i.subject+' — ':'')}${esc(i.preview)}</div>
+     <div class="who">${i.assigned_to?esc(i.assigned_to===L.me?'You':i.assigned_to):'Unassigned'}${i.customer_id?' · '+esc(i.customer_id):''}${i.window.applies&&!i.window.open&&i.status!=='closed'?' · 24 h window closed':''}</div></span>
+    <span class="tm">${esc(when(i.last_at))}${i.unread?`<br><span class="dot" aria-label="${i.unread} unread">${i.unread}</span>`:''}</span></button>`).join('')
+   :`<div class="empty">${none?(CC.user.role==='admin'?'No channels connected yet. Connect WhatsApp, Telegram or email on <a href="/settings#channels">System settings › Messaging channels</a>.':'No messaging channels are connected yet. Ask your administrator.'):view==='mine'?'Nothing assigned to you. Take one from <b>Unassigned</b>.':'No conversations here.'}</div>`;
+}
+
+function bubble(m){
+  const files=(m.files||[]).map(f=>f.skipped?`<div class="meta">📎 ${esc(f.name)} (too large)</div>`:f.type.startsWith('image/')?`<a href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener"><img src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" alt="${esc(f.name)}" loading="lazy"></a>`
+   :f.type.startsWith('audio/')?`<audio controls preload="none" src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}"></audio>`:`<a class="file" href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener">📎 ${esc(f.name)} <span class="who">${Math.max(1,Math.round(f.size/1024))} KB</span></a>`).join('');
+  if(m.dir==='note')return `<div class="b note"><b>Internal note</b> · ${esc(m.author)}\n${esc(m.body)}<span class="meta">${esc(ccTime.time(m.at))} · customers don't see notes</span></div>`;
+  const meta=m.dir==='out'?`${esc(m.author==='auto-reply'?'Automatic reply':m.author)}${m.template?' · template '+esc(m.template):''} · ${esc(ccTime.time(m.at))} · ${tick(m)}${m.error?` — ${esc(m.error)} <button class="sm ghost" data-retry="${m.id}">Try again</button>`:''}`:esc(ccTime.time(m.at));
+  return `<div class="b ${m.dir}">${esc(m.body)}${files}<span class="meta">${meta}</span></div>`;
+}
+
+function renderThread(keepDraft){
+  const c=C,box=$('#thread'),draft=keepDraft?($('#txt')?.value||''):'';
+  const mine=c.assigned_to===L.me,closed=c.status==='closed',w=c.window;
+  let lastDay='',msgs='';for(const m of c.messages){const d=ccTime.date(m.at);if(d!==lastDay){msgs+=`<div class="daysep">${esc(ccTime.day(d))}</div>`;lastDay=d}msgs+=bubble(m)}
+  const assign=c.can_assign?`<select id="assignSel" aria-label="Assign to"><option value="">Unassigned</option></select>`:(c.assigned_to?(mine?`<button class="sm ghost" data-act="release">Hand back</button>`:''):`<button class="sm" data-act="take">Take it</button>`);
+  const tplNeeded=w.applies&&!w.open;
+  box.innerHTML=`<div class="thead"><button class="sm ghost back" data-act="back" aria-label="Back to list">‹</button><span class="ch ${c.channel}">${CH[c.channel][0]}</span>
+   <div class="t"><b>${esc(c.name)}</b> <span class="pill ${c.status}">${STATUS[c.status]}</span><div>${esc(CH[c.channel][1])} · ${esc(c.handle)}${c.subject?' · '+esc(c.subject):''}</div></div>
+   <div class="acts">${assign}${closed?`<button class="sm ghost" data-act="open">Reopen</button>`:`<button class="sm ghost" data-act="close">Close</button>`}<button class="sm ghost" id="custBtn" data-act="cust" style="display:none">Customer</button></div></div>
+   <div class="msgs" id="msgs">${msgs}</div>
+   <div class="compose">
+    ${tplNeeded&&mode==='reply'?`<div class="banner">More than 24 hours since the customer's last WhatsApp message${w.closes_at?'':''}. WhatsApp only allows an <b>approved template</b> now; the customer's reply opens the window again.</div>`:''}
+    ${w.applies&&w.open?`<div class="who">WhatsApp window open until ${esc(ccTime.short(w.closes_at))}</div>`:''}
+    <div class="ctabs" role="tablist"><button class="${mode==='reply'?'on':''}" data-mode="reply">Reply</button><button class="${mode==='note'?'on':''}" data-mode="note">Internal note</button></div>
+    ${tplNeeded&&mode==='reply'?`<div class="crow"><select id="tplSel">${c.templates.length?c.templates.map(t=>`<option value="${esc(t.name)}">${esc(t.name)} (${esc(t.language)})</option>`).join(''):'<option value="">No templates — an administrator adds them</option>'}</select></div><div id="tplPrev" class="who"></div><div id="tplPar" class="crow"></div>`
+     :`<textarea id="txt" rows="3" maxlength="4000" placeholder="${mode==='note'?'Note for colleagues (the customer doesn\'t see it)':'Write a reply… (Ctrl+Enter sends)'}">${esc(draft)}</textarea>`}
+    <div class="crow">${mode==='reply'&&!tplNeeded?`<select id="qr" aria-label="Quick replies"><option value="">Quick replies…</option>${c.quick_replies.map((q,i)=>`<option value="${i}">${esc(q.title)}</option>`).join('')}</select>`:''}<span class="sp"></span>
+     <button id="sendBtn" type="button">${mode==='note'?'Add note':tplNeeded?'Send template':'Send'}</button></div>
+    <div class="err" id="err" role="alert"></div>
+   </div>`;
+  if(c.can_assign)ccFetch('/api/inbox/agents').then(a=>{const s=$('#assignSel');if(!s)return;s.innerHTML='<option value="">Unassigned</option>'+a.map(p=>`<option value="${esc(p.username)}" ${p.username===c.assigned_to?'selected':''}>${esc(p.name)} · ${p.open} open${p.status==='available'?' · available':''}</option>`).join('')}).catch(()=>{});
+  if(tplNeeded&&mode==='reply')tplShow();
+  const ms=$('#msgs');ms.scrollTop=ms.scrollHeight;renderSide();
+}
+function tplShow(){const t=C.templates.find(x=>x.name===$('#tplSel')?.value);if(!t){$('#tplPrev').textContent='';$('#tplPar').innerHTML='';$('#sendBtn').disabled=true;return}
+  $('#tplPrev').textContent=t.body;$('#tplPar').innerHTML=Array.from({length:t.params},(_,i)=>`<input data-p="${i}" placeholder="Value for {{${i+1}}}" style="flex:1;min-width:140px">`).join('')}
+
+function renderSide(){
+  const c=C,s=$('#side');s.hidden=false;
+  const cu=c.customer;
+  s.innerHTML=`<div class="card"><h2>Customer</h2>${cu?`<dl><dt>Name</dt><dd>${esc(cu.name)}</dd><dt>ID</dt><dd>${esc(cu.id)}</dd><dt>Phone</dt><dd>${esc(cu.phone)}</dd><dt>Country</dt><dd>${esc(cu.country)}</dd><dt>Language</dt><dd>${esc(cu.language)}</dd>
+    <dt>KYC</dt><dd>${esc(cu.kyc)}</dd><dt>Account</dt><dd>${esc(cu.account)}</dd><dt>Risk</dt><dd><span class="pill r-${esc(cu.risk)}">${esc(cu.risk)}</span></dd></dl>
+    <div class="crow" style="margin-top:10px"><button class="sm ghost" data-act="unlink">Unlink</button></div>`
+   :`<p class="who" style="margin:0 0 8px">${c.channel==='whatsapp'?'No customer has this phone number.':'Not linked to a customer yet.'} Find the customer by ID or phone number:</p>
+    <div class="crow"><input id="cq" placeholder="Customer ID or phone"><button class="sm" data-act="find">Find</button></div><div class="res" id="cres"></div>`}
+  </div>
+  <div class="card"><h2>Case</h2>${c.case?`<p style="margin:0"><b>${esc(c.case.id)}</b> · ${esc(c.case.category)} · ${esc(c.case.priority)} · ${esc(c.case.status)}</p>`
+   :CC.user.role==='admin'?'<p class="who" style="margin:0">Agents and supervisors create cases.</p>':`<form id="caseF" style="display:flex;flex-direction:column;gap:8px"><select name="category" required><option value="" disabled selected>Case type…</option>${c.case_types.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
+    <textarea name="description" rows="3" required minlength="5" placeholder="What the customer needs"></textarea><button class="sm" type="submit">Create case</button></form>`}</div>
+  ${c.earlier.length?`<div class="card earl"><h2>Earlier conversations</h2>${c.earlier.map(e=>`<a href="#" data-open="${e.id}"><span>${CH[e.channel][1]}${e.subject?' · '+esc(e.subject):''}</span><span class="who">${esc(ccTime.date(e.at))} · ${esc(STATUS[e.status])}</span></a>`).join('')}</div>`:''}`;
+}
+
+async function openConv(id,quiet){
+  if(id!==cur){mode='reply'}
+  cur=id;let n;try{n=await ccFetch('/api/inbox/'+id)}catch(e){toast(e.message);return}
+  const sig=x=>JSON.stringify([x.messages.map(m=>[m.id,m.status]),x.status,x.assigned_to,x.customer_id,x.case,x.window.open]);
+  if(quiet&&C&&C.id===n.id&&sig(C)===sig(n)){C=n;return}               // nothing changed: keep the composer as it is
+  const foc=document.activeElement&&document.activeElement.id==='txt';
+  C=n;$('#main').classList.add('thread');renderThread(quiet);if(foc&&$('#txt')){const x=$('#txt');x.focus();x.selectionStart=x.selectionEnd=x.value.length}
+  if(!quiet)loadList().catch(()=>{});
+}
+async function act(url,body,ok){try{const r=await ccFetch(url,{method:'POST',body:JSON.stringify(body||{})});if(ok)toast(ok);await openConv(cur,true);await loadList();return r}catch(e){const er=$('#err');if(er)er.textContent=e.message;else toast(e.message)}}
+
+async function send(){
+  const b=$('#sendBtn'),er=$('#err');er.textContent='';
+  try{b.disabled=true;
+    if(mode==='note'){const t=$('#txt').value.trim();if(!t)return;await ccFetch(`/api/inbox/${cur}/note`,{method:'POST',body:JSON.stringify({text:t})});$('#txt').value=''}
+    else if($('#tplSel')){const p=[...document.querySelectorAll('#tplPar [data-p]')].map(i=>i.value);const r=await ccFetch(`/api/inbox/${cur}/reply`,{method:'POST',body:JSON.stringify({template:$('#tplSel').value,params:p})});if(r.status==='failed')toast('Not sent: '+r.error)}
+    else{const t=$('#txt').value.trim();if(!t)return;const r=await ccFetch(`/api/inbox/${cur}/reply`,{method:'POST',body:JSON.stringify({text:t})});$('#txt').value='';if(r.status==='failed')toast('Not sent: '+r.error);else if(r.status==='queued')toast('Couldn\'t send yet; it will be retried automatically.')}
+    await openConv(cur,true);loadList().catch(()=>{});
+  }catch(e){er.textContent=e.message}finally{if($('#sendBtn'))$('#sendBtn').disabled=false}
+}
+
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-view],[data-chan],[data-open],[data-act],[data-mode],[data-retry],#sendBtn,#newBtn');if(!t)return;
+  if(t.dataset.view){view=t.dataset.view;loadList()}
+  else if(t.dataset.chan!=null&&t.matches('[data-chan]')){chan=t.dataset.chan;loadList()}
+  else if(t.dataset.open){e.preventDefault();openConv(t.dataset.open)}
+  else if(t.dataset.mode){mode=t.dataset.mode;renderThread(true)}
+  else if(t.dataset.retry){act(`/api/inbox/messages/${t.dataset.retry}/retry`,{})}
+  else if(t.id==='sendBtn')send();
+  else if(t.id==='newBtn')openNew();
+  else{const a=t.dataset.act;
+    if(a==='take')act(`/api/inbox/${cur}/assign`,{username:L.me},'It\'s yours.');
+    if(a==='release')act(`/api/inbox/${cur}/assign`,{username:null},'Handed back to Unassigned.');
+    if(a==='close')act(`/api/inbox/${cur}/status`,{status:'closed'},'Closed. A new message from the customer starts a new conversation.');
+    if(a==='open')act(`/api/inbox/${cur}/status`,{status:'open'},'Reopened.');
+    if(a==='unlink')act(`/api/inbox/${cur}/customer`,{customer_id:null});
+    if(a==='back'){$('#main').classList.remove('thread')}
+    if(a==='cust'){$('#side').classList.toggle('show')}
+    if(a==='find'){const q=$('#cq').value.trim();if(q.length<2)return;try{const r=await ccFetch('/api/customers?q='+encodeURIComponent(q));$('#cres').innerHTML=r.length?r.map(x=>`<button class="sm ghost" data-act="link" data-id="${esc(x.id)}">${esc(x.id)} · ${esc(x.name)} · ${esc(x.phone)}</button>`).join(''):'<span class="who">No match.</span>'}catch(err){$('#cres').textContent=err.message}}
+    if(a==='link')act(`/api/inbox/${cur}/customer`,{customer_id:t.dataset.id},'Linked to '+t.dataset.id);
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='assignSel')act(`/api/inbox/${cur}/assign`,{username:e.target.value||null},e.target.value?'Assigned.':'Unassigned.');
+  if(e.target.id==='qr'&&e.target.value!==''){const q=C.quick_replies[+e.target.value],x=$('#txt');x.value=(x.value?x.value+'\n':'')+q.text;e.target.value='';x.focus()}
+  if(e.target.id==='tplSel')tplShow();
+});
+document.addEventListener('keydown',e=>{if(e.target.id==='txt'&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='caseF')return;e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
+  const r=await act(`/api/inbox/${cur}/case`,d);if(r)toast(`Case ${r.id} created (${r.priority}, ${r.department}).`)});
+$('#q').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>loadList().catch(()=>{}),300)});
+
+/* new conversation */
+let TPL=[];
+function newShow(){const f=$('#newForm'),ch=f.channel.value;document.querySelectorAll('#newForm [data-for]').forEach(el=>el.hidden=el.dataset.for!==ch);
+  $('#toLbl').textContent=ch==='email'?'Email address':'WhatsApp number (international, e.g. +1 202 555 0123)';
+  const t=TPL.find(x=>x.name===f.template.value);$('#newParams').innerHTML=t?`<p class="who" style="margin:0 0 6px">${esc(t.body)}</p>`+Array.from({length:t.params},(_,i)=>`<input data-np="${i}" placeholder="Value for {{${i+1}}}" style="margin-bottom:6px">`).join(''):''}
+async function openNew(){const f=$('#newForm');f.reset();$('#newErr').textContent='';
+  if(!L.channels.email&&!L.channels.whatsapp){toast('Email or WhatsApp must be connected to start a conversation.');return}
+  f.channel.querySelector('[value=email]').disabled=!L.channels.email;f.channel.querySelector('[value=whatsapp]').disabled=!L.channels.whatsapp;if(!L.channels.email)f.channel.value='whatsapp';
+  try{TPL=(await ccFetch('/api/inbox/templates')).templates}catch{TPL=[]}
+  f.template.innerHTML=TPL.length?TPL.map(t=>`<option value="${esc(t.name)}">${esc(t.name)} (${esc(t.language)})</option>`).join(''):'<option value="">No templates yet</option>';newShow();$('#newDlg').showModal()}
+$('#newForm').addEventListener('change',newShow);
+$('#newSend').addEventListener('click',async()=>{const f=$('#newForm'),d=Object.fromEntries(new FormData(f));if(d.channel==='whatsapp'){d.params=[...document.querySelectorAll('[data-np]')].map(i=>i.value);delete d.text;delete d.subject}else delete d.template;
+  if(!d.customer_id)delete d.customer_id;
+  try{const r=await ccFetch('/api/inbox/new',{method:'POST',body:JSON.stringify(d)});$('#newDlg').close();view='mine';await loadList();openConv(r.id);if(r.status==='failed')toast('Not sent: '+r.error)}catch(e){$('#newErr').textContent=e.message}});
+
+document.addEventListener('DOMContentLoaded',()=>{loadList().catch(e=>toast(e.message));
+  setInterval(()=>{if(document.hidden)return;loadList().catch(()=>{});if(cur&&!(document.activeElement&&document.activeElement.id==='cq'))openConv(cur,true).catch(()=>{})},5000)});
+</script>
+</body>
+</html>

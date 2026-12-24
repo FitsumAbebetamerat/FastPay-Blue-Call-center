@@ -42,7 +42,7 @@ sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for th
 
 It installs PostgreSQL (database migrated with Alembic), nginx (HTTPS, HTTP/2, HSTS, http redirected), Asterisk 24 and
 all Python packages, writes settings with fresh secrets to `/etc/fastpay-blue/` (readable by root only) and creates no
-demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FASTPAY_*`), carriers on **Phone system > SIP trunks** and email on **System settings > Email** in the browser, and apply the firewall in `infra/firewall`.
+demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FASTPAY_*`), carriers on **Phone system > SIP trunks** and email on **System settings > Email**, and WhatsApp, Telegram and the email inbox on **System settings > Messaging channels** in the browser (WhatsApp needs the system on a public https address), and apply the firewall in `infra/firewall`.
 
 ### Every day
 

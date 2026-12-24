@@ -47,6 +47,17 @@ def run_job(name: str) -> dict:
             out = mailer.process(db)
             if not any(out.values()):
                 return out                       # nothing happened: no audit line every 30 seconds
+        elif name == "channels":
+            from . import channels
+            out = channels.process(db)
+            try:
+                out |= {"email_in": channels.email_poll(db)["messages"]}
+            except channels.SendError as e:
+                out["email_in_error"] = e.why
+            except Exception as e:  # noqa: BLE001 - mailbox down or sign-in refused: logged, tried again next time
+                out["email_in_error"] = str(e)[:200]
+            if not any(v for v in out.values()):
+                return out
         elif name == "email_cleanup":
             from . import mailer
             out = {"attachments_removed": mailer.purge(db)}
@@ -63,12 +74,39 @@ def run_job(name: str) -> dict:
         return out
 
 
-SCHEDULE = [("email", timedelta(seconds=25)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
+
+
+def telegram_loop():
+    """Telegram messages arrive within a second or two: long-poll getUpdates in its own thread (no public address needed)."""
+    from . import channels
+    dbm.engine()
+    while True:
+        try:
+            with dbm._Session() as db:
+                on = channels.cfg(db)["telegram"].get("enabled")
+                if on:
+                    t0 = time.monotonic()
+                    out = channels.telegram_poll(db, timeout=25)
+                    if out["messages"]:
+                        log.info("telegram %s", out)
+                    elif time.monotonic() - t0 < 1:
+                        time.sleep(1)                     # a server that answers at once must not be asked non-stop
+            if not on:
+                time.sleep(20)
+        except channels.SendError as e:
+            log.warning("telegram: %s", e.why)
+            time.sleep(30)
+        except Exception:  # noqa: BLE001
+            log.exception("telegram reader failed")
+            time.sleep(30)
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    import threading
+    threading.Thread(target=telegram_loop, name="telegram", daemon=True).start()
     last = {n: datetime.min for n, _ in SCHEDULE}
     while True:
         for name, every in SCHEDULE:

@@ -26,6 +26,19 @@ DEFAULTS: dict[str, dict] = {
               "oauth_provider": "microsoft", "oauth_tenant": "", "client_id": "", "token_url": "", "scope": "",
               "alert_to": [], "features": {"voicemail": True, "missed_calls": True, "reports": True, "alerts": True, "password_reset": True},
               "secrets": {}},
+    # Messaging channels (System settings > Messaging channels; app/channels.py). Secrets encrypted, never shown again.
+    "channels": {"whatsapp": {"enabled": False, "phone_number_id": "", "business_account_id": "", "display_number": "", "verify_token": "",
+                              "templates": [], "secrets": {}},
+                 "telegram": {"enabled": False, "bot_username": "", "secrets": {}},
+                 "email": {"enabled": False, "address": "", "name": "", "imap_host": "", "imap_port": 993, "imap_security": "tls",
+                           "auth": "password", "username": "", "folder": "INBOX", "secrets": {}},
+                 "general": {"auto_reply": False, "auto_reply_text": "Thank you for contacting FastPay. An agent will answer you shortly.",
+                             "quick_replies": [
+                                 {"title": "Greeting", "text": "Hello, thank you for contacting FastPay. How can I help you today?"},
+                                 {"title": "Transfer reference", "text": "Please send me the transfer reference (it starts with FP) so I can check it for you."},
+                                 {"title": "Checking", "text": "Thank you. I'm checking this now; please give me a moment."},
+                                 {"title": "Closing", "text": "Is there anything else I can help you with? Thank you for choosing FastPay."}]}},
+    "channels_state": {"telegram_offset": 0},   # where the Telegram reader got to; not editable
     "email_templates": {},        # {kind: {"subject", "body"}} only for templates an administrator changed
     "pbx_status": {},             # written by the PBX every minute (trunk registration and reachability); not editable
     "regional": {"timezone": "UTC", "time_format": "24h", "date_format": "YYYY-MM-DD"},

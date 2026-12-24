@@ -2,6 +2,27 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.4 (24 December 2026): WhatsApp, Telegram and email in one Inbox
+
+Customers can now write to the contact center on WhatsApp, Telegram and email, and agents answer everything from one **Inbox**, next to their calls.
+
+**Changed**
+- New **Inbox** page (agents, supervisors, managers, administrators): conversations by channel with unread counts; **Mine**, **Unassigned**, **All open** (supervisors and up) and **Closed**; filter by channel; search. Agents see unassigned conversations and their own; they **take** one (or it becomes theirs when they reply) and can hand it back. Supervisors assign to anyone, showing each person's open conversations. New messages appear within 5 seconds.
+- In a conversation: reply, **internal notes** customers don't see, **quick replies**, photos and files from the customer (shown or downloaded), delivery ticks (sent, delivered, read for WhatsApp), plain-language errors with **Try again**, close and reopen. A new message after closing starts a new conversation that goes back to the same agent within 7 days.
+- **Customer link**: WhatsApp numbers are matched to the customer record automatically; Telegram and email are linked by the agent (search by customer ID or phone). The customer card (KYC, account, risk) and **earlier conversations** show beside the thread, and agents create a **case** from the conversation. Agents see masked phone numbers and addresses, as elsewhere.
+- **WhatsApp** (Meta WhatsApp Business Platform, Cloud API): signed webhook (`/api/channels/whatsapp/webhook`, checked with the app secret), text, photos, documents, voice notes, locations and button replies in; text and **approved templates** out. Meta's **24-hour rule** is enforced: after 24 hours without a customer message, only a template can be sent, with its values filled in. Agents can start a WhatsApp conversation with a template.
+- **Telegram** (bot from @BotFather): the jobs service reads new messages within seconds (no public address needed); private chats only; text, photos, files, voice and shared contacts in; text out.
+- **Email inbox**: a shared mailbox (e.g. support@) read over IMAP (TLS) every 30 seconds; unread mail becomes conversations, replies are threaded (In-Reply-To and a `[#ref]` in the subject), quoted earlier text is removed, attachments kept, bounces and auto-replies ignored. Replies go out through System settings > Email from the shared address. Agents can start a new email conversation.
+- **System settings > Messaging channels** (administrators): WhatsApp (phone number ID, account ID, access token, app secret, callback URL and verify token to paste into Meta, approved templates), Telegram (bot token), email inbox (address, IMAP server, sign-in by password or the same sign-in as System email, folder), an optional **automatic first reply** and the **quick replies**. **Test connection** for each. Tokens and passwords stored encrypted, never shown again.
+- Outgoing messages are tried at once and retried after 1, 5, 15 and 60 minutes if the provider can't be reached; refusals that won't get better (blocked bot, number not on WhatsApp, expired token) stop at once with a sentence the agent understands. Every message sent, assignment and status change is in the audit log.
+- Database: migration 0009 (conversations, channel_messages). Laptop installs create the tables by themselves on start.
+
+**Tested**
+- 5 new tests against stand-in WhatsApp, Telegram and IMAP servers and a real SMTP server: setup and secrets, forged webhook refused, verify handshake, duplicate deliveries stored once, photo download, 24-hour rule and templates, read receipts, undeliverable number, Telegram reading and replying, blocked bot, close and new conversation, threaded email reply and the customer's answer, case and customer link, retries with the provider down, automatic first reply, who may see what. 174 platform tests pass; migrations 0001-0009 run up and down on PostgreSQL 16.
+- On the running system with the background services: WhatsApp, Telegram and email messages arrived in the Inbox; replies, a template after 24 hours, read receipts, a case from an email and the automatic first reply all worked in the browser.
+
+**Known limits**: not yet connected to the real Meta, Telegram or a real mailbox (the stand-ins follow their published APIs). WhatsApp needs the system on a public https address, so it can't receive messages on a laptop. Agents can't send files yet (customers can). One WhatsApp number, one Telegram bot and one shared mailbox per system. SMS and web chat are not included.
+
 ## 8.4.3 (24 December 2026): email, working end to end
 
 The email part of the 8.9 plan, brought forward. Billing and the public API (also 8.9) are still to come.
