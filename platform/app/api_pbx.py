@@ -299,7 +299,8 @@ def _dialing_state(db: Session) -> dict:
     for d in dialing.destinations(tel):
         dests.append({**d, "trunks": [t["name"] for t in ts if tk.carries(t, d["prefix"])]})
     return {"home_country": tel.get("home_country") or "US", "destinations": dests, "blocked_prefixes": dialing.blocked(tel),
-            "max_outbound_calls": int(tel.get("max_outbound_calls") or 0),
+            "max_outbound_calls": int(tel.get("max_outbound_calls") or 0), "all_countries": bool(tel.get("all_countries")),
+            "fraud_prefixes": dialing.FRAUD_PREFIXES,
             "countries": {k: {"name": v[0], "code": "+" + v[1]} for k, v in dialing.COUNTRIES.items()}}
 
 

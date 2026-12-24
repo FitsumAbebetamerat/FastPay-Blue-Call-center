@@ -351,8 +351,61 @@ def ivr_menu_usage(db: Session, p: dict, user: User):
             "rows": rows, "summary": {"Calls in IVR": total}}
 
 
+def cdr(db: Session, p: dict, user: User):
+    """8.4.7: call detail records, one row per call (CDR export)."""
+    fr, to = _range(p)
+    agents = {u.id: u.full_name for u in db.scalars(select(User))}
+    rows = []
+    for c in db.scalars(select(Call).where(Call.started_at.between(fr, to)).order_by(Call.started_at).limit(100000)):
+        rows.append({"started": c.started_at.isoformat(timespec="seconds"), "direction": c.direction, "service": c.service_line or "", "queue": c.queue,
+                     "language": c.language, "handled_by": c.handled_by, "agent": agents.get(c.agent_id, ""), "customer": c.customer_id or "",
+                     "wait_s": c.wait_s, "handle_s": c.handle_s, "disposition": c.disposition or "", "csat": c.csat, "id": c.external_id or str(c.id)})
+    answered = [r for r in rows if r["handled_by"] != "abandoned"]
+    return {"columns": [col("started", "Started (UTC)", "datetime"), col("direction", "Direction"), col("service", "Service line"), col("queue", "Queue"),
+                        col("language", "Language"), col("handled_by", "Handled by"), col("agent", "Agent"), col("customer", "Customer"),
+                        col("wait_s", "Wait (s)", "int"), col("handle_s", "Talk (s)", "int"), col("disposition", "Wrap-up"), col("csat", "CSAT (1-5)", "num"),
+                        col("id", "Call id")],
+            "rows": rows, "summary": {"Calls": len(rows), "Answered": len(answered), "Avg handle time (s)": round(sum(r["handle_s"] for r in answered) / len(answered)) if answered else 0}}
+
+
+def tickets(db: Session, p: dict, user: User):
+    """8.4.7: cases (tickets) opened in the period, with their SLA."""
+    fr, to = _range(p)
+    names = {u.id: u.full_name for u in db.scalars(select(User))}
+    now = datetime.utcnow()
+    rows = []
+    for c in db.scalars(select(Case).where(Case.opened_at.between(fr, to)).order_by(Case.opened_at).limit(100000)):
+        done = c.resolved_at or now
+        rows.append({"id": c.id, "opened": c.opened_at.isoformat(timespec="seconds"), "category": c.category, "priority": c.priority, "status": c.status,
+                     "department": c.department, "assignee": names.get(c.assignee_id, ""), "due": c.due_at.isoformat(timespec="seconds"),
+                     "resolved": c.resolved_at.isoformat(timespec="seconds") if c.resolved_at else "", "sla": "Met" if done <= c.due_at else "Breached"})
+    met = sum(1 for r in rows if r["sla"] == "Met")
+    return {"columns": [col("id", "Case"), col("opened", "Opened (UTC)", "datetime"), col("category", "Category"), col("priority", "Priority"), col("status", "Status"),
+                        col("department", "Department"), col("assignee", "Assigned to"), col("due", "Due (UTC)", "datetime"),
+                        col("resolved", "Resolved (UTC)", "datetime"), col("sla", "SLA")],
+            "rows": rows, "summary": {"Cases": len(rows), "SLA met %": pct(met, len(rows)), "Open": sum(1 for r in rows if not r["resolved"])}}
+
+
+def outside_calls(db: Session, p: dict, user: User):
+    """8.4.7: outside calls with their cost (spend), refusals and emergency calls."""
+    from .models import OutboundCall
+    fr, to = _range(p)
+    rows = [{"started": o.started_at.isoformat(timespec="seconds"), "who": o.username or "", "department": o.department or "", "number": o.number,
+             "country": o.country or "", "carrier": o.carrier or "", "status": o.status, "reason": o.reason or "", "billsec": o.billsec, "cost": o.cost,
+             "emergency": "Yes" if o.emergency else ""}
+            for o in db.scalars(select(OutboundCall).where(OutboundCall.started_at.between(fr, to)).order_by(OutboundCall.started_at).limit(100000))]
+    return {"columns": [col("started", "Started (UTC)", "datetime"), col("who", "Who"), col("department", "Department"), col("number", "Number"),
+                        col("country", "Country"), col("carrier", "Carrier"), col("status", "Result"), col("reason", "Reason"), col("billsec", "Billed (s)", "int"),
+                        col("cost", "Cost", "money"), col("emergency", "Emergency")],
+            "rows": rows, "summary": {"Calls": sum(1 for r in rows if r["status"] != "refused"), "Refused": sum(1 for r in rows if r["status"] == "refused"),
+                                      "Spend": round(sum(r["cost"] for r in rows), 2), "Emergency calls": sum(1 for r in rows if r["emergency"])}}
+
+
 MGMT = {"manager", "supervisor", "admin"}
 REPORTS: dict[str, Report] = {r.id: r for r in [
+    Report("cdr", "Call detail records (CDR)", "Contact center", "Every call in the period: direction, service line, queue, agent, wait, talk time, wrap-up.", MGMT, cdr),
+    Report("tickets", "Cases (tickets) and SLA", "Contact center", "Every case opened in the period, with its due time and whether the SLA was met.", MGMT | {"compliance"}, tickets),
+    Report("outside_calls", "Outside calls and spend", "Contact center", "Outside calls with carrier, billed time and cost; refused and emergency calls.", {"manager", "admin"}, outside_calls),
     Report("cc_daily", "Daily calls and handling", "Contact center", "Calls per day: who handled them, AI containment, waiting, handle time, satisfaction.", MGMT, cc_daily),
     Report("cc_agents", "Agent performance", "Contact center", "Calls, handle time, first-time resolution and satisfaction per agent.", {"manager", "supervisor"}, cc_agents),
     Report("cc_language", "Calls by language", "Contact center", "Volume, AI share, waiting and abandonment per language.", MGMT, cc_language),

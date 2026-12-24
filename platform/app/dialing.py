@@ -96,6 +96,11 @@ def check_outbound(number: str, cfg: dict) -> str:
         if number.startswith(p):
             raise ValueError(f"Calls to {p} numbers are blocked (premium rate or a high-fraud destination).")
     rules = sorted([d for d in destinations(cfg) if number.startswith(d["prefix"])], key=lambda d: -len(d["prefix"]))
+    if not rules and cfg.get("all_countries"):
+        c = country_of(number)                   # 8.4.7: every country, except blocked prefixes and switched-off destinations
+        if not c:
+            raise ValueError("That isn't a number in any country we know.")
+        return "+" + (COUNTRIES[c[0]][1] if c[0] in COUNTRIES else "1")
     if not rules:
         c = country_of(number)
         raise ValueError(f"Calls to {c[1] if c else 'this country'} aren't switched on (Phone system > Outbound dialing).")
@@ -140,7 +145,12 @@ def validate(v: dict, trunks: list[dict]) -> dict:
         raise ValueError("Most outside calls at once: a number (0 = no limit).")
     if not 0 <= mx <= 10000:
         raise ValueError("Most outside calls at once: 0 to 10000.")
-    return {"home_country": home, "destinations": sorted(out, key=lambda d: d["prefix"]), "blocked_prefixes": sorted(bl), "max_outbound_calls": mx}
+    return {"home_country": home, "destinations": sorted(out, key=lambda d: d["prefix"]), "blocked_prefixes": sorted(bl), "max_outbound_calls": mx,
+            "all_countries": bool(v.get("all_countries"))}
+
+
+# International premium / satellite / shared-cost ranges: suggested blocks when every country is allowed (Outbound dialing).
+FRAUD_PREFIXES = ["+870", "+871", "+872", "+873", "+874", "+881", "+882", "+883", "+888", "+979", "+991", "+1900", "+1976"]
 
 
 def did(raw: str) -> str:

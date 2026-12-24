@@ -11,11 +11,13 @@ os.environ["CC_ADAPTER_URL"] = "http://adapter.test"
 os.environ.setdefault("CC_TELEPHONY_TOKEN", "tel-token-for-tests-0123456789")
 
 import pytest  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import db as dbm  # noqa: E402
 from app import dialing, pbx, settings_store, sla, trunks  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
 
 H = {"X-Requested-With": "cc-web"}
 TOKEN = {"X-Telephony-Token": os.environ["CC_TELEPHONY_TOKEN"]}
@@ -91,16 +93,23 @@ def test_dialing_page_trunks_by_country_and_generated_dialplan():
     assert [t["name"] for t in rc["trunks"]] == ["Telnyx"]
     assert not adm.get("/api/pbx/route-check", params={"number": "+254712345678"}).json()["ok"]
     with dbm._Session() as db:
-        dp = pbx.bundle(db)["files"]["fastpay_dialplan.conf"]
-    assert "exten => _+251XXXX.,1,Gosub(cc-out,s,1(${EXTEN},1))" in dp and "exten => _+1NXXNXXXXXX,1,Gosub(cc-out,s,1(${EXTEN},0))" in dp
-    assert "+254" not in dp.split("[cc-outbound]")[1].split("[cc-out]")[0]                     # switched off: not dialable
-    out1 = dp.split("[cc-out-1]")[1].split("\n[")[0]
-    assert "trunk_ethiotelecom" in out1 and "trunk_telnyx" in out1 and out1.index("trunk_ethiotelecom") < out1.index("trunk_telnyx")
-    assert 'Set(D=${IF($["${ARG1:0:4}"="+251"]?0${ARG1:4}:00${ARG1:1})})' in out1
-    assert "trunk_ethiotelecom" not in dp.split("[cc-out-0]")[1].split("\n[")[0]              # +1 doesn't go to the Ethiopian carrier
-    assert "GROUP_COUNT(out@cc-outbound)} >= 20" in dp and 'REGEX("^[+](1876|1900)"' in dp
-    assert "exten => _0XXXXXXX.,1,Goto(+251${EXTEN:1},1)" in dp                              # home country Ethiopia: 0 + national number
+        dp = pbx.bundle(dbm.scope(db, dbm.ALL))["files"]["fastpay_dialplan.conf"]
+    # 8.4.7: every outside call is decided by the platform (AGI), then dialled through the carriers it returns
+    out = dp.split("[cc-out]")[1].split("\n[")[0]
+    assert "AGI(${OUT_POLICY},number=${ARG1}" in out and "Dial(${CC_OUT_DIAL_${I}},60,${OPTS})" in out and "L(${CC_OUT_LIMIT}:60000)" in out
     assert 'Set(CC_NCC=251)' in dp and "[cc-e164]" in dp and "[cc-trunk-test]" in dp
+    from app import dialing_policy
+    from app.phone import extension
+    with dbm.system_session("fastpay") as db:
+        ext = extension(db, db.scalar(select(User).where(User.username == "agent")))
+        d = dialing_policy.decide(db, ext, "0911234567")                                      # home country Ethiopia: national number
+        assert d["CC_OUT_OK"] == "1" and d["CC_OUT_NUMBER"] == "+251911234567"
+        assert d["CC_OUT_DIAL_1"] == "PJSIP/0911234567@trunk_ethiotelecom" and d["CC_OUT_DIAL_2"] == "PJSIP/+251911234567@trunk_telnyx"
+        us = dialing_policy.decide(db, ext, "+12025550123")
+        assert us["CC_OUT_OK"] == "1" and all("ethiotelecom" not in v for k, v in us.items() if k.startswith("CC_OUT_DIAL"))   # +1 not via Ethio
+        assert dialing_policy.decide(db, ext, "+254712345678")["CC_OUT_OK"] == "0"            # Kenya switched off
+        assert "blocked" in dialing_policy.decide(db, ext, "+18765550123")["CC_OUT_REASON"]
+        db.rollback()
     # numbers (DIDs) in Ethiopia, with a service line and language
     nums = adm.get("/api/pbx").json()["config"]["numbers"]
     nums += [{"number": "+251 11 618 0000", "name": "Addis customer line", "service": "Remittance support", "language": "Amharic",
@@ -275,7 +284,7 @@ def test_preview_endpoint_and_calendar_checks():
     assert r.status_code == 200 and r.json()["value"]["calendar"]["start"] == "22:00"
     assert adm.post("/api/settings/sla", json={"value": {"calendar": {**cal, "start": "25:00"}}}, headers=H).status_code == 422
     # real cases use the same engine
-    from app.models import Case
+    from app.models import User, Case
     with dbm._Session() as db:
         d = sla.deadlines(db, "P2", datetime(2026, 12, 24, 13, 0))
         exp = sla.compute(settings_store.get(db, "sla")["priorities"]["P2"], datetime(2026, 12, 24, 13, 0), settings_store.get(db, "sla")["calendar"],

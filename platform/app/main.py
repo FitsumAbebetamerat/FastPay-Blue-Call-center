@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextvars import ContextVar
 from html import escape as html_escape
 from urllib.parse import quote
 
@@ -32,13 +33,14 @@ from sqlalchemy.orm import Session
 from . import db as dbm
 from .config import Settings, get_settings
 from .db import Base, get_db
-from .models import Call, Case, Customer, ServiceRequest, TransferSnapshot, User
+from .models import TENANT, Call, Case, Customer, ServiceRequest, TransferSnapshot, User
 from .reports import FACE, FINAL, REPORTS, pct, to_csv
 from . import access
 from . import telephony
+from . import tenants
 from . import regional, settings_store
 from .phone import PHONE_ROLES, SUPERVISE
-from .security import (COOKIE, HOME, PAGES, audit, clear_failures, current_user, find_user, make_session, record_failure, require, too_many_attempts,
+from .security import (COOKIE, HOME, PAGES, audit, clear_failures, current_user, find_user, host_tenant, make_session, record_failure, require, too_many_attempts,
                        verify_password)
 from .seed import seed
 from .seed_v2 import seed_ivr, seed_v2
@@ -67,6 +69,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Set CC_SECRET_KEY before running in production")
     eng = dbm.engine()
     if s.database_url.startswith("sqlite"):
+        dbm.upgrade_sqlite(eng)        # 8.4.7: settings keyed by tenant (rebuilds that one table once)
         Base.metadata.create_all(eng)  # Postgres uses Alembic migrations (see migrations/)
         dbm.add_missing_columns(eng)   # laptops: columns added by later releases (create_all only makes new tables)
     if s.seed_demo_data:
@@ -86,6 +89,8 @@ async def lifespan(app: FastAPI):
                 if seed_ivr(db):
                     log.warning("Sample IVR history created (fictional)")
     with dbm._Session() as db:
+        from .tenants import ensure_default
+        ensure_default(db)
         zone = regional.settle_zone(db)
         if zone:
             log.warning("System time zone set to %s (kept from before 8.4; change it on System settings)", zone)
@@ -106,12 +111,25 @@ app.include_router(api_email)
 app.include_router(email_pages)
 app.include_router(api_channels)
 app.include_router(api_workspace)
+from .api_policy import router as api_policy  # noqa: E402
+from .api_i18n import router as api_i18n  # noqa: E402
+app.include_router(api_i18n)
+app.include_router(api_policy)   # 8.4.7; before api_pbx (its /api/pbx/{section})
 app.include_router(api_trunks)   # before api_pbx: /api/pbx/trunks must not be taken for a section
 app.include_router(api_pbx)
+from .api_tenants import router as api_tenants  # noqa: E402
+app.include_router(api_tenants)
+
+
+REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
 
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    try:   # only for page branding (_session); data access is scoped by security.current_user, which checks everything
+        REQUEST_TENANT.set(jwt.decode(request.cookies.get(COOKIE, ""), get_settings().secret_key.get_secret_value(), algorithms=["HS256"]).get("t"))
+    except jwt.PyJWTError:
+        REQUEST_TENANT.set(None)
     resp = await call_next(request)
     data = getattr(request.state, "session", None)
     # Sliding idle timeout: real activity renews the session; background polling (X-CC-Background) does not.
@@ -165,10 +183,12 @@ def metrics(db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ sign-in and pages
 class _session:
-    """A database session outside a request dependency (page shells)."""
+    """A database session outside a request dependency (page shells): the signed-in tenant (from the middleware), else default."""
     def __enter__(self) -> Session:
         self._g = get_db()
-        return next(self._g)
+        db = next(self._g)
+        dbm.scope(db, REQUEST_TENANT.get() or TENANT)
+        return db
 
     def __exit__(self, *a):
         self._g.close()
@@ -194,9 +214,14 @@ def root(request: Request, db: Session = Depends(get_db), s: Settings = Depends(
 
 
 @app.get("/login", include_in_schema=False)
-def login_page(s: Settings = Depends(get_settings), db: Session = Depends(get_db)):
+def login_page(request: Request, s: Settings = Depends(get_settings), db: Session = Depends(get_db)):
+    host_tenant(db, request)                      # this tenant's name, logo and colours on its own domain
+    from . import i18n
+    lang = i18n.lang_of(db)
     html = regional.apply((WEB / "login.html").read_text(), db, "Sign in")
     demo = "" if s.is_production or not s.seed_demo_data else '<p class="demo">Demo sign-ins: <b>agent</b>, <b>supervisor</b>, <b>manager</b>, <b>compliance</b>, <b>admin</b>. Password: ask your administrator (set by CC_DEMO_PASSWORD).</p>'
+    html = html.replace("</head>", f"<script>window.CC=Object.assign(window.CC||{{}},{{lang:'{lang}',dir:'{i18n.LANGUAGES[lang]['dir']}'}});</script>"
+                                   "<script src='/static/i18n.js'></script></head>", 1)
     return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", html_escape(regional.brand(db)["short"])))
 
 
@@ -215,6 +240,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     key = f"{ip or '-'}:{username.lower()}"
     if too_many_attempts(key):  # also slows guessing of usernames that don't exist
         return RedirectResponse("/login?error=locked", 303)
+    host_tenant(db, request)
     user = find_user(db, username)
     if user and user.active and access.is_locked(user):
         audit(db, user, "login_refused_locked", ip=ip)
@@ -260,7 +286,9 @@ def _mfa_user(request: Request, db: Session, s: Settings) -> User | None:
         t = jwt.decode(request.cookies.get("cc_mfa", ""), s.secret_key.get_secret_value(), algorithms=["HS256"])
     except jwt.PyJWTError:
         return None
-    u = db.get(User, int(t["sub"])) if t.get("p") == "mfa" else None
+    u = db.get(User, int(t["sub"]), execution_options={"all_tenants": True}) if t.get("p") == "mfa" else None
+    if u is not None:
+        dbm.scope(db, u.tenant_id)
     return u if u and u.active and u.mfa_enabled and int(t.get("sv", 0)) == (u.session_version or 0) else None
 
 
@@ -299,8 +327,9 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
 def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
     try:
         data = jwt.decode(request.cookies.get(COOKIE, ""), s.secret_key.get_secret_value(), algorithms=["HS256"], options={"verify_exp": False})
-        u = db.get(User, int(data["sub"]))
+        u = db.get(User, int(data["sub"]), execution_options={"all_tenants": True})
         if u:
+            dbm.scope(db, u.tenant_id)
             audit(db, u, "logout", ip=request.client.host if request.client else None)
             db.commit()
     except (jwt.PyJWTError, KeyError, ValueError):
@@ -321,8 +350,12 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
     links = [{"href": p, "label": PAGE_LABELS[p]} for p, roles in PAGES.items() if user.role in roles and p != "/account"]
     boot = {"user": {"name": user.full_name, "username": user.username, "role": user.role}, "links": links, "current": path}
     with _session() as db:
+        from . import i18n
+        lang = i18n.lang_of(db, user)
+        boot |= {"lang": lang, "dir": i18n.LANGUAGES[lang]["dir"]}
         html = regional.apply(html, db, PAGE_LABELS[path])
-        inject = regional.boot_script(db, boot) + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
+        inject = (regional.boot_script(db, boot) + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
+                  + "<script src='/static/i18n.js'></script>")
     if path in PHONE_PAGES and user.role in PHONE_ROLES:   # FastPay Blue phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
     if path == "/supervisor" and user.role in SUPERVISE:   # live monitor
@@ -414,19 +447,32 @@ def static_font(name: str):
 def get_regional(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Time zone, clock and branding for any signed-in page; the zone list for the settings page."""
     zone = regional.tz(db)
-    return {"timezone": zone.key, "time_format": "24h", "now_local": regional.fmt_dt(datetime.utcnow(), zone, seconds=True),
+    rg = settings_store.get(db, "regional")
+    return {"timezone": zone.key, "time_format": "24h", "currency": rg.get("currency") or "USD", "language": rg.get("language") or "en",
+            "currencies": list(tenants.CURRENCIES), "now_local": regional.fmt_dt(datetime.utcnow(), zone, seconds=True),
             "utc_offset": datetime.now(zone).strftime("%z"), "zones": regional.zones(), "brand": regional.brand(db),
             "can_edit": user.role == "admin"}
 
 
 @app.post("/api/system/regional")
 def put_regional(request: Request, value: dict = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
-    tzv = value.get("timezone")
+    from . import i18n
+    old = regional.tz_name(db)
+    tzv = value.get("timezone", old)
     if not isinstance(tzv, str) or not regional.valid_zone(tzv):
         raise HTTPException(422, "timezone must be an IANA time zone such as Africa/Addis_Ababa")
-    old = regional.tz_name(db)
-    settings_store.put(db, "regional", {"timezone": tzv}, user.username)
-    audit(db, user, "setting_changed", "regional", f"timezone: {old} -> {tzv}", request.client.host if request.client else None)
+    new = {"timezone": tzv}
+    if "currency" in value:
+        if value["currency"] not in tenants.CURRENCIES:
+            raise HTTPException(422, "Unknown currency")
+        new["currency"] = value["currency"]
+    if "language" in value:
+        if value["language"] not in i18n.LANGUAGES:
+            raise HTTPException(422, "Unknown language")
+        new["language"] = value["language"]
+    settings_store.put(db, "regional", new, user.username)
+    audit(db, user, "setting_changed", "regional", f"timezone: {old} -> {tzv}; " + ", ".join(f"{k}={v}" for k, v in new.items() if k != "timezone"),
+          request.client.host if request.client else None)
     db.commit()
     return get_regional(user, db)
 
@@ -441,8 +487,8 @@ def put_branding(request: Request, value: dict = Body(..., embed=True), user: Us
         v = v.strip()
         if k in ("product_name", "short_name", "company_name") and not (1 <= len(v) <= 80):
             raise HTTPException(422, f"{k} must be 1-80 characters")
-        if k == "primary_color" and not regional.HEX.match(v):
-            raise HTTPException(422, "primary_color must look like #1d4ed8")
+        if k in ("primary_color", "accent_color") and not regional.HEX.match(v):
+            raise HTTPException(422, f"{k} must look like #1d4ed8")
         if k == "logo_data":
             try:
                 regional.check_logo(v)
@@ -465,7 +511,17 @@ def nav_js():
 
 
 PHONE_PAGES = {"/workspace", "/inbox", "/agent", "/supervisor", "/manager", "/compliance", "/phone", "/pbx"}
-STATIC_JS = {"phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css"}
+STATIC_JS = {"phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js"}
+
+
+@app.get("/static/i18n/{lang}.json", include_in_schema=False)
+def static_i18n(lang: str):
+    from . import i18n
+    if lang not in i18n.LANGUAGES or lang == "en":
+        raise HTTPException(404, "Not found")
+    p = WEB / "i18n" / f"{lang}.json"
+    return Response(p.read_text(encoding="utf-8") if p.exists() else '{"strings":{}}', media_type="application/json",
+                    headers={"Cache-Control": "max-age=300"})
 
 
 @app.get("/static/{name}", include_in_schema=False)
@@ -522,6 +578,30 @@ def export_report(report_id: str, request: Request, user: User = Depends(current
     brand = re.sub(r"[^A-Za-z0-9]+", "-", regional.brand(db)["short"]).strip("-") or "export"
     name = f"{brand}_{r.id}_{regional.local_today(zone).isoformat()}.csv"   # CSV stays plain data; times in the system zone
     return Response("﻿" + to_csv(result), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/api/reports/{report_id}.xlsx")
+def export_report_xlsx(report_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _export(report_id, request, user, db, "xlsx")
+
+
+@app.get("/api/reports/{report_id}.pdf")
+def export_report_pdf(report_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _export(report_id, request, user, db, "pdf")
+
+
+def _export(report_id: str, request: Request, user: User, db: Session, fmt: str):
+    """Branded Excel or PDF (8.4.7): tenant logo and colours, headers in the person's language, times in the tenant's zone."""
+    from . import exports
+    r, result = _run(report_id, request, user, db)
+    audit(db, user, "report_exported", report_id, f"{len(result['rows'])} rows as {fmt}")
+    db.commit()
+    m = exports.meta_for(db, user, r.title, _params(request))
+    data = exports.to_xlsx(result, m) if fmt == "xlsx" else exports.to_pdf(result, m)
+    brand = re.sub(r"[^A-Za-z0-9]+", "-", regional.brand(db)["short"]).strip("-") or "export"
+    name = f"{brand}_{r.id}_{regional.local_today(regional.tz(db)).isoformat()}.{fmt}"
+    mt = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if fmt == "xlsx" else "application/pdf"
+    return Response(data, media_type=mt, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.get("/api/reports/{report_id}")

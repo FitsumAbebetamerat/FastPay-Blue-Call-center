@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
+from . import db as dbm
 from . import channels, mailer, settings_store
 from .api_v2 import _cust_row
 from .db import get_db
@@ -308,6 +309,7 @@ def start(request: Request, channel: str = Body(..., embed=True, pattern="^(what
                         assigned_to=user.username, subject=subject.strip() or None, last_message_at=datetime.utcnow(),
                         customer_id=customer_id or channels.match_customer(db, channel, key))
     db.add(conv)
+    db.flush()                        # PostgreSQL checks the message -> conversation key at once
     db.flush()
     try:
         m = channels.send(db, conv, user, text, template=template, params=params)
@@ -337,7 +339,7 @@ def file(mid: str, name: str, user: User = Depends(require(*INBOX_ROLES)), db: S
         raise HTTPException(404, "No such file")
     _get(db, m.conversation_id, user)
     att = next((a for a in m.attachments or [] if a.get("name") == name and not a.get("skipped")), None)
-    p = channels.storage(m.id) / name
+    p = channels.storage(m.id, m.tenant_id) / name
     if not att or not p.is_file():
         raise HTTPException(404, "No such file")
     inline = att["type"].startswith(("image/", "audio/", "video/")) or att["type"] == "application/pdf"
@@ -456,8 +458,20 @@ def _calls_check(db: Session) -> dict:
 
 
 # ------------------------------------------------------------------ WhatsApp webhook (called by Meta)
+def _wa_tenant(request: Request, db: Session) -> None:
+    """Each tenant gives Meta its own callback URL (…/webhook?tenant=<id>; the default tenant needs none). The signature
+    is then checked with that tenant's app secret, so a request can't act for another tenant."""
+    from .models import TENANT, Tenant
+    tid = (request.query_params.get("tenant") or TENANT).strip().lower()
+    t = db.get(Tenant, tid) if tid != TENANT else True
+    if not t or (t is not True and not t.active):
+        raise HTTPException(404, "Unknown tenant")
+    dbm.scope(db, tid)
+
+
 @router.get("/channels/whatsapp/webhook", include_in_schema=False)
 def wa_verify(request: Request, db: Session = Depends(get_db)):
+    _wa_tenant(request, db)
     q = request.query_params
     want = channels.cfg(db)["whatsapp"].get("verify_token")
     if q.get("hub.mode") == "subscribe" and want and q.get("hub.verify_token") == want:
@@ -467,6 +481,7 @@ def wa_verify(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/channels/whatsapp/webhook", include_in_schema=False)
 async def wa_incoming(request: Request, db: Session = Depends(get_db)):
+    _wa_tenant(request, db)
     raw = await request.body()
     if len(raw) > 2_000_000 or not channels.wa_signature_ok(db, raw, request.headers.get("x-hub-signature-256")):
         raise HTTPException(401, "Bad signature")

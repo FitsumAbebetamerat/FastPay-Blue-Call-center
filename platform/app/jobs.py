@@ -25,8 +25,20 @@ log = logging.getLogger("cc_jobs")
 
 
 def run_job(name: str) -> dict:
+    """Runs the job once for every active tenant, each with the session scoped to that tenant (8.4.7)."""
+    from .tenants import for_each
     dbm.engine()
+    total: dict = {}
     with dbm._Session() as db:
+        for t in for_each(db):
+            out = _run_one(db, name)
+            if out is not None:
+                total[t] = out
+    return total if len(total) != 1 else next(iter(total.values()))
+
+
+def _run_one(db, name: str):
+    if True:
         if name == "escalations":
             out = run_escalations(db)
         elif name == "reports":
@@ -58,6 +70,12 @@ def run_job(name: str) -> dict:
                 out["email_in_error"] = str(e)[:200]
             if not any(v for v in out.values()):
                 return out
+        elif name == "spend":
+            from .dialing_policy import check_budgets
+            out = check_budgets(db)
+            if not any(out.values()):
+                db.commit()
+                return out
         elif name == "live_sweep":
             from .phone import sweep
             out = sweep(db)
@@ -79,7 +97,7 @@ def run_job(name: str) -> dict:
         return out
 
 
-SCHEDULE = [("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("spend", timedelta(seconds=15)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 
@@ -90,12 +108,15 @@ def telegram_loop():
     while True:
         try:
             with dbm._Session() as db:
-                on = channels.cfg(db)["telegram"].get("enabled")
-                if on:
+                from .tenants import for_each
+                bots = [t for t in for_each(db) if channels.cfg(db)["telegram"].get("enabled")]   # each tenant has its own bot
+                on = bool(bots)
+                for t in bots:
+                    dbm.scope(db, t)
                     t0 = time.monotonic()
-                    out = channels.telegram_poll(db, timeout=25)
+                    out = channels.telegram_poll(db, timeout=25 if len(bots) == 1 else 2)
                     if out["messages"]:
-                        log.info("telegram %s", out)
+                        log.info("telegram %s %s", t, out)
                     elif time.monotonic() - t0 < 1:
                         time.sleep(1)                     # a server that answers at once must not be asked non-stop
             if not on:

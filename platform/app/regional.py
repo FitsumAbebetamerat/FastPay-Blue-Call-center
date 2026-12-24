@@ -37,10 +37,10 @@ def valid_zone(name: str) -> bool:
 
 def tz_name(db: Session) -> str:
     """The system time zone. Upgrades keep the zone their business hours already used until an admin sets one."""
-    row = db.get(Setting, "regional")
+    row = settings_store._row(db, "regional")
     if row and row.value.get("timezone"):
         return row.value["timezone"]
-    sla = db.get(Setting, "sla")
+    sla = settings_store._row(db, "sla")
     old = ((sla.value if sla else {}).get("calendar") or {}).get("timezone")
     return old if old and valid_zone(old) else settings_store.DEFAULTS["regional"]["timezone"]
 
@@ -104,7 +104,8 @@ def brand(db: Session) -> dict:
     short = (b.get("short_name") or "").strip() or name
     color = b.get("primary_color") if HEX.match(b.get("primary_color") or "") else "#1d4ed8"
     return {"name": name, "short": short, "suffix": name[len(short):].strip() if name.startswith(short) else "",
-            "company": (b.get("company_name") or "").strip(), "logo": b.get("logo_data") or "", "color": color}
+            "company": (b.get("company_name") or "").strip(), "logo": b.get("logo_data") or "", "color": color,
+            "accent": b.get("accent_color") if HEX.match(b.get("accent_color") or "") else "#0f766e"}
 
 
 def check_logo(data_url: str) -> None:
@@ -137,9 +138,19 @@ window.ccTime={zone:Z,
  date:function(v){var p=parts(v);return p?p.year+'-'+p.month+'-'+p.day:'–'},
  nice:function(v){return f(v,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})},
  short:function(v){return f(v,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})},
- day:function(s,o){if(!s)return '–';var x=new Date(String(s).slice(0,10)+'T12:00:00Z');return isNaN(x)?s:new Intl.DateTimeFormat('en-GB',Object.assign({timeZone:'UTC'},o||{day:'numeric',month:'short',year:'numeric'})).format(x)}};
+ day:function(s,o){if(!s)return '–';var x=new Date(String(s).slice(0,10)+'T12:00:00Z');return isNaN(x)?s:new Intl.DateTimeFormat('en-GB',Object.assign({timeZone:'UTC'},o||{day:'numeric',month:'short',year:'numeric'})).format(x)},
+ left:function(v,now){var x=d(v);if(!x)return '';var s=Math.round((x-(now||Date.now()))/1000),a=Math.abs(s),h=Math.floor(a/3600),m=Math.floor(a%3600/60),q=a%60;
+  var t=(h?h+' h ':'')+(h||m?(h?String(m).padStart(2,'0'):m)+' min ':'')+String(q).padStart(2,'0')+' s';return s<0?'overdue by '+t:'in '+t},
+ zones:function(v){var x=d(v);if(!x)return '';var me=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+  function z(tz){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZoneName:'shortOffset'}).formatToParts(x).forEach(function(q){p[q.type]=q.value});return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute+' '+tz+' ('+(p.timeZoneName||'UTC').replace('GMT','UTC')+')'}
+  return [z(me)+' your browser',me===Z?'':z(Z)+' organisation',z('UTC')].filter(Boolean).join(' · ')}};
+// Live SLA countdowns (8.4.7): any element with data-due="<UTC ISO>" shows the time left, ticking every second, in real
+// seconds (so the same everywhere); its tooltip gives the deadline in the browser's zone, the organisation's zone and UTC.
+function tick(){document.querySelectorAll('[data-due]').forEach(function(e){var v=e.getAttribute('data-due');var t=window.ccTime.left(v);if(e.textContent!==t)e.textContent=t;
+ var over=t.indexOf('overdue')===0;e.classList.toggle('cc-over',over);if(!e.title)e.title=window.ccTime.zones(v)})}
+setInterval(tick,1000);
 function h24(root){(root.querySelectorAll?root:document).querySelectorAll('input[type=time]').forEach(function(i){i.type='text';i.inputMode='numeric';i.maxLength=5;i.placeholder='HH:MM';i.pattern='([01][0-9]|2[0-3]):[0-5][0-9]';i.title='24-hour time, e.g. 17:45';i.classList.add('t24')})}
-function start(){h24(document);new MutationObserver(function(m){m.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType===1)h24(n)})})}).observe(document.body,{childList:true,subtree:true})}
+function start(){h24(document);tick();new MutationObserver(function(m){m.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType===1)h24(n)})})}).observe(document.body,{childList:true,subtree:true})}
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start):start();})();"""
 
 
@@ -195,15 +206,15 @@ def settle_zone(db: Session) -> str | None:
     an install from before 8.4 (it already has staff) keeps the zone its business hours used (old default Africa/Nairobi);
     a brand-new install starts on UTC until an admin picks one. Returns the zone written, or None if already set."""
     from .models import User
-    if db.get(Setting, "regional"):
+    if settings_store._row(db, "regional"):
         return None
     if db.query(User).count():
-        sla = db.get(Setting, "sla")
+        sla = settings_store._row(db, "sla")
         old = ((sla.value if sla else {}).get("calendar") or {}).get("timezone")
         zone = old if old and valid_zone(old) else "Africa/Nairobi"
     else:
         zone = settings_store.DEFAULTS["regional"]["timezone"]
-    db.add(Setting(key="regional", value={"timezone": zone}, updated_by="upgrade-8.4"))
+    db.add(Setting(tenant_id=settings_store.tenant_of(db, settings_store.TENANT), key="regional", value={"timezone": zone}, updated_by="upgrade-8.4"))
     db.commit()
     return zone
 
@@ -224,7 +235,7 @@ html[data-size=l] body{zoom:1.125}html[data-size=xl] body{zoom:1.25}
 .ccx-right{display:flex;align-items:center;gap:12px;margin-left:auto}
 .ccx-btn{width:auto!important;margin:0!important;flex:none!important;display:inline-flex!important;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:600;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line,#d0d5dd);background:var(--panel,#fff);color:var(--ink,#111827);cursor:pointer}
 .ccx-btn:hover{background:var(--soft,var(--bg,#f4f6f9))}.ccx-btn svg{width:16px;height:16px;flex:none}
-.ccx-btn.ccx-float{position:fixed!important;top:14px!important;right:16px!important;left:auto!important;z-index:50}
+.ccx-btn.ccx-float{position:fixed!important;top:14px!important;right:16px!important;left:auto!important;z-index:50}[dir=rtl] .ccx-float{right:auto!important;left:16px!important}
 .ccx-pop{font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.45;position:fixed;z-index:2147483100;width:300px;max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--panel,#fff);color:var(--ink,#111827);border:1px solid var(--line,#d0d5dd);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:16px;font-size:13.5px}
 .ccx-pop[hidden]{display:none}.ccx-pop h2{font-size:15px;margin:0 0 12px}.ccx-pop fieldset{border:0;padding:0;margin:0 0 14px}
 .ccx-pop legend{font-size:12px;font-weight:600;color:var(--mute,#5d6573);margin-bottom:6px;padding:0;text-transform:uppercase;letter-spacing:.04em}

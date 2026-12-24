@@ -11,6 +11,7 @@ Run:  python -m app.fastagi   (port from CC_AGI_PORT, default 4573). Only reacha
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 import logging
 import os
 import re
@@ -84,10 +85,18 @@ class Agi:
         return digits, ("timeout" in rest and not digits)
 
 
+AGI_TENANT: ContextVar[str | None] = ContextVar("cc_agi_tenant", default=None)
+TENANT_RE = re.compile(r"^[a-z][a-z0-9-]{1,38}[a-z0-9]$")
+
+
 def _run(fn, *a, **kw):
-    """Run one engine call in its own DB session (engine is synchronous)."""
+    """Run one engine call in its own DB session (engine is synchronous), scoped to the call's tenant (CC_TENANT on the
+    channel: set on staff phones and by the number the caller dialled; the default tenant otherwise)."""
+    from .models import TENANT
     dbm.engine()
     with dbm._Session() as db:
+        t = AGI_TENANT.get()
+        dbm.scope(db, t if t and TENANT_RE.match(t) else TENANT)
         out = fn(db, *a, **kw)
         db.commit()
         return out
@@ -124,6 +133,13 @@ def _ai_after(db, vid):
 def _call_end(db, facts):
     from .phone import call_ended
     from .telephony import ingest_pbx_hangup
+    if facts.get("direction") == "out" and facts.get("uniqueid"):
+        from .dialing_policy import ended
+        try:
+            talk = int(float(facts.get("talk") or facts.get("answered") or 0))
+        except ValueError:
+            talk = 0
+        ended(db, facts["uniqueid"], talk, facts.get("peer", ""))     # the call's cost, against the budgets
     ingest_pbx_hangup(db, facts)
     call_ended(db, facts.get("uniqueid", ""))
     if facts.get("via") == "whatsapp":
@@ -151,6 +167,21 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
     sid = None
     try:
         await agi.read_env()
+        _, _, rest = await agi.cmd("GET VARIABLE CC_TENANT")
+        m = re.search(r"\((.*)\)", rest)
+        AGI_TENANT.set(m.group(1) if m else None)
+        if agi.env.get("agi_network_script", "").strip("/").startswith("fastpay-outbound"):
+            # Every outside call: the platform decides (rules, limits, budgets, carriers). Missing answer = no call.
+            args = dict(agi.env.get(f"agi_arg_{i}", "").partition("=")[::2] for i in (1, 2))
+            num = re.sub(r"[^0-9+*#]", "", args.get("number", ""))[:24]
+            ext = re.sub(r"[^A-Za-z0-9_-]", "", args.get("ext", ""))[:40]
+            _, _, rest = await agi.cmd("GET VARIABLE CHANNEL")
+            m = re.search(r"\((.*)\)", rest)
+            from .dialing_policy import decide
+            out = await asyncio.to_thread(_run, decide, ext, num, agi.env.get("agi_uniqueid", ""), m.group(1) if m else "")
+            for k, v in out.items():
+                await agi.cmd(f'SET VARIABLE {k} "{str(v).replace(chr(34), "").replace(chr(10), " ")}"')
+            return
         if agi.env.get("agi_network_script", "").strip("/").endswith("fastpay-ai-after"):
             # After the AI voice agent: tell the dialplan whether a person should take the call.
             _, _, rest = await agi.cmd("GET VARIABLE IVR_AI_UUID")

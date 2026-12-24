@@ -8,14 +8,16 @@ from __future__ import annotations
 import copy
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Setting
+from .db import tenant_of
+from .models import TENANT, Setting
 
 DEFAULTS: dict[str, dict] = {
     # Product name, logo and colour (white-label). Shown in every page title, header, sign-in page, emails and exports.
     "branding": {"product_name": "FastPay Blue CC VoIP Phone System", "short_name": "FastPay Blue", "company_name": "FastPay",
-                 "logo_data": "", "primary_color": "#1d4ed8"},
+                 "logo_data": "", "primary_color": "#1d4ed8", "accent_color": "#0f766e"},
     # Time zone for everything shown to people (stored times stay UTC). IANA name; daylight saving is automatic.
     # 24-hour clock everywhere. The working calendar (business hours, holidays) follows this zone.
     # SIP trunks (carriers): Phone system page > SIP trunks. Passwords stored encrypted (app/trunks.py), never shown again.
@@ -46,10 +48,23 @@ DEFAULTS: dict[str, dict] = {
         {"code": "kyc", "label": "ID / KYC help"}, {"code": "wrong_number", "label": "Wrong number / silent"}, {"code": "escalated", "label": "Escalated"}],
         "first_response_minutes": {"whatsapp": 5, "telegram": 5, "email": 240}, "case_warning_hours": 4},
     "channels_state": {"telegram_offset": 0},
+    # 8.4.7 calling policy (Admin & API setup > Calling policy; app/dialing_policy.py). Rules allow/block prefixes per role,
+    # department, queue and person; limits = longest call, calls at once, daily/monthly budget per tenant, role, department,
+    # queue, person or destination country. Budgets in the tenant's currency; 0 = no limit.
+    # 8.4.7 languages: this tenant's own wording per language ({lang: {English: translation}}), on top of the shipped catalogs.
+    "i18n_overrides": {},
+    "dial_policy": {"rules": {"role": {}, "department": {}, "queue": {}, "user": {}},
+                    "limits": [{"scope": "tenant", "target": "*", "max_call_minutes": 60, "max_concurrent": 0, "daily_budget": 0, "monthly_budget": 0}],
+                    "alert_pct": 80, "email_alerts": True},
+    # 8.4.7 emergency calling (Phone system > Emergency calling; app/emergency.py): locations with a dispatchable address,
+    # call-back number and emergency-capable carriers; which location each person's phone is at.
+    "emergency": {"enabled": True, "locations": [], "default_location": "", "people": {}, "record": True},
+    # Call rates per minute by prefix (longest match), for spend and budgets. Copy your carriers' price lists here.
+    "rates": {"default_per_min": 0.0, "increment_s": 1, "list": []},
     "wa_dial": {"codes": {}},                   # one-use codes for agents' WhatsApp calls (app/channels.py dial_code); not editable   # where the Telegram reader got to; not editable
     "email_templates": {},        # {kind: {"subject", "body"}} only for templates an administrator changed
     "pbx_status": {},             # written by the PBX every minute (trunk registration and reachability); not editable
-    "regional": {"timezone": "UTC", "time_format": "24h", "date_format": "YYYY-MM-DD"},
+    "regional": {"timezone": "UTC", "time_format": "24h", "date_format": "YYYY-MM-DD", "currency": "USD", "language": "en"},
     "sla": {
         "priorities": {"P1": {"response_h": 1, "days": 1, "escalate_pct": 50, "clock": "24x7", "escalate_to": "Head of Compliance"},
                        "P2": {"response_h": 4, "days": 3, "escalate_pct": 60, "clock": "business", "escalate_to": "Team Supervisor"},
@@ -164,24 +179,30 @@ DEFAULTS: dict[str, dict] = {
 }
 
 
-def get(db: Session, key: str) -> dict:
+def _row(db: Session, key: str, tenant: str | None = None) -> Setting | None:
+    t = tenant or tenant_of(db, TENANT)
+    return db.scalar(select(Setting).where(Setting.key == key, Setting.tenant_id == t).execution_options(all_tenants=tenant is not None))
+
+
+def get(db: Session, key: str, tenant: str | None = None) -> dict:
+    """Settings of the session's tenant (system sessions: the default tenant, unless `tenant` is given)."""
     base = copy.deepcopy(DEFAULTS.get(key, {}))
-    row = db.get(Setting, key)
+    row = _row(db, key, tenant)
     if row:
         base.update(row.value)
     return base
 
 
-def put(db: Session, key: str, value: dict, user: str) -> dict:
+def put(db: Session, key: str, value: dict, user: str, tenant: str | None = None) -> dict:
     if key not in DEFAULTS:
         raise KeyError(key)
-    row = db.get(Setting, key)
+    row = _row(db, key, tenant)
     merged = {**(row.value if row else {}), **value}
     if row:
         row.value, row.updated_by, row.updated_at = merged, user, datetime.utcnow()
     else:
-        db.add(Setting(key=key, value=merged, updated_by=user))
-    return get(db, key) | merged
+        db.add(Setting(key=key, value=merged, updated_by=user, tenant_id=tenant or tenant_of(db, TENANT)))
+    return get(db, key, tenant) | merged
 
 
 def for_country(cfg: dict, country: str | None) -> dict:

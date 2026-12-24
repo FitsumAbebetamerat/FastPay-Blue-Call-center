@@ -117,8 +117,11 @@ def process_document(db: Session, c: Customer, doc_type: str, filename: str, dat
     if not ext:
         raise ValueError("Upload a JPG, PNG, TIFF or PDF file")
     digest = hashlib.sha256(data).hexdigest()
-    STORAGE.mkdir(parents=True, exist_ok=True)
-    path = STORAGE / f"{digest}.{ext}"
+    from .db import tenant_of
+    from .tenants import root
+    folder = root(tenant_of(db)) / "kyc" if tenant_of(db) not in (None, "fastpay") else STORAGE   # per-tenant folder (8.4.7)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{digest}.{ext}"
     if not path.exists():
         path.write_bytes(data)
         os.chmod(path, 0o600)

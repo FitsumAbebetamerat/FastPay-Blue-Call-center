@@ -128,7 +128,18 @@ def run_due_schedules(db: Session, now: datetime | None = None) -> int:
             to = mailer.emails(s.recipients, "Recipients")
         except mailer.Invalid:
             to = []
-        sent = bool(to) and mailer.report(db, to, r.title, csv_text, len(res["rows"]), str((s.params or {}).get("days") or "report default"), f"report:{s.id}")
+        extra = []
+        fmt = (s.params or {}).get("format") or "csv"         # 8.4.7: csv | xlsx | pdf | all (branded Excel / PDF attached)
+        if fmt in ("xlsx", "pdf", "all"):
+            from . import exports
+            m = exports.meta_for(db, None, r.title, s.params or {})
+            m["lang"] = (s.params or {}).get("lang") or m["lang"]
+            if fmt in ("xlsx", "all"):
+                extra.append(("xlsx", exports.to_xlsx(res, m)))
+            if fmt in ("pdf", "all"):
+                extra.append(("pdf", exports.to_pdf(res, m)))
+        sent = bool(to) and mailer.report(db, to, r.title, csv_text, len(res["rows"]), str((s.params or {}).get("days") or "report default"), f"report:{s.id}",
+                                          extra=extra)
         delivery = f"emailed to {', '.join(to)}" if sent else (f"stored; email is off (System settings > Email)" if to else "stored; no valid recipient address")
         db.add(ReportRun(schedule_id=s.id, report_id=s.report_id, at=now, rows=len(res["rows"]), csv=csv_text, delivery=delivery[:400]))
         s.last_run_at, s.next_run_at = now, next_run(s, now, zn)

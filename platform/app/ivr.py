@@ -80,10 +80,12 @@ EN = {
     "goodbye": "Thank you for calling FastPay. Goodbye.",
 }
 
+from .ivr_i18n import TR as _TR  # noqa: E402  (8.4.7: French, Arabic, Amharic drafts)
+
 DEFAULT_FLOW = {
     "start": "lang",
     "languages": list(LANGS),
-    "prompts": {k: {"English": v} for k, v in EN.items()},
+    "prompts": {k: {"English": v, **{lang: _TR[lang][k] for lang in _TR if k in _TR[lang]}} for k, v in EN.items()},
     "nodes": {
         "lang": {"type": "language", "prompt": "choose_language", "options": {"1": "English", "2": "Amharic", "3": "Afaan Oromo", "4": "Tigrinya", "5": "Arabic", "6": "French"},
                  "default": "English", "next": "welcome"},
@@ -491,6 +493,19 @@ def prompt_sheet(flow: dict) -> list[dict]:
         for lang, code in LANGS.items():
             if lang not in (flow.get("languages") or LANGS):
                 continue
-            rows.append({"key": key, "language": lang, "file": f"fastpay/{code}/{key}.wav", "text": texts.get(lang, ""), "english": texts.get("English", ""),
-                         "status": "ok" if (texts.get(lang) or "").strip() else "needs translation", "used": key in used})
+            txt = texts.get(lang) or (_TR.get(lang) or {}).get(key, "")
+            rows.append({"key": key, "language": lang, "file": f"fastpay/{code}/{key}.wav", "text": txt, "english": texts.get("English", ""),
+                         "status": "ok" if txt.strip() else "needs translation", "used": key in used})
     return rows
+
+
+def voice_texts(flow: dict) -> dict[str, dict[str, str]]:
+    """8.4.7: text of every prompt, per language code, for the phone server to make voice files (espeak-ng) where a voice
+    exists. Studio recordings placed in the same files are never overwritten (make-prompts.sh keeps files it didn't make)."""
+    out: dict[str, dict[str, str]] = {}
+    for key, texts in flow["prompts"].items():
+        for lang, code in LANGS.items():
+            t = (texts.get(lang) or (_TR.get(lang) or {}).get(key) or "").strip()
+            if t:
+                out.setdefault(code, {})[key] = t
+    return out

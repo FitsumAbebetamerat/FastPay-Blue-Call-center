@@ -130,7 +130,7 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
 <div class="app">
 <aside><div class="brandbox"><div class="wm">FastPay Blue</div><small>Phone system</small></div>
   <nav id="tabs" aria-label="Sections">
-    <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP carriers &amp; trunks</a><a href="#dialing" data-admin hidden>Outbound dialing</a>
+    <a href="#start" data-admin hidden>Get calls working</a><a href="#trunks" data-admin hidden>SIP carriers &amp; trunks</a><a href="#dialing" data-admin hidden>Outbound dialing</a><a href="#emergency" data-admin hidden>Emergency calling</a>
     <a href="#ext" class="on">Extensions</a><a href="#numbers">Numbers</a><a href="#queues">Queues (ACD)</a><a href="#groups">Ring &amp; hunt groups</a>
     <a href="#hours">Hours &amp; holidays</a><a href="#features">Features</a><a href="#lists">Blocklist &amp; speed dials</a>
   </nav>
@@ -158,6 +158,8 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
       <div class="card"><h2>Outbound dialing</h2><p class="note">Which countries agents may call, and which carrier takes each. Only countries switched on here can be dialled, from the browser phone, desk phones and click-to-call. Blocked prefixes are never dialled, even inside an allowed country (premium rate, high-fraud destinations).</p>
         <div class="grid"><label class="f">Home country <span class="hint">how short numbers typed on a desk phone are read</span><select id="dHome"></select></label>
           <label class="f">Most outside calls at once <span class="hint">0 = no limit; stops toll fraud running up a bill</span><input id="dMax" type="number" min="0" max="10000"></label></div>
+        <label style="margin-top:12px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="dAll"> <span><b>Allow every country</b> (international E.164 to any destination, except blocked prefixes and destinations switched off below). Spend limits and budgets: Admin &amp; API setup › Calling policy.</span></label>
+        <div class="row" style="margin-top:6px"><button class="ghost" id="dFraud" type="button">Add the usual fraud blocks (satellite, international premium)</button></div>
         <h3 style="margin:16px 0 6px;font-size:15px">Destinations</h3>
         <div class="scroll"><table><thead><tr><th>Allowed</th><th>Prefix</th><th>Name</th><th>Carriers (failover order)</th><th></th></tr></thead><tbody id="dRows"></tbody></table></div>
         <div class="row" style="margin-top:8px"><select id="dAddSel" aria-label="Country to add"></select><button class="ghost" id="dAdd">Add country</button></div>
@@ -165,6 +167,19 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
         <div class="row" style="margin-top:10px"><button id="dSave">Save outbound dialing</button></div><div class="msgline" id="dMsg" role="status"></div>
         <h3 style="margin:18px 0 6px;font-size:15px">Check a number</h3><p class="note">Which carrier would carry a call, how the number is sent, or why it would be refused.</p>
         <div class="row"><input id="rcN" placeholder="0911 23 45 67 or +1 202 555 0123" style="flex:1;max-width:320px"><button class="ghost" id="rcGo">Check</button></div><div id="rcOut" class="msgline"></div></div>
+    </section>
+
+    <section class="sec" id="s-emergency" hidden>
+      <div class="card"><h2>Emergency calling</h2><p class="note">Emergency numbers always get through: before any dialing rule, budget, call limit or queue, and even if the platform is down. The call goes out on the location's emergency carriers (then any carrier), shows the location's call-back number, and carries its address as PIDF-LO where the carrier accepts it. Supervisors, managers and administrators are alerted at once. 112 and 911 always work and are sent as the location's own emergency number.</p>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="eOn"> <span>Use these locations for emergency calls</span></label>
+        <div id="eLocs" style="display:grid;gap:12px"></div>
+        <div class="row" style="margin-top:10px"><button class="ghost" id="eAdd" type="button">Add a location</button></div>
+        <div class="grid" style="margin-top:12px"><label class="f">Default location <span class="hint">for everyone not listed below</span><select id="eDef"></select></label>
+          <label class="f">Record emergency calls<select id="eRec"><option value="1">Yes</option><option value="0">No</option></select></label></div>
+        <h3 style="margin:16px 0 6px;font-size:15px">People at another location</h3>
+        <div class="scroll"><table><thead><tr><th>Person</th><th>Location</th></tr></thead><tbody id="ePeople"></tbody></table></div>
+        <div class="row" style="margin-top:10px"><button id="eSave">Save emergency calling</button></div><div class="msgline" id="eMsg" role="status"></div></div>
+      <div class="card" style="margin-top:16px"><h2>Ready for live carriers?</h2><p class="note">What must be true before real customers are called. Fix anything marked.</p><ul id="eReady" style="list-style:none;padding:0;margin:0;display:grid;gap:8px"></ul></div>
     </section>
 
     <section class="sec" id="s-ext">
@@ -454,17 +469,47 @@ document.addEventListener('submit',e=>{const f=e.target.closest('[data-tcf]');if
 let DL=null;
 const dRender=()=>{if(!DL)return;const cs=DL.countries;
  $('#dHome').innerHTML=Object.entries(cs).map(([k,c])=>`<option value="${k}" ${k===DL.home_country?'selected':''}>${esc(c.name)} (${esc(c.code)})</option>`).join('');
- $('#dMax').value=DL.max_outbound_calls;$('#dBlocked').value=DL.blocked_prefixes.join('\n');
+ $('#dMax').value=DL.max_outbound_calls;$('#dBlocked').value=DL.blocked_prefixes.join('\n');$('#dAll').checked=!!DL.all_countries;
  $('#dRows').innerHTML=DL.destinations.map((d,i)=>`<tr><td><input type="checkbox" data-dok="${i}" ${d.enabled?'checked':''} aria-label="Allow ${esc(d.name)}"></td><td><b>${esc(d.prefix)}</b></td><td><input data-dname="${i}" value="${esc(d.name)}" style="min-height:34px"></td>
   <td>${d.trunks&&d.trunks.length?esc(d.trunks.join(' → ')):'<span class="bad">no carrier carries it</span>'}</td><td><button class="x" data-ddel="${i}">Remove</button></td></tr>`).join('');
  const have=new Set(DL.destinations.map(d=>d.prefix));
  $('#dAddSel').innerHTML=Object.entries(cs).filter(([k,c])=>!have.has(c.code)).map(([k,c])=>`<option value="${esc(c.code)}|${esc(c.name)}">${esc(c.name)} (${esc(c.code)})</option>`).join('')};
-const dRead=()=>({home_country:$('#dHome').value,max_outbound_calls:+$('#dMax').value||0,blocked_prefixes:$('#dBlocked').value.split(/[\s,;]+/).filter(Boolean),
+const dRead=()=>({all_countries:$('#dAll').checked,home_country:$('#dHome').value,max_outbound_calls:+$('#dMax').value||0,blocked_prefixes:$('#dBlocked').value.split(/[\s,;]+/).filter(Boolean),
  destinations:DL.destinations.map((d,i)=>({prefix:d.prefix,name:(document.querySelector(`[data-dname="${i}"]`)||{}).value||d.name,enabled:!!(document.querySelector(`[data-dok="${i}"]`)||{}).checked}))});
 const dLoad=()=>api('/api/pbx/dialing').then(d=>{DL=d;dRender()});
+/* ---- 8.4.7 emergency calling ---- */
+let EM=null;
+const eLocHtml=(l,i)=>{const t=EM.trunks,cs=EM.countries,a=l.address||{};
+ return `<div class="card" style="padding:14px" data-eloc="${i}"><div class="grid">
+  <label class="f">Location id<input data-ef="id" value="${esc(l.id||'')}" placeholder="hq" maxlength="31"></label>
+  <label class="f">Name<input data-ef="name" value="${esc(l.name||'')}" placeholder="Head office"></label>
+  <label class="f">Country<select data-ef="country">${Object.entries(cs).map(([k,n])=>`<option value="${k}" ${k===l.country?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+  <label class="f">Call-back number <span class="hint">a DID registered with the carrier to this address</span><input data-ef="callback_did" value="${esc(l.callback_did||'')}" placeholder="+251116180000"></label>
+  <label class="f">Emergency numbers here <span class="hint">the first is the main one</span><input data-ef="numbers" value="${esc((l.numbers||EM.national[l.country]||['112']).join(', '))}"></label></div>
+  <div class="grid">${[['street','Street'],['house','House number'],['floor','Floor'],['room','Room'],['city','City'],['region','Region / state'],['postal','Postal code'],['lat','Latitude'],['lon','Longitude']].map(([k,n])=>`<label class="f">${n}<input data-ea="${k}" value="${esc(a[k]||'')}"></label>`).join('')}</div>
+  <div style="margin-top:8px"><b>Emergency carriers, in order:</b> ${t.length?t.map(x=>`<label style="margin-right:12px"><input type="checkbox" data-etr="${esc(x.id)}" ${(l.trunks||[]).includes(x.id)?'checked':''}> ${esc(x.name)}</label>`).join(''):'<span class="bad">no carrier for outgoing calls yet</span>'}</div>
+  <div class="row" style="margin-top:8px"><button class="x" type="button" data-edel="${i}">Remove location</button></div></div>`};
+const eRender=()=>{if(!EM)return;const C=EM.config;$('#eOn').checked=!!C.enabled;$('#eRec').value=C.record===false?'0':'1';
+ $('#eLocs').innerHTML=C.locations.map(eLocHtml).join('')||'<p class="note">No location yet. Add your office: emergency calls then carry its address and call-back number.</p>';
+ $('#eDef').innerHTML=C.locations.map(l=>`<option value="${esc(l.id)}" ${l.id===C.default_location?'selected':''}>${esc(l.name||l.id)}</option>`).join('');
+ $('#ePeople').innerHTML=EM.users.map(u=>`<tr><td>${esc(u.name)} <span class="note">${esc(u.role)}</span></td><td><select data-eppl="${esc(u.username)}"><option value="">Default location</option>${C.locations.map(l=>`<option value="${esc(l.id)}" ${(C.people||{})[u.username]===l.id?'selected':''}>${esc(l.name||l.id)}</option>`).join('')}</select></td></tr>`).join('');
+ $('#eReady').innerHTML=EM.readiness.map(r=>`<li style="display:flex;gap:8px"><span aria-hidden="true">${r.ok?'\u2705':'\u26a0\ufe0f'}</span><div><b>${esc(r.text)}</b>${r.ok?'':`<div class="note">${esc(r.fix)}</div>`}</div></li>`).join('')};
+const eRead=()=>{const C=EM.config;C.enabled=$('#eOn').checked;C.record=$('#eRec').value==='1';C.default_location=$('#eDef').value;
+ C.locations=[...document.querySelectorAll('[data-eloc]')].map(el=>{const g=k=>(el.querySelector(`[data-ef="${k}"]`)||{}).value||'';const a={};el.querySelectorAll('[data-ea]').forEach(x=>a[x.dataset.ea]=x.value);
+  return {id:g('id').trim().toLowerCase(),name:g('name'),country:g('country'),callback_did:g('callback_did').replace(/\s/g,''),numbers:g('numbers').split(/[\s,;]+/).filter(Boolean),address:a,
+   trunks:[...el.querySelectorAll('[data-etr]')].filter(x=>x.checked).map(x=>x.dataset.etr)}});
+ const pp={};document.querySelectorAll('[data-eppl]').forEach(x=>{if(x.value)pp[x.dataset.eppl]=x.value});C.people=pp};
+const eLoad=()=>api('/api/pbx/emergency').then(d=>{EM=d;eRender()}).catch(()=>{});
+document.addEventListener('click',e=>{const b=e.target;if(!EM)return;
+ if(b.id==='eAdd'){eRead();EM.config.locations.push({id:'',name:'',country:(DL&&DL.home_country)||'ET',callback_did:'',address:{},trunks:[]});eRender();return}
+ if(b.dataset&&b.dataset.edel!==undefined){eRead();EM.config.locations.splice(+b.dataset.edel,1);eRender();return}
+ if(b.id==='eSave'){eRead();api('/api/pbx/emergency',{method:'POST',body:JSON.stringify({value:EM.config})}).then(d=>{EM=d;eRender();say('#eMsg','Saved. Phones use it within a minute.',true)}).catch(err=>say('#eMsg',err.message))}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.ef==='country'&&EM){const el=e.target.closest('[data-eloc]');const n=el.querySelector('[data-ef="numbers"]');n.value=(EM.national[e.target.value]||['112']).join(', ')}});
+
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!DL)return;
  if(b.id==='dAdd'){const v=$('#dAddSel').value;if(!v)return;const [prefix,name]=v.split('|');DL={...DL,...dRead()};DL.destinations.push({prefix,name,enabled:true,trunks:[]});dRender();return}
  if(b.dataset.ddel){DL={...DL,...dRead()};DL.destinations.splice(+b.dataset.ddel,1);dRender();return}
+ if(b.id==='dFraud'){const have=new Set($('#dBlocked').value.split(/[\s,;]+/).filter(Boolean));(DL.fraud_prefixes||[]).forEach(p=>have.add(p));$('#dBlocked').value=[...have].sort().join('\n');return}
  if(b.id==='dSave'){api('/api/pbx/dialing',{method:'POST',body:JSON.stringify({value:dRead()})}).then(d=>{DL=d;dRender();say('#dMsg','Saved. The phone system uses it within a minute.',true)}).catch(err=>say('#dMsg',err.message));return}
  if(b.id==='rcGo'){api('/api/pbx/route-check?number='+encodeURIComponent($('#rcN').value)).then(r=>{const o=$('#rcOut');o.className='msgline '+(r.ok?'ok':'bad');
    o.innerHTML=esc(r.detail)+(r.trunks?'<br>'+r.trunks.map(t=>`${esc(t.name)}: sent as <b>${esc(t.sends)}</b> · ${esc(t.status)}`).join('<br>'):'')}).catch(err=>say('#rcOut',err.message))}});
@@ -488,7 +533,7 @@ const perms=()=>{const can=D.can;
  $('#s-features .card').classList.toggle('ro',!can.features);
  $('#who').textContent=can.routing?(can.features?'You can change everything here.':'You can change routing, queues, ring groups, hours, blocklist and speed dials. Features are for administrators.')
   :`You can change phone settings, queue skill levels and ring group members for ${can.team?'your team ('+can.team+')':'agents'}. Other settings are shown read-only.`};
-const renderAll=()=>{if(D.can.features){$$('[data-admin]').forEach(a=>a.hidden=false);loadTrunks().catch(e=>say('#trunkMsg',e.message));dLoad().catch(e=>say('#dMsg',e.message))}renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
+const renderAll=()=>{if(D.can.features){$$('[data-admin]').forEach(a=>a.hidden=false);loadTrunks().catch(e=>say('#trunkMsg',e.message));dLoad().catch(e=>say('#dMsg',e.message));eLoad()}renderExt();renderNums();renderQueues();renderGroups();renderHours();renderFeatures();renderLists();perms()};
 const load=quiet=>api('/api/pbx').then(d=>{D=d;C=JSON.parse(JSON.stringify(d.config));if(!quiet)renderAll();else{renderQueues();renderExt()}
  $('#conn').textContent=d.connected?'FastPay Blue connected':'FastPay Blue not connected yet (practice)';});
 const show=h=>{const id=(h||(D&&D.can.features?'#start':'#ext')).slice(1);$$('.sec').forEach(s=>s.hidden=s.id!=='s-'+id);$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id))};

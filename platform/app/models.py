@@ -4,12 +4,24 @@ from datetime import date, datetime
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .db import Base
+from .db import Base, Tenanted
 
 TENANT = "fastpay"
 
 
-class User(Base):
+class Tenant(Base):
+    """8.4.7: one company (or brand / business unit) on this installation. Every other table carries its id in tenant_id and
+    every query is limited to the signed-in person's tenant (app/db.py). Settings, numbers, carriers, queues, branding, time zone,
+    currency, hours, holidays, email server and dialing rules are all per tenant."""
+    __tablename__ = "tenants"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)        # short slug, e.g. "fastpay"
+    name: Mapped[str] = mapped_column(String(120))
+    domain: Mapped[str | None] = mapped_column(String(253), unique=True)  # sign-in page host name for this tenant's branding
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class User(Tenanted, Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
@@ -38,7 +50,7 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(254))  # migration 0008: voicemail, missed calls, password reset
 
 
-class Customer(Base):
+class Customer(Tenanted, Base):
     __tablename__ = "customers"
     id: Mapped[str] = mapped_column(String(20), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
@@ -75,7 +87,7 @@ class Customer(Base):
     __table_args__ = (Index("ix_customers_account", "tenant_id", "account_status"), Index("ix_customers_kyc", "tenant_id", "kyc_status", "kyc_expiry"))
 
 
-class Call(Base):
+class Call(Tenanted, Base):
     __tablename__ = "calls"
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
@@ -100,7 +112,7 @@ class Call(Base):
     __table_args__ = (Index("ix_calls_time", "tenant_id", "started_at"),)
 
 
-class Case(Base):
+class Case(Tenanted, Base):
     __tablename__ = "cases"
     id: Mapped[str] = mapped_column(String(20), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
@@ -118,7 +130,7 @@ class Case(Base):
     __table_args__ = (Index("ix_cases_status", "tenant_id", "status", "due_at"),)
 
 
-class TransferSnapshot(Base):
+class TransferSnapshot(Tenanted, Base):
     """Last known Fastpay Connect status of transfers the contact center has looked at or watches."""
     __tablename__ = "transfer_snapshots"
     ref: Mapped[str] = mapped_column(String(30), primary_key=True)
@@ -137,7 +149,7 @@ class TransferSnapshot(Base):
     ip_address: Mapped[str | None] = mapped_column(String(45))
 
 
-class ServiceRequest(Base):
+class ServiceRequest(Tenanted, Base):
     """Refund / reversal / cancel / hold requests that need a second person to approve."""
     __tablename__ = "service_requests"
     id: Mapped[str] = mapped_column(String(20), primary_key=True)
@@ -155,7 +167,7 @@ class ServiceRequest(Base):
     decision_note: Mapped[str | None] = mapped_column(String(200))
 
 
-class AuditLog(Base):
+class AuditLog(Tenanted, Base):
     """Append-only. The app never updates or deletes rows; in Postgres the app role has INSERT/SELECT only (see infra)."""
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -169,19 +181,20 @@ class AuditLog(Base):
     ip: Mapped[str | None] = mapped_column(String(45))
 
 
-class Setting(Base):
+class Setting(Tenanted, Base):
     """Runtime configuration edited by administrators (thresholds, weights, AI provider...)."""
     __tablename__ = "settings"
+    tenant_id: Mapped[str] = mapped_column(String(40), primary_key=True, default=TENANT)   # 8.4.7: one row per tenant and key
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
     value: Mapped[dict] = mapped_column(JSON)
     updated_by: Mapped[str | None] = mapped_column(String(80))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
-class CaseNote(Base):
+class CaseNote(Tenanted, Base):
     __tablename__ = "case_notes"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     author: Mapped[str] = mapped_column(String(80))
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -189,7 +202,7 @@ class CaseNote(Base):
     text: Mapped[str] = mapped_column(Text)
 
 
-class WatchlistEntry(Base):
+class WatchlistEntry(Tenanted, Base):
     __tablename__ = "watchlist_entries"
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
@@ -209,7 +222,7 @@ class WatchlistEntry(Base):
     __table_args__ = (Index("ix_watchlist_ref", "source", "reference", unique=True),)
 
 
-class ScreeningHit(Base):
+class ScreeningHit(Tenanted, Base):
     __tablename__ = "screening_hits"
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
@@ -227,7 +240,7 @@ class ScreeningHit(Base):
     case_id: Mapped[str | None] = mapped_column(ForeignKey("cases.id"))
 
 
-class AdverseMediaFinding(Base):
+class AdverseMediaFinding(Tenanted, Base):
     """A news article, court record or regulator notice about a customer (migration 0005). A person decides every outcome."""
     __tablename__ = "adverse_media_findings"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -255,7 +268,7 @@ class AdverseMediaFinding(Base):
     __table_args__ = (Index("ix_adverse_media_ref", "customer_id", "ref", unique=True),)
 
 
-class Alert(Base):
+class Alert(Tenanted, Base):
     """AML monitoring and fraud alerts. A person decides every outcome."""
     __tablename__ = "alerts"
     id: Mapped[str] = mapped_column(String(20), primary_key=True)
@@ -276,9 +289,10 @@ class Alert(Base):
     dedupe_key: Mapped[str] = mapped_column(String(120), unique=True)
 
 
-class RiskAssessment(Base):
+class RiskAssessment(Tenanted, Base):
     __tablename__ = "risk_assessments"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), index=True)
     score: Mapped[float] = mapped_column(Float)
     level: Mapped[str] = mapped_column(String(10))
@@ -291,9 +305,10 @@ class RiskAssessment(Base):
     override_reason: Mapped[str | None] = mapped_column(Text)
 
 
-class KycDocument(Base):
+class KycDocument(Tenanted, Base):
     __tablename__ = "kyc_documents"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), index=True)
     doc_type: Mapped[str] = mapped_column(String(30))  # passport | national_id | driving_licence | residence_permit | proof_of_address | business_registration | other
     doc_number: Mapped[str | None] = mapped_column(String(40), index=True)
@@ -309,7 +324,7 @@ class KycDocument(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
-class IdvSession(Base):
+class IdvSession(Tenanted, Base):
     """One identity-verification request to the vendor (migration 0005)."""
     __tablename__ = "idv_sessions"
     id: Mapped[str] = mapped_column(String(30), primary_key=True)
@@ -327,7 +342,7 @@ class IdvSession(Base):
     case_id: Mapped[str | None] = mapped_column(ForeignKey("cases.id"))
 
 
-class VoiceSession(Base):
+class VoiceSession(Tenanted, Base):
     """One call (or test conversation) handled by the AI voice agent (migration 0005)."""
     __tablename__ = "voice_sessions"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)  # the AudioSocket UUID Asterisk sends
@@ -350,9 +365,10 @@ class VoiceSession(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-class KycReview(Base):
+class KycReview(Tenanted, Base):
     __tablename__ = "kyc_reviews"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), index=True)
     review_type: Mapped[str] = mapped_column(String(20))  # initial | periodic | edd | document_expiry
     status: Mapped[str] = mapped_column(String(30), default="open")  # open | awaiting_second_approval | approved | rejected
@@ -366,7 +382,7 @@ class KycReview(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
-class KnowledgeDoc(Base):
+class KnowledgeDoc(Tenanted, Base):
     __tablename__ = "knowledge_docs"
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
@@ -384,19 +400,21 @@ class KnowledgeDoc(Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-class KnowledgeChunk(Base):
+class KnowledgeChunk(Tenanted, Base):
     __tablename__ = "knowledge_chunks"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     doc_id: Mapped[int] = mapped_column(ForeignKey("knowledge_docs.id"), index=True)
     idx: Mapped[int] = mapped_column(Integer)
     heading: Mapped[str | None] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text)
 
 
-class AiCallLog(Base):
+class AiCallLog(Tenanted, Base):
     """Every AI request: who, why, which model and prompt version, cost drivers, outcome. No raw personal data is stored here."""
     __tablename__ = "ai_call_log"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     username: Mapped[str] = mapped_column(String(80))
     purpose: Mapped[str] = mapped_column(String(40))
@@ -411,9 +429,10 @@ class AiCallLog(Base):
     human_feedback: Mapped[str | None] = mapped_column(String(20))  # accepted | edited | rejected
 
 
-class ReportSchedule(Base):
+class ReportSchedule(Tenanted, Base):
     __tablename__ = "report_schedules"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     report_id: Mapped[str] = mapped_column(String(40))
     params: Mapped[dict] = mapped_column(JSON, default=dict)
     frequency: Mapped[str] = mapped_column(String(10))  # daily | weekly | monthly
@@ -427,9 +446,10 @@ class ReportSchedule(Base):
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-class ReportRun(Base):
+class ReportRun(Tenanted, Base):
     __tablename__ = "report_runs"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     schedule_id: Mapped[int | None] = mapped_column(ForeignKey("report_schedules.id"))
     report_id: Mapped[str] = mapped_column(String(40))
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -438,7 +458,7 @@ class ReportRun(Base):
     delivery: Mapped[str] = mapped_column(String(120))  # e.g. "stored; email not connected"
 
 
-class IvrFlow(Base):
+class IvrFlow(Tenanted, Base):
     """A versioned IVR call flow. Only one version is published at a time; publishing needs a second person."""
     __tablename__ = "ivr_flows"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -454,7 +474,7 @@ class IvrFlow(Base):
     change_note: Mapped[str | None] = mapped_column(String(300))
 
 
-class IvrSession(Base):
+class IvrSession(Tenanted, Base):
     __tablename__ = "ivr_sessions"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT)
@@ -474,7 +494,7 @@ class IvrSession(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-class LiveCall(Base):
+class LiveCall(Tenanted, Base):
     """Calls in progress on FastPay Blue, kept up to date by the dialplan's call events (FastAGI). Removed at hang-up."""
     __tablename__ = "live_calls"
     uniqueid: Mapped[str] = mapped_column(String(80), primary_key=True)
@@ -496,7 +516,7 @@ class LiveCall(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
-class EmailOutbox(Base):
+class EmailOutbox(Tenanted, Base):
     """Every email the platform sends (app/mailer.py): queued, sent by the jobs service, retried with back-off. Migration 0008."""
     __tablename__ = "email_outbox"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -515,10 +535,11 @@ class EmailOutbox(Base):
     ref: Mapped[str | None] = mapped_column(String(120))
 
 
-class PasswordReset(Base):
+class PasswordReset(Tenanted, Base):
     """One-use password reset links sent by email. Only a hash of the token is stored. Migration 0008."""
     __tablename__ = "password_resets"
     id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -527,7 +548,7 @@ class PasswordReset(Base):
     ip: Mapped[str | None] = mapped_column(String(45))
 
 
-class Conversation(Base):
+class Conversation(Tenanted, Base):
     """One thread with one customer on one channel (WhatsApp, Telegram, email). Migration 0009, app/channels.py."""
     __tablename__ = "conversations"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -548,13 +569,13 @@ class Conversation(Base):
     case_id: Mapped[str | None] = mapped_column(String(20))
 
 
-class ChannelMessage(Base):
+class ChannelMessage(Tenanted, Base):
     """A message in a conversation, in or out. Outgoing ones are retried like emails. Migration 0009."""
     __tablename__ = "channel_messages"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
     conversation_id: Mapped[str] = mapped_column(String(32), ForeignKey("conversations.id"), index=True)
-    direction: Mapped[str] = mapped_column(String(3))                   # in | out | note
+    direction: Mapped[str] = mapped_column(String(4))                   # in | out | note (8.4.7: was 3, too short for "note" on PostgreSQL)
     body: Mapped[str] = mapped_column(Text, default="")
     attachments: Mapped[list | None] = mapped_column(JSON)              # [{name, size, type}] under CC_STORAGE_DIR/channels/<id>/
     author: Mapped[str | None] = mapped_column(String(80))              # username for out and note
@@ -566,3 +587,49 @@ class ChannelMessage(Base):
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class OutboundCall(Tenanted, Base):
+    """8.4.7: every outside call an agent places, as the platform allowed it (app/dialing_policy.py): who, where, which rate and
+    limit, and its cost once it ends. Live rows (ended_at empty) are the concurrent calls the limits count; their running cost
+    counts against the budgets, and the spend watchdog cuts calls that would overrun a budget."""
+    __tablename__ = "outbound_calls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    uniqueid: Mapped[str] = mapped_column(String(64), index=True)
+    channel: Mapped[str | None] = mapped_column(String(120))
+    username: Mapped[str | None] = mapped_column(String(80), index=True)
+    role: Mapped[str | None] = mapped_column(String(20))
+    department: Mapped[str | None] = mapped_column(String(60))
+    queues: Mapped[str | None] = mapped_column(String(200))
+    number: Mapped[str] = mapped_column(String(20))
+    country: Mapped[str | None] = mapped_column(String(2))
+    prefix: Mapped[str | None] = mapped_column(String(10))
+    carrier: Mapped[str | None] = mapped_column(String(80))
+    rate_per_min: Mapped[float] = mapped_column(Float, default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    max_seconds: Mapped[int] = mapped_column(Integer, default=0)       # 0 = no limit
+    emergency: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="live")    # live | ended | refused | cut
+    reason: Mapped[str | None] = mapped_column(String(200))
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    billsec: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0)
+    __table_args__ = (Index("ix_outbound_live", "tenant_id", "status", "started_at"),)
+
+
+class Notice(Tenanted, Base):
+    """8.4.7: alerts for supervisors, managers and administrators: emergency calls, budgets at their warning level or used up,
+    fraud locks. Shown at once in the Workspace (polled), also emailed when email alerts are on."""
+    __tablename__ = "notices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    kind: Mapped[str] = mapped_column(String(20))                       # emergency | budget | limit | carrier
+    severity: Mapped[str] = mapped_column(String(10), default="warning")  # info | warning | critical
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str | None] = mapped_column(Text)
+    ref: Mapped[str | None] = mapped_column(String(120), index=True)    # de-duplication key (e.g. budget:user:ana:2026-12-24:80)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    acknowledged_by: Mapped[str | None] = mapped_column(String(80))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime)

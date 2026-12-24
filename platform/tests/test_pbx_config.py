@@ -138,7 +138,8 @@ def test_generated_files_have_no_secrets_and_cover_everything(server, monkeypatc
     assert c.get("/api/telephony/pbx-config").status_code == 401
     b = c.get("/api/telephony/pbx-config", headers={"X-Telephony-Token": "tok"}).json()
     files = b["files"]
-    assert set(files) == {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf"}
+    assert set(files) == {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf",
+                          "fastpay_voicemail_tenants.conf", "fastpay_geolocation.conf"}
     _, aext = ext_of("agent")
     assert phone.sip_password(aext) not in "".join(files.values())                 # passwords never leave the platform
     assert f"password = @@PW:{aext}@@" in files["fastpay_pjsip.conf"]

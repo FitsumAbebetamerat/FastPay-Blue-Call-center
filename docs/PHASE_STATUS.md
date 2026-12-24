@@ -1,4 +1,6 @@
-# Phase status: 24 December 2026 (8.4.6: carriers in any country, SLA clock, Workspace by role)
+# Phase status: 24 December 2026 (8.4.7: tenants, calling policy and spend, emergency calls, exports, languages, licensing)
+
+**8.4.7 (24 Dec 2026):** strict multi-tenancy (ORM filter + PostgreSQL row-level security, per-tenant settings, branding, domain, files, phone-system namespaces); outbound calls to any country decided per call by the platform (rules, limits, budgets, cut-off, alerts); emergency calls with location (PIDF-LO), call-back number and instant alerts; branded Excel/PDF exports; live SLA countdowns; 12 languages (drafts) with right-to-left Arabic; own prompts and hold music, codec licensing checks (docs/LICENSING.md). 208 tests on SQLite and PostgreSQL.
 
 **8.4.6 (24 Dec 2026):** carriers in any country with destinations, number formats, test call and database storage (old pbx.env carriers imported once); outbound dialing by country with blocked prefixes and a call limit; inbound numbers in any format turned into +E.164 with service lines; SLA engine on UTC instants (overnight shifts, daylight saving, holidays) with a server-side calculator; Workspace for agents, supervisors (team, alerts, listen/whisper/barge, move calls) and managers (operations, carriers, routing). 193 platform tests. **Still not built:** emergency-number routing, live carrier test.
 

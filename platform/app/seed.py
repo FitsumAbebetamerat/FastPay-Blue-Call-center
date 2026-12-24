@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import settings_store
 from .models import Call, Case, Customer, ServiceRequest, Setting, TransferSnapshot, User
 from .security import hash_password
 
@@ -43,7 +44,7 @@ def seed(db: Session, demo_password: str, days: int = 90, now: datetime | None =
     now = (now or datetime.utcnow()).replace(microsecond=0)
     pw = hash_password(demo_password)
     # FastPay's own system runs on Ethiopian time (decision 4: new installs default to UTC; this demo is FastPay's)
-    db.add(Setting(key="regional", value={"timezone": "Africa/Addis_Ababa"}, updated_by="seed"))
+    db.add(Setting(tenant_id=settings_store.tenant_of(db, settings_store.TENANT), key="regional", value={"timezone": "Africa/Addis_Ababa"}, updated_by="seed"))
 
     # ---- people ----
     staff = [("agent", "Agent Demo", "agent", "Customer Service", "English,Amharic"),

@@ -129,8 +129,10 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
       <form id="tzForm" class="form2">
         <label class="f">Time zone<input id="tz" list="zones" required autocomplete="off" spellcheck="false" placeholder="e.g. Africa/Addis_Ababa"><datalist id="zones"></datalist></label>
         <label class="f">Clock<select disabled><option>24-hour (17:45)</option></select></label>
+        <label class="f">Currency <span class="mute">(budgets, call costs, exports)</span><select id="cur"></select></label>
+        <label class="f">Default language <span class="mute">(people can pick their own)</span><select id="lang"></select></label>
       </form>
-      <button form="tzForm" id="tzSave">Save time zone</button>
+      <button form="tzForm" id="tzSave">Save time zone, currency and language</button>
       <p class="mute" style="margin-top:12px">Business hours and holidays on the Phone system page follow this zone within a minute.</p>
     </section>
     <section class="card" aria-labelledby="hBr"><h2 id="hBr">Product name and branding</h2>
@@ -140,6 +142,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
         <label class="f">Short name (start of the product name)<input name="short_name" required maxlength="80"></label>
         <label class="f">Company<input name="company_name" required maxlength="80"></label>
         <label class="f">Brand colour<input name="primary_color" type="color"></label>
+        <label class="f">Accent colour<input name="accent_color" type="color"></label>
         <label class="f">Logo (PNG, SVG, JPEG or WebP, up to 200 KB)<input id="logo" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp"></label>
         <label class="f">&nbsp;<button type="button" class="ghost" id="noLogo">Remove logo</button></label>
       </form>
@@ -148,6 +151,31 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     </section>
    </div>
 
+   <section class="card" id="tenants" aria-labelledby="hTn" style="margin-top:16px" hidden>
+     <h2 id="hTn">Tenants</h2>
+     <p class="mute">Companies, brands or business units on this installation. Each tenant's data, numbers, carriers, settings and files are kept apart (every query is limited to the signed-in person's tenant). Each tenant's own administrators set its branding, time zone, currency, hours, holidays and email server.</p>
+     <div class="scroll"><table><thead><tr><th>Id</th><th>Name</th><th>Sign-in domain</th><th>Staff</th><th>Status</th><th></th></tr></thead><tbody id="tnRows"></tbody></table></div>
+     <h3 style="font-size:15px;margin:16px 0 6px">New tenant</h3>
+     <form id="tnForm" class="form2" autocomplete="off">
+       <label class="f">Id (lower case, e.g. acme-remit)<input name="id" required pattern="[a-z][a-z0-9-]{1,38}[a-z0-9]"></label>
+       <label class="f">Name<input name="name" required maxlength="120"></label>
+       <label class="f">Sign-in domain (optional)<input name="domain" placeholder="cc.acme-remit.com"></label>
+       <label class="f">Time zone<input name="timezone" list="zones" value="UTC"></label>
+       <label class="f">Currency<select name="currency" id="tnCur"></select></label>
+       <label class="f">Language<select name="language" id="tnLang"></select></label>
+       <label class="f">First administrator's user name<input name="admin_username" required></label>
+       <label class="f">Their name<input name="admin_name"></label>
+       <label class="f">Their email<input name="admin_email" type="email"></label>
+     </form>
+     <button form="tnForm" style="margin-top:12px">Create tenant</button>
+     <div id="tnOut" role="status" style="margin-top:10px"></div>
+   </section>
+   <section class="card" id="languages" aria-labelledby="hLg" style="margin-top:16px">
+     <h2 id="hLg">Languages</h2>
+     <p class="mute">Pages, report exports and emails in each person's language (they choose on My account; the default is above). Arabic pages are right to left. The shipped translations are drafts: download a language as CSV, have a native speaker complete and correct it, and upload it back; your wording then replaces the draft for your organisation only. IVR prompts: Phone system › IVR (voice files where a voice exists).</p>
+     <div class="scroll"><table><thead><tr><th>Language</th><th>Translated</th><th>Voice prompts</th><th>Translators' file</th></tr></thead><tbody id="lgRows"></tbody></table></div>
+     <div id="lgOut" role="status" class="mute" style="margin-top:8px"></div>
+   </section>
    <section class="card" id="email" aria-labelledby="hEm" style="margin-top:16px">
     <div class="emhead"><h2 id="hEm">Email</h2><span class="pill" id="emState"></span><span class="mute" id="emStats"></span></div>
     <p class="mute">Every email the system sends goes through here: voicemail with the recording, missed calls, alerts (compliance and phone carriers), scheduled reports and password reset. Messages wait in a queue and are retried automatically if the mail server is down. Passwords and tokens are stored encrypted and never shown again.</p>
@@ -286,16 +314,38 @@ const preview=()=>{const f=new FormData($('#brForm')),n=f.get('product_name')||'
 const load=async()=>{S=await ccFetch('/api/system/regional');zone=S.timezone;
   $('#zones').innerHTML=S.zones.map(z=>`<option value="${esc(z)}">`).join('');$('#tz').value=S.timezone;
   $('#zoneLine').textContent=`${S.timezone} · UTC${S.utc_offset.slice(0,3)}:${S.utc_offset.slice(3)} · ${S.now_local.slice(0,10)}`;
-  const b=S.brand,f=$('#brForm');f.product_name.value=b.name;f.short_name.value=b.short;f.company_name.value=b.company;f.primary_color.value=b.color;logo=b.logo||null;preview();
+  const b=S.brand,f=$('#brForm');f.product_name.value=b.name;f.short_name.value=b.short;f.company_name.value=b.company;f.primary_color.value=b.color;f.accent_color.value=b.accent||'#0f766e';logo=b.logo||null;preview();
+  try{const T=await ccFetch('/api/tenant');const L=Object.entries(T.languages).map(([k,v])=>`<option value="${k}">${esc(v.name)} · ${esc(v.native)}</option>`).join('');
+   $('#lang').innerHTML=L;$('#lang').value=S.language||'en';$('#tnLang').innerHTML=L;
+   const C=(S.currencies||['USD']).map(c=>`<option>${c}</option>`).join('');$('#cur').innerHTML=C;$('#cur').value=S.currency||'USD';$('#tnCur').innerHTML=C;
+   if(T.platform_admin){$('#tenants').hidden=false;tnLoad()}}catch(e){}
   if(!S.can_edit)document.querySelectorAll('input,select,button').forEach(e=>e.disabled=true)};
 $('#tzForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#tz').value.trim();if(!S.zones.includes(v)){toast('Pick a zone from the list, e.g. Africa/Addis_Ababa');return}
-  try{await ccFetch('/api/system/regional',{method:'POST',body:JSON.stringify({value:{timezone:v}})});toast('Time zone saved. Reloading…');setTimeout(()=>location.reload(),900)}catch(err){toast(err.message)}});
+  try{await ccFetch('/api/system/regional',{method:'POST',body:JSON.stringify({value:{timezone:v,currency:$('#cur').value,language:$('#lang').value}})});toast('Time zone saved. Reloading…');setTimeout(()=>location.reload(),900)}catch(err){toast(err.message)}});
 $('#brForm').addEventListener('input',preview);
 $('#logo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>200000){toast('Logo must be 200 KB or smaller');e.target.value='';return}
   const r=new FileReader();r.onload=()=>{logo=r.result;preview()};r.readAsDataURL(f)});
 $('#noLogo').addEventListener('click',()=>{logo=null;$('#logo').value='';preview()});
 $('#brForm').addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));delete v.logo;v.logo_data=logo||'';
   try{await ccFetch('/api/system/branding',{method:'POST',body:JSON.stringify({value:v})});toast('Branding saved. Reloading…');setTimeout(()=>location.reload(),900)}catch(err){toast(err.message)}});
+/* ---------------- languages */
+const lgLoad=async()=>{try{const L=await ccFetch('/api/i18n/languages');$('#lgRows').innerHTML=L.languages.map(l=>`<tr><td><b>${esc(l.native)}</b> · ${esc(l.name)}${l.dir==='rtl'?' (right to left)':''}</td>
+ <td>${l.code==='en'?'Source':`${l.pct}% <span class="mute">(${l.strings} of ${l.of}) · draft</span>`}</td><td>${l.voice_prompts?'Generated voice':'Record in a studio'}</td>
+ <td>${l.code==='en'?'':`<a href="/api/i18n/catalog/${l.code}.csv">Download CSV</a> · <label style="cursor:pointer;color:var(--brand)">Upload<input type="file" accept=".csv,text/csv" data-lgup="${l.code}" hidden></label>`}</td></tr>`).join('')}catch(e){}};
+document.addEventListener('change',async e=>{const i=e.target.closest('[data-lgup]');if(!i||!i.files[0])return;const fd=new FormData();fd.append('file',i.files[0]);
+ try{const r=await fetch('/api/i18n/catalog/'+i.dataset.lgup,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}});const j=await r.json();
+  $('#lgOut').textContent=r.ok?`${j.strings} translations saved for ${i.dataset.lgup}.`:(j.error||'Upload failed');lgLoad()}catch(err){$('#lgOut').textContent=err.message}});
+lgLoad();
+/* ---------------- tenants (platform administrator) */
+const tnLoad=async()=>{const r=await ccFetch('/api/tenants');$('#tnRows').innerHTML=r.tenants.map(t=>`<tr><td><b>${esc(t.id)}</b>${t.default?' <span class="mute">default</span>':''}</td><td>${esc(t.name)}</td><td>${esc(t.domain||'')}</td><td>${t.staff}</td><td>${t.active?'Active':'<b style="color:#b42318">Suspended</b>'}</td>
+ <td>${t.default?'':`<button class="ghost" data-tn="${esc(t.id)}" data-on="${t.active?0:1}">${t.active?'Suspend':'Reactivate'}</button>`}</td></tr>`).join('')};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-tn]');if(!b)return;
+ try{await ccFetch('/api/tenants/'+encodeURIComponent(b.dataset.tn),{method:'POST',body:JSON.stringify({active:b.dataset.on==='1'})});toast(b.dataset.on==='1'?'Reactivated':'Suspended: its people are signed out');tnLoad()}catch(err){toast(err.message)}});
+$('#tnForm').addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
+ try{const r=await ccFetch('/api/tenants',{method:'POST',body:JSON.stringify({id:v.id,name:v.name,domain:v.domain||null,timezone:v.timezone,currency:v.currency,language:v.language,
+   admin:{username:v.admin_username,full_name:v.admin_name,email:v.admin_email}})});
+  $('#tnOut').innerHTML=`<p><b>Tenant ${esc(r.id)} created.</b> First administrator <b>${esc(r.admin)}</b>, one-time password: <code>${esc(r.one_time_password)}</code></p><p class="mute">${esc(r.note)} It is not shown again.</p>`;e.target.reset();tnLoad()}
+ catch(err){$('#tnOut').innerHTML=`<p style="color:#b42318">${esc(err.message)}</p>`}});
 /* ---------------- email */
 let E=null;
 const FEAT={voicemail:'Voicemail (with recording)',missed_calls:'Missed calls',alerts:'Alerts',reports:'Scheduled reports',password_reset:'Password reset'};

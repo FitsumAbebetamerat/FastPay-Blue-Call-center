@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 from . import access, mailer, regional, settings_store
 from .api_v2 import telephony_auth
 from .db import get_db
+from . import settings_store
 from .models import EmailOutbox, PasswordReset, User
-from .security import audit, require
+from .security import host_tenant, audit, require
 
 router = APIRouter(prefix="/api")
 pages = APIRouter()
@@ -82,11 +83,11 @@ def put_template(kind: str, request: Request, value: dict = Body(..., embed=True
         except mailer.Invalid as e:
             raise HTTPException(422, str(e))
     from .models import Setting
-    row = db.get(Setting, "email_templates")
+    row = settings_store._row(db, "email_templates")
     if row:
         row.value, row.updated_by = saved, user.username       # replace (put() merges, which can't remove a reset template)
     else:
-        db.add(Setting(key="email_templates", value=saved, updated_by=user.username))
+        db.add(Setting(tenant_id=settings_store.tenant_of(db, settings_store.TENANT), key="email_templates", value=saved, updated_by=user.username))
     audit(db, user, "setting_changed", "email_templates", f"{kind}: {'reset to default' if value.get('reset') else 'changed'}", _ip(request))
     db.commit()
     return _state(db)
@@ -149,7 +150,8 @@ def _ip_limited(ip: str | None, most: int = 10) -> bool:
 
 
 @pages.get("/forgot", include_in_schema=False)
-def forgot_page(db: Session = Depends(get_db)):
+def forgot_page(request: Request, db: Session = Depends(get_db)):
+    host_tenant(db, request)
     c = mailer.cfg(db)
     if not (c["enabled"] and c["features"].get("password_reset") and c.get("public_url")):
         return _page(db, "Forgot your password?", "<p>Password reset by email isn't switched on here. Ask your administrator to reset it on Staff &amp; access.</p><p><a href='/login'>Back to sign in</a></p>")
@@ -160,6 +162,7 @@ def forgot_page(db: Session = Depends(get_db)):
 
 @pages.post("/forgot", include_in_schema=False)
 def forgot(request: Request, who: str = Form(...), db: Session = Depends(get_db)):
+    host_tenant(db, request)
     done = _page(db, "Check your email", f"<p>If that matches an account with an email address, a link is on its way. It works once, within {RESET_MINUTES} minutes.</p>"
                                          "<p>Nothing arrived? Check spam, or ask your administrator.</p><p><a href='/login'>Back to sign in</a></p>")
     c = mailer.cfg(db)
@@ -179,7 +182,8 @@ def forgot(request: Request, who: str = Form(...), db: Session = Depends(get_db)
         return done
     token = secrets.token_urlsafe(32)
     db.add(PasswordReset(user_id=u.id, token_hash=hashlib.sha256(token.encode()).hexdigest(), expires_at=datetime.utcnow() + timedelta(minutes=RESET_MINUTES), ip=_ip(request)))
-    mailer.queue(db, "password_reset", [mailer.user_email(u)], {"name": u.full_name, "username": u.username, "link": f"{c['public_url']}/reset?t={token}",
+    from . import i18n
+    mailer.queue(db, "password_reset", [mailer.user_email(u)], {"_lang": i18n.lang_of(db, u), "name": u.full_name, "username": u.username, "link": f"{c['public_url']}/reset?t={token}",
                                                                  "expires_minutes": RESET_MINUTES}, ref=f"reset:{u.id}")
     audit(db, u, "password_reset_requested", u.username, "link emailed", _ip(request))
     db.commit()
@@ -190,7 +194,10 @@ def forgot(request: Request, who: str = Form(...), db: Session = Depends(get_db)
 def _reset_row(db: Session, token: str) -> PasswordReset | None:
     if not token or len(token) > 100:
         return None
-    r = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == hashlib.sha256(token.encode()).hexdigest()))
+    r = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == hashlib.sha256(token.encode()).hexdigest())
+                  .execution_options(all_tenants=True))
+    from . import db as dbm
+    dbm.scope(db, r.tenant_id if r is not None else settings_store.TENANT)    # the link works on any of the tenant's addresses
     if not r or r.used_at or r.expires_at < datetime.utcnow():
         return None
     return r

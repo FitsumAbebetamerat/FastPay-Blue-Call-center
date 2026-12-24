@@ -138,7 +138,7 @@ pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;paddin
 <div class="toast" id="toast" role="status"></div>
 <script>
 {
-const TABS=[['modules','Modules'],['priorities','Priorities & SLA'],['calendar','Working calendar'],['phases','Phases & days'],['reviews','KYC review periods'],['approvals','Human approvals'],['routing','Call routing'],['apisetup','API setup'],['log','Change log & export']];
+const TABS=[['calling','Calling policy & spend'],['modules','Modules'],['priorities','Priorities & SLA'],['calendar','Working calendar'],['phases','Phases & days'],['reviews','KYC review periods'],['approvals','Human approvals'],['routing','Call routing'],['apisetup','API setup'],['log','Change log & export']];
 const PR=['P1','P2','P3','P4'];
 const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DEF=()=>({
@@ -464,11 +464,78 @@ const calc=async()=>{const o=$('#cOut');if(!o)return;const c=S.cats[$('#cCat').v
  catch(err){if(seq===calcSeq)o.innerHTML=`<p class="warn">${esc(err.message)}</p>`;return}
  if(seq!==calcSeq)return;
  const zones=[[myZone,'Your browser'],[r.zone,'Business calendar'],['UTC','UTC']].filter((z,i,a)=>a.findIndex(y=>y[0]===z[0])===i);
- const row=(label,iso,red)=>`<p class="mute" style="margin-top:12px">${label}</p><div class="big" ${red?'style="color:var(--red)"':''}>${esc(fmtIn(iso,myZone))}</div>
+ const row=(label,iso,red)=>`<p class="mute" style="margin-top:12px">${label}</p><div class="big" ${red?'style="color:var(--red)"':''}>${esc(fmtIn(iso,myZone))}</div><div class="mute">From now: <b data-due="${esc(iso)}">${esc(window.ccTime?ccTime.left(iso):'')}</b></div>
   <table class="tzt"><tbody>${zones.map(([z,l])=>`<tr><td>${esc(l)}</td><td>${esc(z)} (${esc(zoneOff(new Date(iso),z))})</td><td>${esc(fmtIn(iso,z))}</td></tr>`).join('')}</tbody></table>`;
  o.innerHTML=`<p><span class="tag ${p.id==='P1'?'red':''}">${esc(p.id)} ${esc(p.name)}</span> · ${esc(c.dept)} · ${p.clock==='24x7'?'clock runs 24/7':`working hours only (${esc(S.cal.start)}–${esc(S.cal.end)} ${esc(r.zone)}, ${r.hours_per_day} h a day)`}</p>
  <p class="mute">Opened ${esc(fmtIn(r.opened_at,myZone))} your time (${esc(myZone)}, ${esc(zoneOff(opened,myZone))}) = ${esc(fmtIn(r.opened_at,'UTC'))} UTC</p>`
   +row('First response by',r.first_response_by)+row(`Escalate to ${esc(p.to)} at`,r.escalate_at)+row(`Resolve by (${days} ${p.clock==='24x7'?'calendar':'working'} day${days>1?'s':''})`,r.due,true)};
+
+
+/* ---- 8.4.7 calling policy & spend (server-side: /api/admin/calling-policy) ---- */
+let CP=null;
+const money=(v,c)=>`${(+v||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})} ${esc(c||'')}`;
+const SCOPES=[['tenant','Whole organisation'],['role','Role'],['department','Department'],['queue','Queue'],['user','Person'],['country','Destination country']];
+const cpTarget=(l,i)=>{const o=(arr,cur)=>arr.map(x=>`<option value="${esc(x[0])}" ${x[0]===cur?'selected':''}>${esc(x[1])}</option>`).join('');
+ const dis=CP.can_edit?'':'disabled';
+ if(l.scope==='tenant')return '<span class="mute">everyone</span>';
+ const lists={role:CP.roles.map(r=>[r,r]),department:CP.departments.map(d=>[d,d]),queue:CP.queues.map(q=>[q,q]),user:CP.users.map(u=>[u.username,`${u.name} (${u.username})`]),
+  country:Object.entries(CP.countries).map(([k,n])=>[k,`${n} (${k})`])}[l.scope]||[];
+ return `<select data-lt="${i}" ${dis} aria-label="Who or what"><option value="">Choose…</option>${o(lists,l.target)}</select>`};
+const cpRuleRows=sc=>{const rs=CP.policy.rules[sc]||{};const dis=CP.can_edit?'':'disabled';
+ return Object.entries(rs).map(([n,r])=>`<tr><td><b>${esc(n)}</b></td><td><input data-ra="${sc}|${esc(n)}" value="${esc((r.allow||[]).join(', '))}" ${dis} placeholder="all allowed destinations" aria-label="Allowed prefixes"></td>
+  <td><input data-rb="${sc}|${esc(n)}" value="${esc((r.block||[]).join(', '))}" ${dis} placeholder="none" aria-label="Blocked prefixes"></td><td>${CP.can_edit?`<button class="ghost" data-rx="${sc}|${esc(n)}">Remove</button>`:''}</td></tr>`).join('')
+  ||'<tr><td colspan="4" class="mute">No rules: the organisation\'s destinations apply.</td></tr>'};
+V.calling=()=>{if(!CP){setTimeout(cpLoad,0);return '<div class="card"><p class="mute">Loading calling policy…</p></div>'}
+ const P=CP.policy,R=CP.rates,SP=CP.spend,c=CP.currency,dis=CP.can_edit?'':'disabled';
+ const bud=SP.budgets.map(b=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(b.label)} · ${b.period==='day'?'today':'this month'}</span><b>${money(b.used,c)} / ${money(b.budget,c)}</b></div>
+  <div style="height:10px;border-radius:6px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.min(100,b.pct)}%;background:${b.pct>=100?'var(--danger)':b.pct>=P.alert_pct?'#d97706':'var(--brand)'}"></div></div></div>`).join('')||'<p class="mute">No budgets set yet.</p>';
+ return `<div class="card"><h2>Spend now</h2><p class="mute">Outside calls priced with the rates below, in ${esc(c)} (the organisation's currency). Live calls count as they run. Updated each time you open this tab.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0">
+   ${[['Today',money(SP.today,c)],['This month',money(SP.month,c)],['Last hour',money(SP.per_hour,c)],['Live outside calls',SP.live_calls],['Refused today',SP.refused_today]].map(([k,v])=>`<div class="card" style="padding:14px"><div class="mute">${k}</div><div style="font-size:22px;font-weight:700">${v}</div></div>`).join('')}</div>${bud}</div>
+ <div class="card" style="margin-top:16px"><h2>Limits</h2><p class="mute">Each call must pass every limit that applies to the caller and the destination. A call is cut when the longest call or a budget runs out (one minute's warning first); at ${P.alert_pct}% of a budget supervisors, managers and administrators get a notice${P.email_alerts?' and an email':''}. 0 = no limit. Emergency numbers are never limited.</p>
+  <table><thead><tr><th>For</th><th>Who / what</th><th>Longest call (min)</th><th>Calls at once</th><th>Daily budget</th><th>Monthly budget</th><th></th></tr></thead><tbody>
+  ${P.limits.map((l,i)=>`<tr><td><select data-ls="${i}" ${dis} aria-label="Scope">${SCOPES.map(([k,n])=>`<option value="${k}" ${k===l.scope?'selected':''}>${n}</option>`).join('')}</select></td><td>${cpTarget(l,i)}</td>
+   ${['max_call_minutes','max_concurrent','daily_budget','monthly_budget'].map(f=>`<td><input type="number" min="0" step="${f.includes('budget')?'0.01':'1'}" data-lf="${i}|${f}" value="${+l[f]||0}" ${dis} style="width:110px" aria-label="${f.replace(/_/g,' ')}"></td>`).join('')}
+   <td>${CP.can_edit?`<button class="ghost" data-lx="${i}">Remove</button>`:''}</td></tr>`).join('')}</tbody></table>
+  ${CP.can_edit?'<button class="ghost" id="lAdd" style="margin-top:8px">Add a limit</button>':''}
+  <div class="gr" style="margin-top:12px"><label class="f">Warning at (% of a budget)<input type="number" min="10" max="99" id="cpPct" value="${P.alert_pct}" ${dis}></label>
+   <label class="f">Email the alerts<select id="cpMail" ${dis}><option value="1" ${P.email_alerts?'selected':''}>Yes (System settings › Email › alert addresses)</option><option value="0" ${P.email_alerts?'':'selected'}>No, notices only</option></select></label></div></div>
+ <div class="card" style="margin-top:16px"><h2>Who may call where</h2><p class="mute">On top of the destinations on Phone system › Outbound dialing. Prefixes like +251 or +2519, separated by commas. A block always wins; an allow list lets only those prefixes through for that role, department, queue or person.</p>
+  ${['role','department','queue','user'].map(sc=>`<h3 style="font-size:15px;margin:14px 0 6px">${{role:'By role',department:'By department',queue:'By queue (members of the queue)',user:'By person'}[sc]}</h3>
+   <table><thead><tr><th>${sc==='user'?'Person':sc[0].toUpperCase()+sc.slice(1)}</th><th>Only these</th><th>Never these</th><th></th></tr></thead><tbody>${cpRuleRows(sc)}</tbody></table>
+   ${CP.can_edit?`<div style="display:flex;gap:8px;margin-top:6px"><select id="rn-${sc}" aria-label="Add a rule for">${({role:CP.roles,department:CP.departments,queue:CP.queues,user:CP.users.map(u=>u.username)}[sc]||[]).filter(x=>!(CP.policy.rules[sc]||{})[x]).map(x=>`<option>${esc(x)}</option>`).join('')}</select><button class="ghost" data-radd="${sc}">Add rule</button></div>`:''}`).join('')}</div>
+ <div class="card" style="margin-top:16px"><h2>Rates</h2><p class="mute">Price per minute by prefix (longest match wins), from your carriers' price lists. Used for spend and budgets.</p>
+  <div class="gr"><label class="f">Any other destination (per minute)<input type="number" min="0" step="0.0001" id="rDef" value="${R.default_per_min}" ${dis}></label>
+   <label class="f">Billing increment<select id="rInc" ${dis}>${[1,6,30,60].map(x=>`<option value="${x}" ${x===R.increment_s?'selected':''}>${x} s</option>`).join('')}</select></label></div>
+  <table><thead><tr><th>Prefix</th><th>Name</th><th>Per minute (${esc(c)})</th><th></th></tr></thead><tbody>
+  ${R.list.map((r,i)=>`<tr><td><input data-rp="${i}" value="${esc(r.prefix)}" ${dis} style="width:110px" aria-label="Prefix"></td><td><input data-rnm="${i}" value="${esc(r.name)}" ${dis} aria-label="Name"></td><td><input type="number" min="0" step="0.0001" data-rpm="${i}" value="${r.per_min}" ${dis} style="width:110px" aria-label="Per minute"></td><td>${CP.can_edit?`<button class="ghost" data-rdx="${i}">Remove</button>`:''}</td></tr>`).join('')}</tbody></table>
+  ${CP.can_edit?'<button class="ghost" id="rAdd" style="margin-top:8px">Add a rate</button>':''}</div>
+ ${CP.can_edit?'<div style="margin:16px 0"><button id="cpSave">Save calling policy</button> <span id="cpMsg" class="mute" role="status"></span></div>':'<p class="mute" style="margin:16px 0">Managers can see the policy and spend; administrators change it.</p>'}
+ <div class="card"><h2>Check a call</h2><p class="mute">What would happen if this person dialled this number now. Nothing is dialled.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="ckU" aria-label="Person">${CP.users.map(u=>`<option value="${esc(u.username)}">${esc(u.name)} (${esc(u.role)})</option>`).join('')}</select><input id="ckN" placeholder="+251 91 123 4567" aria-label="Number"><button class="ghost" id="ckGo">Check</button></div><p id="ckOut" role="status" style="margin-top:8px"></p></div>
+ <div class="card" style="margin-top:16px"><h2>Outside calls today</h2><div id="ocList" class="mute">Loading…</div></div>`};
+const cpLoad=async()=>{try{CP=await ccFetch('/api/admin/calling-policy');if(tab==='calling')render();
+  const oc=await ccFetch('/api/admin/outbound-calls');const el=$('#ocList');if(el)el.innerHTML=oc.calls.length?`<table><thead><tr><th>Time</th><th>Who</th><th>Number</th><th>Result</th><th>Talk</th><th>Cost</th></tr></thead><tbody>${oc.calls.slice(0,100).map(x=>`<tr><td>${esc(new Date(x.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false}))}</td><td>${esc(x.username||'')}</td><td>${esc(x.number)}${x.emergency?' <b class="warn">EMERGENCY</b>':''}</td><td>${esc(x.status)}${x.reason?' · '+esc(x.reason):''}</td><td>${x.billsec}s</td><td>${money(x.cost,x.currency)}</td></tr>`).join('')}</tbody></table>`:'No outside calls yet today.'}
+ catch(e){const m=$('#main');if(m&&tab==='calling')m.innerHTML=`<div class="card"><p class="warn">${esc(e.message)}</p></div>`}};
+const cpRead=()=>{const P=CP.policy;
+ P.limits.forEach((l,i)=>{const s=document.querySelector(`[data-ls="${i}"]`);if(s)l.scope=s.value;const t=document.querySelector(`[data-lt="${i}"]`);l.target=l.scope==='tenant'?'*':(t?t.value:l.target);
+  ['max_call_minutes','max_concurrent','daily_budget','monthly_budget'].forEach(f=>{const e=document.querySelector(`[data-lf="${i}|${f}"]`);if(e)l[f]=+e.value||0})});
+ document.querySelectorAll('[data-ra]').forEach(e=>{const[sc,n]=e.dataset.ra.split('|');P.rules[sc][n].allow=e.value.split(/[\s,;]+/).filter(Boolean)});
+ document.querySelectorAll('[data-rb]').forEach(e=>{const[sc,n]=e.dataset.rb.split('|');P.rules[sc][n].block=e.value.split(/[\s,;]+/).filter(Boolean)});
+ const pc=$('#cpPct');if(pc)P.alert_pct=+pc.value;const pm=$('#cpMail');if(pm)P.email_alerts=pm.value==='1';
+ const R=CP.rates;const d=$('#rDef');if(d)R.default_per_min=+d.value||0;const ic=$('#rInc');if(ic)R.increment_s=+ic.value;
+ R.list.forEach((r,i)=>{const p=document.querySelector(`[data-rp="${i}"]`),n=document.querySelector(`[data-rnm="${i}"]`),m=document.querySelector(`[data-rpm="${i}"]`);if(p)r.prefix=p.value.trim();if(n)r.name=n.value;if(m)r.per_min=+m.value||0})};
+document.addEventListener('click',async e=>{if(tab!=='calling'||!CP)return;const t=e.target;
+ if(t.id==='lAdd'){cpRead();CP.policy.limits.push({scope:'tenant',target:'*',max_call_minutes:0,max_concurrent:0,daily_budget:0,monthly_budget:0});render()}
+ if(t.dataset.lx!==undefined){cpRead();CP.policy.limits.splice(+t.dataset.lx,1);render()}
+ if(t.dataset.radd){cpRead();const sc=t.dataset.radd,n=$('#rn-'+sc).value;if(!n)return;(CP.policy.rules[sc]=CP.policy.rules[sc]||{})[n]={allow:[],block:[]};render()}
+ if(t.dataset.rx){cpRead();const[sc,n]=t.dataset.rx.split('|');delete CP.policy.rules[sc][n];render()}
+ if(t.id==='rAdd'){cpRead();CP.rates.list.push({prefix:'+',name:'',per_min:0});render()}
+ if(t.dataset.rdx!==undefined){cpRead();CP.rates.list.splice(+t.dataset.rdx,1);render()}
+ if(t.id==='cpSave'){cpRead();try{CP=await ccFetch('/api/admin/calling-policy',{method:'POST',body:JSON.stringify({policy:CP.policy,rates:CP.rates})});render();toast('Calling policy saved. It applies to the next call.')}catch(err){$('#cpMsg').textContent=err.message;$('#cpMsg').className='warn'}}
+ if(t.id==='ckGo'){const o=$('#ckOut');o.textContent='Checking…';try{const r=await ccFetch('/api/admin/calling-policy/check?'+new URLSearchParams({number:$('#ckN').value,username:$('#ckU').value}));o.textContent=r.detail;o.className=r.ok?'':'warn'}catch(err){o.textContent=err.message;o.className='warn'}}
+});
+document.addEventListener('change',e=>{if(tab!=='calling'||!CP)return;if(e.target.dataset.ls!==undefined){cpRead();const l=CP.policy.limits[+e.target.dataset.ls];l.target=l.scope==='tenant'?'*':'';render()}});
 
 const render=()=>{
  $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${n}</a>`).join('');

@@ -99,6 +99,15 @@ def unseal(blob: str) -> str:
 
 # ------------------------------------------------------------------ storage
 def stored(db: Session) -> list[dict]:
+    """The session tenant's carriers. A system session working for all tenants (the phone-system bundle) gets every tenant's,
+    each marked with its tenant (8.4.7: the phone system is shared, carriers are per tenant)."""
+    from . import db as dbm
+    if db.info.get("tenant") == dbm.ALL:
+        from .tenants import active_ids
+        out = []
+        for t in active_ids(db) or [settings_store.TENANT]:
+            out += [dict(DEFAULT, **x, tenant=t) for x in settings_store.get(db, "trunks", tenant=t).get("list", [])]
+        return out
     return [dict(DEFAULT, **t) for t in settings_store.get(db, "trunks").get("list", [])]
 
 
@@ -334,6 +343,7 @@ def pjsip(db: Session) -> list[str]:
         e, a = endpoint(t), t["auth"] != "ip"
         out += [f"; {t['name']} ({PRESETS[t['provider']]['label']})", f"[{e}]", "type = endpoint", f"transport = transport-{t['transport']}",
                 "context = from-trunk", "disallow = all", f"allow = {','.join(t['codecs'])}",
+                "geoloc_outgoing_call_profile = cc-geo-out",     # sends a location only when the call carries one (emergency calls)
                 f"media_encryption = {'sdes' if t['media'] == 'srtp' else 'no'}", "direct_media = no", "rtp_symmetric = yes", "force_rport = yes",
                 "rewrite_contact = yes", "send_pai = yes", "trust_id_inbound = yes", "send_connected_line = no", f"dtmf_mode = {t['dtmf']}",
                 f"aors = {e}", f"from_domain = {t['from_domain'] or t['host']}"]
@@ -375,47 +385,52 @@ def _dial_block(ts: list[dict], label: str) -> list[str]:
     return out + [" same => n,Set(DIALSTATUS=CHANUNAVAIL)", " same => n,Return()", ""]
 
 
+def tenant_dialplan(db: Session, sfx: str = "") -> list[str]:
+    """cc-dial-out<sfx>: this tenant's outbound trunks in failover order (call forwarding and ring-group members outside)."""
+    ts = [t for t in active(db) if t["outbound"]]
+    return [f"[cc-dial-out{sfx}]", "; ARG1 = number (E.164), ARG2 = ring seconds, ARG3 = Dial() options. Sets DIALSTATUS; CHANUNAVAIL if no trunk could take it.",
+            "exten => s,1,NoOp(Outbound ${ARG1}: " + (", ".join(t["name"] for t in ts) or "no trunk enabled") + ")"] + _dial_block(ts, "next")
+
+
 def dialplan(db: Session) -> list[str]:
-    """cc-dial-out: every enabled outbound trunk in failover order (call forwarding). cc-out-N: the trunks that carry destination N.
-    cc-outbound: the destinations agents may call (Phone system > Outbound dialing); everything else is refused.
+    """Kept for callers of the old name: this tenant's part and the shared part."""
+    return tenant_dialplan(db) + global_dialplan(db)
+
+
+def global_dialplan(db: Session) -> list[str]:
+    """Shared by every tenant (8.4.7).
+    cc-outbound / cc-out: every outside call asks the platform first (AGI fastpay-outbound, app/dialing_policy.py): destinations,
+    blocked prefixes, rules by role/department/queue/person, calls at once, budgets, longest call, carriers in order and the
+    number in each carrier's format. Refused or platform unreachable = no call (emergency numbers never come here).
     cc-trunk-in / cc-e164: count incoming calls per trunk, refuse those over its limit, and write the called number (DID) and
     the caller's number in E.164 whatever format the carrier uses. cc-trunk-test: one test call through one trunk."""
     from . import dialing
-    tel = settings_store.get(db, "telephony")
-    ts = [t for t in active(db) if t["outbound"]]
-    out = ["[cc-dial-out]", "; ARG1 = number (E.164), ARG2 = ring seconds, ARG3 = Dial() options. Sets DIALSTATUS; CHANUNAVAIL if no trunk could take it.",
-           "exten => s,1,NoOp(Outbound ${ARG1}: " + (", ".join(t["name"] for t in ts) or "no trunk enabled") + ")"] + _dial_block(ts, "next")
-    dests = [d for d in dialing.destinations(tel) if d["enabled"]]
-    for k, d in enumerate(dests):
-        dts = [t for t in ts if carries(t, d["prefix"])]
-        out += [f"[cc-out-{k}]", f"; {d['name']} ({d['prefix']}): " + (", ".join(t["name"] for t in dts) or "no trunk carries it"),
-                "exten => s,1,NoOp(Outbound ${ARG1} to " + re.sub(r"[^A-Za-z0-9 &.-]", "", d["name"]) + ")"] + _dial_block(dts, "next")
-    bl = "|".join(re.escape(p[1:]) for p in dialing.blocked(tel)) or "NONE"
-    mx = int(tel.get("max_outbound_calls") or 0)
-    out += ["[cc-outbound]", "; Outside numbers agents may call: only these destinations; the blocked prefixes never (toll-fraud protection)."]
-    for k, d in sorted(enumerate(dests), key=lambda x: -len(x[1]["prefix"])):
-        pat = "_+1NXXNXXXXXX" if d["prefix"] == "+1" else f"_{d['prefix']}" + "X" * max(1, 7 - len(d["prefix"]) + 1) + "."
-        out.append(f"exten => {pat},1,Gosub(cc-out,s,1(${{EXTEN}},{k}))")
-    home = dialing.cc_of(tel.get("home_country") or "US")
-    if home == "1":
-        out += ["exten => _NXXNXXXXXX,1,Goto(+1${EXTEN},1)                    ; 10 digits from a desk phone", "exten => _1NXXNXXXXXX,1,Goto(+${EXTEN},1)"]
-    elif home:
-        out += [f"exten => _0XXXXXXX.,1,Goto(+{home}${{EXTEN:1}},1)           ; national number from a desk phone"]
-    out += ["exten => _00X.,1,Goto(+${EXTEN:2},1)                          ; international with 00", "",
-            "[cc-out]", "; ARG1 = E.164 number, ARG2 = destination. Checks, records, then tries the destination's trunks.",
-            "exten => s,1,NoOp(Outbound ${ARG1} by ${CHANNEL(endpoint)} · ${CC_CALL_ID})",
-            f' same => n,GotoIf($[${{REGEX("^[+]({bl})" ${{ARG1}})}}]?blocked)', ' same => n,GotoIf($[${LEN(${ARG1})} > 16]?blocked)']
-    if mx:
-        out.append(f" same => n,GotoIf($[${{GROUP_COUNT(out@cc-outbound)}} >= {mx}]?busy)")
-    out += [" same => n,Set(GROUP(cc-outbound)=out)", " same => n,Set(CC_T0=${EPOCH})", " same => n,Set(CC_DIR=out)",
-            " same => n,Set(CC_AGENT_EXT=${CHANNEL(endpoint)})", " same => n,Set(CHANNEL(hangup_handler_push)=cc-report,s,1)",
-            ' same => n,GosubIf($["${RECORD_CALLS}"="yes"]?cc-record,s,1)',
-            " same => n,AGI(${CALL_EVENT},event=dialing,caller=${ARG1},agent_ext=${CC_AGENT_EXT})", " same => n,Set(CDR(userfield)=${CC_CALL_ID})",
-            " same => n,Gosub(cc-out-${ARG2},s,1(${ARG1},60,T))", ' same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL"]?blocked)', " same => n,Hangup()",
-            " same => n(busy),Playback(all-circuits-busy-now)", " same => n,Hangup(34)",
-            " same => n(blocked),Playback(ss-noservice)", " same => n,Hangup()", ""]
+    out = ["[cc-outbound]", "; Outside numbers: the platform decides each call (app/dialing_policy.py). 6+ digits, + or 00.",
+           "exten => _+X.,1,Gosub(cc-out,s,1(${EXTEN}))", " same => n,Hangup()",
+           "exten => _XXXXXX.,1,Gosub(cc-out,s,1(${EXTEN}))", " same => n,Hangup()", "",
+           "[cc-out]", "; ARG1 = the number as dialled. The platform answers with CC_OUT_* (see dialing_policy.decide).",
+           "exten => s,1,NoOp(Outbound ${ARG1} by ${CHANNEL(endpoint)} tenant ${CC_TENANT})",
+           " same => n,Set(CC_OUT_OK=0)", " same => n,Set(CC_OUT_REASON=The platform didn't answer)",
+           " same => n,AGI(${OUT_POLICY},number=${ARG1},ext=${IF($[\"${ARG2}\" != \"\"]?${ARG2}:${CHANNEL(endpoint)})})",
+           ' same => n,GotoIf($["${CC_OUT_OK}" != "1"]?refused)',
+           " same => n,Set(CC_T0=${EPOCH})", " same => n,Set(CC_DIR=out)", " same => n,Set(__CC_OUT_ID=${CC_OUT_ID})",
+           " same => n,Set(CC_AGENT_EXT=${CHANNEL(endpoint)})", " same => n,Set(CHANNEL(hangup_handler_push)=cc-report,s,1)",
+           ' same => n,GosubIf($["${RECORD_CALLS}"="yes"]?cc-record,s,1)',
+           " same => n,AGI(${CALL_EVENT},event=dialing,caller=${CC_OUT_NUMBER},agent_ext=${CC_AGENT_EXT})", " same => n,Set(CDR(userfield)=${CC_CALL_ID})",
+           " same => n,Set(LIMIT_WARNING_FILE=cc-one-minute-left)",
+           ' same => n,Set(OPTS=T${IF($[${CC_OUT_LIMIT} > 0]?L(${CC_OUT_LIMIT}:60000):)})',
+           " same => n,Set(I=1)",
+           " same => n(next),GotoIf($[${I} > ${CC_OUT_N}]?failed)",
+           ' same => n,ExecIf($["${CC_OUT_CID_${I}}" != ""]?Set(CALLERID(num)=${CC_OUT_CID_${I}}):Set(CALLERID(num)=${OUTBOUND_CID}))',
+           " same => n,Set(GROUP(cc-trunks)=${CC_OUT_TRUNK_${I}})",
+           " same => n,Dial(${CC_OUT_DIAL_${I}},60,${OPTS})",
+           ' same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?retry)',
+           " same => n,Hangup()",
+           " same => n(retry),Set(I=$[${I} + 1])", " same => n,Goto(next)",
+           " same => n(failed),Playback(cc-all-carriers-busy)", " same => n,Hangup(34)",
+           " same => n(refused),NoOp(Refused: ${CC_OUT_REASON})", " same => n,Answer()", " same => n,Playback(cc-call-not-allowed)", " same => n,Hangup(21)", ""]
     # inbound: limits and number formats
-    out += ["[cc-trunk-in]", "; Run first for every call from a carrier: counts it against its trunk's limit, then sets CC_DID and the caller's",
+    out += ["", "[cc-trunk-in]", "; Run first for every call from a carrier: counts it against its trunk's limit, then sets CC_DID and the caller's",
             "; number in E.164 (ARG1 = the number the carrier sent). Carriers that write national numbers get their country's code.",
             "exten => s,1,Set(GROUP(cc-trunks)=${CHANNEL(endpoint)})", " same => n,Set(CC_NCC=)"]
     for t in active(db):

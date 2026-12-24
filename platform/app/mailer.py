@@ -231,16 +231,29 @@ def check_template(kind: str, subject: str, body: str) -> dict:
 
 
 def render(db: Session, kind: str, values: dict) -> tuple[str, str]:
+    """The template in the organisation's language (8.4.7) unless an administrator wrote their own; then theirs."""
+    from . import i18n
+    from .mail_i18n import T as TRANSLATED
     from .regional import brand
     t = templates(db)[kind]
+    lang = values.pop("_lang", None) or i18n.lang_of(db)
+    custom = kind in (settings_store.get(db, "email_templates") or {})
+    if not custom and kind in TRANSLATED.get(lang, {}):
+        t = {"subject": TRANSLATED[lang][kind][0], "body": TRANSLATED[lang][kind][1]}
     vals = {"product": brand(db)["name"], **{k: str(v) for k, v in values.items()}}
     sub = lambda s: re.sub(r"\{\{\s*([a-z_]+)\s*\}\}", lambda m: vals.get(m.group(1), ""), s)
     return re.sub(r"[\r\n]+", " ", sub(t["subject"]))[:250], sub(t["body"])
 
 
 # ------------------------------------------------------------------ queue
-def storage() -> Path:
-    p = Path(os.environ.get("CC_STORAGE_DIR", "./storage")) / "outbox"
+def dbm_tenant(db) -> str | None:
+    from .db import tenant_of
+    return tenant_of(db)
+
+
+def storage(tenant: str | None = None) -> Path:
+    from .tenants import root
+    p = root(tenant) / "outbox"
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -260,7 +273,7 @@ def queue(db: Session, kind: str, to: list[str] | str, values: dict, attachments
     mid = uuid.uuid4().hex
     files = []
     if attachments:
-        folder = storage() / mid
+        folder = storage(dbm_tenant(db)) / mid
         folder.mkdir(parents=True, exist_ok=True)
         for name, data in attachments:
             if len(data) > MAX_ATTACH:
@@ -348,7 +361,7 @@ def _mime(db: Session, c: dict, m: EmailOutbox) -> Mime:
 <div style="max-width:560px;margin:0 auto;padding:24px"><div style="font-weight:800;font-size:18px;color:{b['color']};margin-bottom:12px">{_html.escape(b['short'])}</div>
 <div style="background:#fff;border:1px solid #e2e6ec;border-radius:12px;padding:24px">{paras}</div>
 <div style="font-size:12px;color:#5d6573;margin-top:12px">{_html.escape(b['name'])} · automatic message</div></div></body></html>""", subtype="html")
-    folder = storage() / m.id
+    folder = storage(m.tenant_id) / m.id
     for a in m.attachments or []:
         data = (folder / a["name"]).read_bytes()
         main, _, sub = a["type"].partition("/")
@@ -460,7 +473,7 @@ def purge(db: Session, days: int = 30) -> int:
     n = 0
     for m in old:
         if m.attachments:
-            shutil.rmtree(storage() / m.id, ignore_errors=True)
+            shutil.rmtree(storage(m.tenant_id) / m.id, ignore_errors=True)
             m.attachments = []
             n += 1
     return n
@@ -494,6 +507,9 @@ def voicemail(db: Session, raw: bytes) -> dict:
     parts = [int(x) for x in m.group(3).split(":") if x.isdigit()]
     secs = sum(p * 60 ** i for i, p in enumerate(reversed(parts)))      # Asterisk gives m:ss (or h:mm:ss, or seconds)
     owner = next((u for u in db.scalars(select(User).where(User.active.is_(True))) if has_phone(u) and extension(db, u) == box), None)
+    if owner is not None:
+        from . import db as dbm
+        dbm.scope(db, owner.tenant_id)        # the mailbox owner's tenant: its email server, branding and templates
     from .pbx import cfg as pbx_cfg, personal
     to = []
     if owner:
@@ -540,12 +556,14 @@ def alert(db: Session, title: str, severity: str, details: str, link_path: str =
                                                    "link": (base + link_path) if base else link_path}, ref=ref))
 
 
-def report(db: Session, recipients: list[str], title: str, csv_text: str, rows: int, period: str, ref: str) -> bool:
+def report(db: Session, recipients: list[str], title: str, csv_text: str, rows: int, period: str, ref: str,
+           extra: list[tuple[str, bytes]] | None = None) -> bool:
     from .regional import brand, fmt_dt, local_today, tz
     name = re.sub(r"[^A-Za-z0-9]+", "-", brand(db)["short"]).strip("-")
-    fn = f"{name}_{re.sub(r'[^A-Za-z0-9]+', '-', title).strip('-')}_{local_today(tz(db))}.csv"
+    base = f"{name}_{re.sub(r'[^A-Za-z0-9]+', '-', title).strip('-')}_{local_today(tz(db))}"
+    files = [(base + ".csv", ("\ufeff" + csv_text).encode())] + [(f"{base}.{ext}", data) for ext, data in (extra or [])]
     return bool(queue(db, "report", recipients, {"report": title, "rows": rows, "generated_at": fmt_dt(datetime.utcnow(), tz(db)), "period": period},
-                      [(fn, ("\ufeff" + csv_text).encode())], ref=ref))
+                      files, ref=ref))
 
 
 def json_safe(v):

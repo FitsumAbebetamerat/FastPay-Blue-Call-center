@@ -2,6 +2,72 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.4.7 (24 December 2026): tenants, calling policy and spend, emergency calls, exports, languages, licensing
+
+Removes the remaining platform limits in this release: several companies on one installation, outbound calls to any country
+under per-tenant/role/department/queue/person rules and budgets, emergency calls that always get through with the caller's
+address, branded Excel and PDF exports, languages including right-to-left Arabic, and no third-party prompts or codecs.
+
+**Changed**
+- **Tenants.** Every table has a tenant; every database query is limited to the signed-in person's tenant (also UPDATE and
+  DELETE), writes into another tenant are refused, and nothing is readable before sign-in. PostgreSQL row-level security on
+  every tenant table is a second wall (migration 0011). Settings (numbers, carriers, queues, dialing rules, emergency set-up,
+  email server, channels, branding, time zone, currency, language, hours, holidays) are per tenant. Files are stored per
+  tenant. Jobs and the Telegram reader run once per tenant; each tenant has its own WhatsApp callback (`?tenant=`).
+  System settings › Tenants (platform administrator): create a tenant with its first administrator (one-time password), sign-in
+  domain (its own branding on the sign-in page), suspend (its people are signed out at once).
+- **One phone system, many tenants.** Each tenant's queues, ring groups, contexts, mailboxes, pickup groups and parking lot are
+  named apart; phones carry their tenant; staff can only reach their own tenant's extensions, queues, conference rooms,
+  listen-in and pick-up. Numbers set the tenant for inbound calls.
+- **Calling policy and spend** (Admin & API setup › Calling policy & spend): every outside call is decided by the platform
+  before it is dialled (phone system → AGI): destinations or **all countries**, blocked prefixes, allow/block rules per role,
+  department, queue and person, limits on the longest call, calls at once and daily/monthly budgets (tenant, role, department,
+  queue, person, destination country), rates per prefix in the tenant's currency. The call is cut when its time or budget runs
+  out (one-minute warning); at the warning level and when used up, supervisors, managers and administrators get a notice and an
+  email; a watchdog cuts live calls that would overrun a budget. If the platform doesn't answer, the call is refused (emergency
+  calls excepted). Forwarding and follow-me to outside numbers follow the same rules. Check a call; outside calls with cost.
+- **Emergency calling** (Phone system › Emergency calling): locations with dispatchable address, call-back number (the DID
+  registered with the carrier) and emergency carriers; which location each person is at. Emergency numbers (112, 911 and each
+  location's own, e.g. 991/907/939 in Ethiopia) are matched before anything else, skip every rule, budget and limit, work if the
+  platform is down, are sent as the location's own number, carry the call-back number and the civic address as PIDF-LO
+  (RFC 6442), and raise an immediate notice and email. **Ready for live carriers?** checklist.
+- **Exports**: every report as CSV, branded Excel (logo, colours, headers in the person's language, time zone with UTC offset,
+  KPI boxes, filters, frozen header, right-to-left sheets for Arabic) and branded PDF (Noto fonts for Latin, Ethiopic and
+  Arabic). New reports: call detail records, cases (tickets) with SLA, outside calls and spend. Scheduled reports can attach
+  Excel and/or PDF.
+- **SLA countdowns**: live per-second countdowns on Workspace alerts and the SLA calculator, with the deadline in the browser's
+  zone, the organisation's zone and UTC.
+- **Languages**: English, Arabic (right to left), French, Amharic, Afaan Oromo, Tigrinya, Swahili, Hausa, Yoruba, Igbo, Zulu,
+  Wolof. Each person picks their language (My account); the organisation sets the default. Core interface strings ship in all
+  languages as **drafts for native review**; System settings › Languages shows coverage and lets you download a language as CSV
+  for translators and upload it back. Alert, report, password-reset and missed-call emails in French, Arabic, Swahili and
+  Amharic; IVR prompts in French, Arabic and Amharic (drafts).
+- **Licensing**: no Asterisk CC BY-SA prompts or opsound hold music any more: every prompt is FastPay Blue's own text spoken by
+  espeak-ng on the phone server (studio recordings in the same files are kept), hold music is generated; G.729 is pass-through
+  only; no closed-source codecs; phones offer G.722, G.711 a-law/u-law, then Opus. `--license-check` and tests enforce it.
+  docs/LICENSING.md lists every component and its licence.
+- **Workspace**: supervisors and managers see emergency and budget alerts at once (acknowledge); managers see spend today,
+  this month, the hourly burn rate and each budget; the customer panel shows recent payouts.
+- Fixed (PostgreSQL): new conversations are written before their first message; internal notes no longer fail (column too short).
+
+**Tested**
+- 208 platform tests pass on SQLite and on PostgreSQL 16 as a non-owner account with row-level security (plus a raw-SQL test of
+  the database wall). New: every GET endpoint called as each of two tenants never shows the other's data; other tenants' ids
+  refused; ORM filter and write guard; per-tenant settings, branding and domain; tenant suspension; calling rules, limits,
+  budgets, warning/used-up notices, cut-off; emergency config, dialplan and alert; one phone bundle for two tenants; Excel/PDF
+  exports (branding, zone, Amharic/Arabic fonts, right to left, formula injection); licensing rules.
+- On the running system (Asterisk 24, stand-in carriers): a +251 call cut exactly when its 0.50 budget ran out (30 s, cost 0.50),
+  the next call refused with the reason; 911 from the Addis office went out as 991 on the Ethiopian carrier with the call-back
+  number and the civic address in the INVITE (PIDF-LO, Geolocation-Routing: yes), audio both ways, alert at once; a second
+  tenant's agent couldn't ring the first tenant's agent, made its own emergency call, and only its own managers were alerted;
+  all 309 prompts and the hold music generated; license check clean.
+
+**Known limits**: translations other than English are drafts and cover the core screens (about 6% of all interface text):
+use the CSV round trip with native speakers. Voice prompts exist only where espeak-ng has a voice (not Tigrinya, Hausa, Yoruba,
+Igbo, Zulu, Wolof) and sound synthetic: record them in a studio for production. IVR voice files are shared by tenants (the
+default tenant's flow). No Opus transcoding (no free transcoder is installed): Opus works only end to end. Still not tried with
+a live carrier.
+
 ## 8.4.6 (24 December 2026): carriers in any country, SLA clock fix, Workspace
 
 Carriers in any country (Ethiopia first) set up from the page, the SLA clock right in every time zone, and one Workspace per role for calls, WhatsApp, Telegram and email.

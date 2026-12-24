@@ -141,7 +141,14 @@ def customer_lookup(q: str = Query(..., min_length=2, max_length=60), user: User
     if len(digits) >= 6:
         cond.append(Customer.phone.like(f"%{digits[-9:]}"))
     from sqlalchemy import or_
-    return [_cust_row(c, user) | {"risk": c.risk_level} for c in db.scalars(select(Customer).where(or_(*cond)).limit(10))]
+    from .models import TransferSnapshot
+    out = []
+    for c in db.scalars(select(Customer).where(or_(*cond)).limit(10)):
+        tx = db.scalars(select(TransferSnapshot).where(TransferSnapshot.customer_id == c.id).order_by(TransferSnapshot.created_at.desc()).limit(5))
+        out.append(_cust_row(c, user) | {"risk": c.risk_level, "payouts": [{"ref": t.ref, "at": t.created_at.isoformat(timespec="minutes") + "Z",
+                                                                             "amount_usd": t.amount_usd, "channel": t.payout_channel, "provider": t.provider,
+                                                                             "status": t.status} for t in tx]})   # 8.4.7: payout history
+    return out
 
 
 # ------------------------------------------------------------------ supervisors

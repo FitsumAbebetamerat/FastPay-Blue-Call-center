@@ -1,0 +1,83 @@
+Agent desktop
+Supervisor
+Reports & analytics
+Compliance & KYC
+Knowledge base
+Admin & API setup
+Staff & access
+My account
+My phone
+Phone system
+System settings
+Inbox
+Workspace
+Sign in
+Sign out
+Username
+Password
+Forgot your password?
+Use your work account.
+Authorised staff only. Activity is recorded.
+Appearance
+Language
+Available
+On a break
+Wrap-up
+Offline
+On call
+My work
+Team
+Operations
+Voice
+WhatsApp
+Telegram
+Email
+All messages
+Call
+Call a number
+Hang up
+Answer
+Mute
+Hold
+Transfer
+Refresh
+Save
+Cancel
+Send
+Close
+Reply
+New message
+Customer
+Customer ID
+Subject
+Message
+Search
+Loading…
+Pick a call
+Pick a conversation
+Conversations
+My calls, last 24 h
+Wrap up
+Resolved
+Notes
+Listen
+Whisper
+Barge in
+Move to…
+Mine
+Unassigned
+Closed
+Take
+Assign
+Hand back
+Calls
+Waiting
+Answered
+Abandoned
+Service level
+Due
+Breached
+At risk
+Download
+Generated
+Nothing to show for these settings.

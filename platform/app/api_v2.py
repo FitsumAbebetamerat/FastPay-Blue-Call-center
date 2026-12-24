@@ -117,10 +117,14 @@ def new_request(request: Request, type: str = Body(...), transfer_ref: str = Bod
 
 
 # ================================================================== Phase 1: telephony
-def telephony_auth(x_telephony_token: str = Header(default="")):
+def telephony_auth(x_telephony_token: str = Header(default=""), x_cc_tenant: str = Header(default=""), db: Session = Depends(get_db)):
+    """The phone server (and other system callers) with the shared token. It works across tenants (the phone system is shared);
+    a call that belongs to one tenant names it in X-CC-Tenant, and handlers that act for a tenant scope to it."""
     tok = os.environ.get("CC_TELEPHONY_TOKEN", "")
     if not tok or not hmac.compare_digest(tok, x_telephony_token):
         raise HTTPException(401, "Bad telephony token")
+    from . import db as dbm
+    dbm.scope(db, x_cc_tenant.strip() or dbm.ALL)
 
 
 @router.post("/telephony/route", dependencies=[Depends(telephony_auth)])
@@ -554,6 +558,8 @@ def list_idv(cid: str, user: User = Depends(require("compliance")), db: Session 
 async def idv_callback(request: Request, db: Session = Depends(get_db)):
     """Called by the identity-verification vendor. No user session: the HMAC signature and timestamp authenticate it."""
     from . import idv
+    from . import db as dbm
+    dbm.scope(db, dbm.ALL)
     raw = await request.body()
     if len(raw) > 200_000 or not idv.verify_signature(raw, request.headers.get("x-idv-timestamp", ""), request.headers.get("x-idv-signature", "")):
         audit(db, None, "idv_callback_rejected", detail="bad or old signature", ip=_ip(request))
@@ -837,7 +843,10 @@ def add_schedule(request: Request, report_id: str = Body(...), frequency: str = 
         raise HTTPException(403, "You can't schedule this report")
     if frequency not in ("daily", "weekly", "monthly"):
         raise HTTPException(422, "frequency must be daily, weekly or monthly")
-    s = ReportSchedule(report_id=report_id, params={k: v for k, v in params.items() if k in r.params and k not in ("from", "to")}, frequency=frequency, hour_local=hour_local,
+    keep = {k: v for k, v in params.items() if k in r.params and k not in ("from", "to")}
+    if params.get("format") in ("csv", "xlsx", "pdf", "all"):
+        keep["format"] = params["format"]                      # 8.4.7: which branded files go with the email
+    s = ReportSchedule(report_id=report_id, params=keep, frequency=frequency, hour_local=hour_local,
                        weekday=weekday, recipients=recipients, owner=user.username, owner_role=user.role)
     from .regional import tz_name
     s.next_run_at = next_run(s, datetime.utcnow(), tz_name(db))

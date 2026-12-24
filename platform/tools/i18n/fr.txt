@@ -1,0 +1,83 @@
+Poste agent
+Superviseur
+Rapports et analyses
+Conformité et KYC
+Base de connaissances
+Administration et API
+Personnel et accès
+Mon compte
+Mon téléphone
+Système téléphonique
+Paramètres système
+Boîte de réception
+Espace de travail
+Se connecter
+Se déconnecter
+Nom d'utilisateur
+Mot de passe
+Mot de passe oublié ?
+Utilisez votre compte professionnel.
+Personnel autorisé uniquement. L'activité est enregistrée.
+Apparence
+Langue
+Disponible
+En pause
+Clôture d'appel
+Hors ligne
+En communication
+Mon travail
+Équipe
+Opérations
+Voix
+WhatsApp
+Telegram
+E-mail
+Tous les messages
+Appeler
+Appeler un numéro
+Raccrocher
+Répondre
+Couper le micro
+Mettre en attente
+Transférer
+Actualiser
+Enregistrer
+Annuler
+Envoyer
+Fermer
+Répondre au message
+Nouveau message
+Client
+Identifiant client
+Objet
+Message
+Rechercher
+Chargement…
+Choisissez un appel
+Choisissez une conversation
+Conversations
+Mes appels, dernières 24 h
+Clôturer
+Résolu
+Notes
+Écouter
+Souffler
+Intervenir
+Déplacer vers…
+Les miennes
+Non attribuées
+Fermées
+Prendre
+Attribuer
+Rendre
+Appels
+En attente
+Répondus
+Abandonnés
+Niveau de service
+Échéance
+Dépassé
+À risque
+Télécharger
+Généré
+Rien à afficher pour ces paramètres.

@@ -57,7 +57,7 @@ cmd_install() {
   say "1/8  Installing what's missing from Ubuntu"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  local pkgs="python3 python3-venv python3-pip nginx openssl curl rsync ca-certificates sox ffmpeg iproute2 procps"   # ffmpeg: voice messages
+  local pkgs="python3 python3-venv python3-pip nginx openssl curl rsync ca-certificates sox ffmpeg espeak-ng iproute2 procps"   # ffmpeg: voice messages; espeak-ng: prompts
   [ -n "$server" ] && pkgs="$pkgs postgresql"
   # shellcheck disable=SC2086
   apt-get install -y -qq $pkgs > /dev/null
@@ -479,6 +479,12 @@ update() {
   fi
   command -v ffmpeg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null 2>&1 \
     || say "Couldn't install ffmpeg: voice messages in the Inbox need it (sudo apt install ffmpeg)"
+  # 8.4.7: own prompts and hold music instead of Asterisk's CC BY-SA sounds; then the licensing check
+  command -v espeak-ng >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng >/dev/null 2>&1 || true
+  if [ -x /usr/sbin/asterisk ] || [ -x /usr/local/sbin/asterisk ]; then
+    PBX_ENV="$CONF/pbx.env" "$APP/infra/asterisk/install-asterisk.sh" --prompts > "$LOGS/prompts.log" 2>&1 || say "Prompts not made (log: $LOGS/prompts.log)"
+    "$APP/infra/asterisk/license-check.sh" > "$LOGS/license-check.log" 2>&1 || say "Licensing check found something to fix: $LOGS/license-check.log"
+  fi
   [ "$m" = server ] && database
   # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
   local dom=""; [ "$m" = server ] && dom="$(sed -n 's/^[[:space:]]*server_name[[:space:]]\+\([^; ]*\).*/\1/p' /etc/nginx/fastpay-blue.conf 2>/dev/null | grep -v '^_$' | head -1)"

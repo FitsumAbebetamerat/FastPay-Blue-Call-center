@@ -38,7 +38,7 @@ build() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq build-essential pkg-config autoconf libedit-dev uuid-dev libxml2-dev libsqlite3-dev libssl-dev \
-    libcurl4-openssl-dev libsrtp2-dev libspeexdsp-dev libogg-dev libvorbis-dev bzip2 patch xmlstarlet sox
+    libcurl4-openssl-dev libsrtp2-dev libspeexdsp-dev libogg-dev libvorbis-dev libxslt1-dev bzip2 patch xmlstarlet sox espeak-ng
   local work; work="$(mktemp -d)"
   tar -xzf "$SRC_TGZ" -C "$work"
   cd "$work/asterisk-$VERSION"
@@ -47,10 +47,11 @@ build() {
       --prefix=/usr --sysconfdir=/etc --localstatedir=/var > "$work/configure.log" 2>&1 || { tail -30 "$work/configure.log"; die "configure failed"; }
   make menuselect.makeopts > /dev/null
   # Sounds come from the distribution or asterisk.org below, not from the build
-  menuselect/menuselect --disable CORE-SOUNDS-EN-GSM --disable MOH-OPSOUND-WAV --disable EXTRA-SOUNDS-EN-GSM \
+  menuselect/menuselect --disable-category MENUSELECT_CORE_SOUNDS --disable-category MENUSELECT_MOH --disable-category MENUSELECT_EXTRA_SOUNDS \
+      --disable CORE-SOUNDS-EN-GSM --disable MOH-OPSOUND-WAV --disable EXTRA-SOUNDS-EN-GSM \
       --enable app_queue --enable app_mixmonitor --enable app_chanspy --enable app_confbridge --enable app_voicemail \
       --enable app_audiosocket --enable res_audiosocket --enable chan_audiosocket --enable res_ari --enable res_agi \
-      --enable res_pjsip --enable res_srtp --enable codec_g722 menuselect.makeopts > /dev/null
+      --enable res_pjsip --enable res_srtp --enable codec_g722 --enable res_geolocation --enable res_pjsip_geolocation menuselect.makeopts > /dev/null
   say "Compiling with $(nproc) cores"
   make -j"$(nproc)" > "$work/make.log" 2>&1 || { tail -40 "$work/make.log"; die "build failed (log: $work/make.log)"; }
   make install > "$work/install.log" 2>&1 || { tail -40 "$work/install.log"; die "install failed"; }
@@ -63,24 +64,25 @@ build() {
   mkdir -p /var/run/asterisk /var/log/asterisk /var/cache/asterisk
   chown -R asterisk:asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/cache/asterisk /var/run/asterisk "$ETC" 2>/dev/null || true
   if [ -d /run/systemd/system ]; then systemctl daemon-reload; systemctl enable asterisk >/dev/null; fi
+  bash "$HERE/license-check.sh" || die "licensing check failed (see above): a licensed or closed-source codec or third-party sound is installed"
   say "Built and installed: $(/usr/sbin/asterisk -V). Next: --config"
   rm -rf "$work"
 }
 
 sounds() {
-  # English prompts ("all agents are busy", "you are caller number...") and open-source hold music.
-  if apt-get install -y -qq asterisk-core-sounds-en-wav asterisk-moh-opsound-wav >/dev/null 2>&1; then
-    mkdir -p /var/lib/asterisk/sounds /var/lib/asterisk/moh
-    ln -sfn /usr/share/asterisk/sounds/en_US_f_Allison /var/lib/asterisk/sounds/en
-    for f in /usr/share/asterisk/moh/*.wav; do ln -sf "$f" /var/lib/asterisk/moh/; done
-    say "Prompts and hold music installed from the distribution packages"
-  else
-    local base=https://downloads.asterisk.org/pub/telephony/sounds
-    mkdir -p /var/lib/asterisk/sounds/en /var/lib/asterisk/moh
-    curl -fsSL "$base/asterisk-core-sounds-en-wav-current.tar.gz" | tar -xz -C /var/lib/asterisk/sounds/en
-    curl -fsSL "$base/asterisk-moh-opsound-wav-current.tar.gz" | tar -xz -C /var/lib/asterisk/moh
-    say "Prompts and hold music downloaded from asterisk.org"
+  # 8.4.7: no third-party prompts or hold music. Asterisk's English prompts (CC BY-SA 3.0) and the opsound hold music are
+  # removed if an older version installed them, and every sound is made from FastPay Blue's own text (make-prompts.sh).
+  apt-get remove -y -qq asterisk-core-sounds-en-wav asterisk-core-sounds-en asterisk-moh-opsound-wav >/dev/null 2>&1 || true
+  [ -L /var/lib/asterisk/sounds/en ] && rm -f /var/lib/asterisk/sounds/en
+  if ls /var/lib/asterisk/sounds/en/.asterisk-core-sounds-* /var/lib/asterisk/sounds/en/LICENSE-asterisk-core-en-* >/dev/null 2>&1; then
+    rm -rf /var/lib/asterisk/sounds/en                       # the whole folder came from the Asterisk sound package
   fi
+  rm -f /var/lib/asterisk/moh/macroform-*.wav /var/lib/asterisk/moh/manolo_camp-*.wav /var/lib/asterisk/moh/reno_project-*.wav \
+        /var/lib/asterisk/sounds/en/CHANGES-asterisk-core-en-* /var/lib/asterisk/sounds/en/LICENSE-asterisk-core-en-* 2>/dev/null || true
+  command -v espeak-ng >/dev/null || apt-get install -y -qq espeak-ng sox >/dev/null
+  CC_PLATFORM_URL="$(env_get CC_PLATFORM_URL 2>/dev/null || true)" CC_TELEPHONY_TOKEN="$(env_get CC_TELEPHONY_TOKEN 2>/dev/null || true)" \
+    bash "$HERE/make-prompts.sh"
+  say "Prompts and hold music made from FastPay Blue's own text (no third-party recordings)"
 }
 
 render() {
@@ -200,7 +202,7 @@ derived_pin() {  # same formula as the platform (app/pbx.py: voicemail_pin)
   python3 -c "print(int('$h', 16) % 900000 + 100000)"
 }
 
-GENERATED="fastpay_pjsip.conf fastpay_globals.conf fastpay_queues.conf fastpay_dialplan.conf fastpay_voicemail.conf res_parking.conf"
+GENERATED="fastpay_pjsip.conf fastpay_globals.conf fastpay_queues.conf fastpay_dialplan.conf fastpay_voicemail.conf res_parking.conf fastpay_voicemail_tenants.conf fastpay_geolocation.conf"
 
 sync() {
   # Fetch the configuration the platform generated (Phone system page), fill in passwords and PINs here (they are never
@@ -219,13 +221,14 @@ sync() {
   local version; version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$out")" || { rm -f "$out"; die "bad answer from the platform"; }
   if grep -q '"trunks": *0[,}]' "$out"; then import_old_carriers "$url" "$token" "$secret" "${resolve[@]}"; fi   # upgrade from CARRIER1/2 slots
   if grep -q '"whatsapp_calls": *true' "$out"; then meta_ranges; fi      # WhatsApp calls: Meta's address ranges (new list = apply again)
-  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; [ -x /usr/local/sbin/fastpay-vm-mail ] || vm_mail_setup; report_status; return 0; fi
+  if [ "$(cat /etc/fastpay-blue/pbx-version 2>/dev/null)" = "$version" ] && [ -z "${FORCE:-}" ]; then rm -f "$out"; [ -x /usr/local/sbin/fastpay-vm-mail ] && [ -x /usr/local/sbin/fastpay-emergency-alert ] || vm_mail_setup; report_status; return 0; fi
   local stage; stage="$(mktemp -d)"
   META_IPS="/etc/fastpay-blue/meta-ips.json" PHONE_SECRET_VALUE="$secret" ENV_PBX_PUBLIC_IP="$(env_get PBX_PUBLIC_IP)" ENV_AGENT_CIDR="$(env_get AGENT_CIDR)" \
   ENV_APP_PRIVATE_IP="$(env_get APP_PRIVATE_IP)" python3 - "$out" "$stage" <<'PY' || { rm -rf "$stage" "$out"; die "could not write the configuration"; }
 import base64, hashlib, hmac, json, os, re, sys
 bundle = json.load(open(sys.argv[1])); stage = sys.argv[2]; secret = os.environ["PHONE_SECRET_VALUE"].encode()
-allowed = {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf"}
+allowed = {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf",
+           "fastpay_voicemail_tenants.conf", "fastpay_geolocation.conf"}
 def pw(ext):
     mac = hmac.new(secret, f"fastpay-phone:{ext}".encode(), hashlib.sha256).digest()
     return "".join(c for c in base64.b64encode(mac).decode() if c.isalnum())[:24]
@@ -281,6 +284,7 @@ PY
   if running; then
     asterisk -rx "module reload res_pjsip.so" >/dev/null; asterisk -rx "dialplan reload" >/dev/null; asterisk -rx "queue reload all" >/dev/null
     asterisk -rx "module reload app_voicemail.so" >/dev/null; asterisk -rx "module reload res_parking.so" >/dev/null
+    asterisk -rx "module reload res_geolocation.so" >/dev/null 2>&1 || true   # emergency locations (if the module is built)
     # check that Asterisk took it: this version's marker must appear (reloads finish in the background, so wait for it)
     local live="" i; for i in $(seq 1 15); do
       asterisk -rx "dialplan show cc-version" | grep -q "fastpay-config-$version" && { live=1; break; }; sleep 1
@@ -297,6 +301,11 @@ PY
   firewall_trunks
   vm_mail_setup
   echo "$version" > /etc/fastpay-blue/pbx-version
+  # IVR prompt texts may have changed: remake changed voice files, at most once an hour (fast when nothing changed)
+  if [ -z "$(find /etc/fastpay-blue/prompts-stamp -mmin -60 2>/dev/null)" ]; then
+    CC_PLATFORM_URL="$(env_get CC_PLATFORM_URL)" CC_TELEPHONY_TOKEN="$(env_get CC_TELEPHONY_TOKEN)" bash "$HERE/make-prompts.sh" >/dev/null 2>&1 \
+      && touch /etc/fastpay-blue/prompts-stamp || true
+  fi
   report_status
   rm -rf "$stage" "$backup" "$out"
   logger -t fastpay-blue "phone system configuration $version applied" 2>/dev/null || true
@@ -382,6 +391,7 @@ PY
 vm_mail_setup() {
   # Voicemail by email: the hand-off script and its settings (Asterisk can read them; nothing else can).
   install -m 0755 "$HERE/fastpay-vm-mail.sh" /usr/local/sbin/fastpay-vm-mail
+  install -m 0755 "$HERE/fastpay-emergency-alert.sh" /usr/local/sbin/fastpay-emergency-alert   # 8.4.7: emergency call alerts
   local f=/etc/asterisk/fastpay-vm-mail.env grp=asterisk
   getent group asterisk >/dev/null || grp=root
   umask 027
@@ -424,7 +434,8 @@ case "${1:-}" in
   --agents) agents "${2:-}" ;;
   --sync) sync ;;
   --check) check ;;
-  --sounds) need_root; sounds ;;
+  --sounds|--prompts) need_root; sounds ;;
+  --license-check) bash "$HERE/license-check.sh" ;;
   --render) render ;;    # for testing: prints the folder with the filled-in files
   --all) build; config; if [ -n "${2:-}" ]; then agents "$2"; else sync; fi; check ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;

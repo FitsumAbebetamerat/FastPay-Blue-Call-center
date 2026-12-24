@@ -86,9 +86,11 @@ def apply_callback(db: Session, raw: bytes) -> dict:
         j = json.loads(raw)
     except ValueError:
         raise ValueError("Body isn't JSON")
-    s = db.get(IdvSession, str(j.get("reference", "")))
+    s = db.get(IdvSession, str(j.get("reference", "")), execution_options={"all_tenants": True})
     if not s:
         raise LookupError("Unknown reference")
+    from . import db as dbm
+    dbm.scope(db, s.tenant_id)                     # the vendor's signed callback acts only on its own session's tenant
     if s.status in ("completed", "failed"):
         return {"reference": s.id, "status": s.status, "duplicate": True}  # replayed or repeated: no change
     results = j.get("results") or {}

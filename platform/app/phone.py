@@ -45,7 +45,9 @@ def sip_password(ext: str) -> str:
 
 
 def extension(db: Session, user: User) -> str:
-    return str(int(settings_store.get(db, "telephony")["extension_base"]) + user.id)
+    """Extension = base + user id. The base is the default tenant's (one shared phone system): user ids are unique across
+    tenants, so extensions never collide between tenants."""
+    return str(int(settings_store.get(db, "telephony", tenant=settings_store.TENANT)["extension_base"]) + user.id)
 
 
 def has_phone(user: User) -> bool:

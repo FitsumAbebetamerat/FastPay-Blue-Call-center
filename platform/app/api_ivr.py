@@ -16,6 +16,8 @@ from .db import get_db
 from .models import IvrFlow, IvrSession, User
 from .security import audit, require
 
+from .api_v2 import telephony_auth  # noqa: E402
+
 router = APIRouter(prefix="/api/ivr")
 EDIT = ("admin", "manager")
 VIEW = ("admin", "manager", "supervisor")
@@ -117,6 +119,15 @@ def discard(fid: int, request: Request, user: User = Depends(require(*EDIT)), db
     audit(db, user, "ivr_draft_discarded", f"v{f.version}", ip=request.client.host if request.client else None)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/telephony/ivr-prompts", include_in_schema=False)
+def ivr_prompt_texts(db: Session = Depends(get_db), _=Depends(telephony_auth)):
+    """For the phone server's prompt generator (infra/asterisk/make-prompts.sh)."""
+    from . import db as dbm
+    dbm.scope(db, "fastpay")
+    f = ivr.published(db)
+    return {"languages": ivr.voice_texts(f.definition if f else ivr.DEFAULT_FLOW)}
 
 
 @router.get("/prompts.csv")

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import settings_store
 from app import db as dbm  # noqa: E402
 from app import pbx, regional  # noqa: E402
 from app.main import app  # noqa: E402
@@ -132,11 +133,11 @@ def test_business_hours_follow_the_system_zone(server):
 
 def test_upgrade_keeps_the_old_business_hours_zone(server):
     with dbm._Session() as db:
-        row = db.get(Setting, "regional")
+        row = settings_store._row(db, "regional")
         saved = dict(row.value) if row else None
         if row:
             db.delete(row)
-        sla = db.get(Setting, "sla")
+        sla = settings_store._row(db, "sla")
         old_sla = dict(sla.value) if sla else None
         if sla:
             sla.value = {**sla.value, "calendar": {**sla.value.get("calendar", {}), "timezone": "Africa/Nairobi"}}
@@ -144,7 +145,7 @@ def test_upgrade_keeps_the_old_business_hours_zone(server):
             db.add(Setting(key="sla", value={"calendar": {"timezone": "Africa/Nairobi"}}, updated_by="test"))
         db.commit()
         assert regional.tz_name(db) == "Africa/Nairobi"          # an upgraded install keeps its zone until an admin sets one
-        sla = db.get(Setting, "sla")
+        sla = settings_store._row(db, "sla")
         if old_sla is None:
             db.delete(sla)
         else:
@@ -157,10 +158,10 @@ def test_upgrade_keeps_the_old_business_hours_zone(server):
 def test_upgrade_without_saved_hours_stays_on_nairobi(server):
     """Pre-8.4 installs that never saved business hours used Africa/Nairobi by default: they must not jump to UTC."""
     with dbm._Session() as db:
-        saved = db.get(Setting, "regional")
+        saved = settings_store._row(db, "regional")
         keep = dict(saved.value)
         db.delete(saved)
-        sla = db.get(Setting, "sla")
+        sla = settings_store._row(db, "sla")
         old_sla = dict(sla.value) if sla else None
         if sla:
             db.delete(sla)
@@ -168,7 +169,7 @@ def test_upgrade_without_saved_hours_stays_on_nairobi(server):
         assert regional.settle_zone(db) == "Africa/Nairobi"
         assert regional.tz_name(db) == "Africa/Nairobi"
         assert regional.settle_zone(db) is None                      # written once, never again
-        db.get(Setting, "regional").value = keep
+        settings_store._row(db, "regional").value = keep
         if old_sla is not None:
             db.add(Setting(key="sla", value=old_sla, updated_by="test"))
         db.commit()

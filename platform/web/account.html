@@ -124,6 +124,11 @@ input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:
         </div>
         <div class="msg" id="mfaMsg" role="status"></div>
       </section>
+      <section class="card"><h2>Language</h2>
+        <p class="mute">The language of your pages. Customers' messages and names are never changed.</p>
+        <label class="f">Language <select id="myLang"></select></label>
+        <p class="mute" id="langNote"></p>
+      </section>
       <section class="card"><h2>Sessions</h2>
         <p class="mute" id="sessInfo"></p>
         <button class="ghost" id="bEverywhere">Sign out everywhere else</button>
@@ -140,6 +145,11 @@ input.code{font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:
 <script>
 {
 const $=s=>document.querySelector(s);
+setTimeout(async()=>{try{const L=await ccFetch('/api/i18n/languages');const sel=document.getElementById('myLang');
+  sel.innerHTML=`<option value="">Organisation default</option>`+L.languages.map(l=>`<option value="${l.code}">${l.native} · ${l.name}${l.code==='en'?'':' ('+l.pct+'% translated, draft)'}</option>`).join('');
+  sel.value=(window.CC&&CC.lang&&L.mine===CC.lang&&L.mine!==L.default)?L.mine:'';
+  sel.addEventListener('change',async()=>{await ccFetch('/api/i18n/mine',{method:'POST',body:JSON.stringify({lang:sel.value})});location.reload()});
+  document.getElementById('langNote').textContent='Organisation default: '+(L.languages.find(l=>l.code===L.default)||{}).name+'. Translations other than English are drafts until a native speaker reviews them.'}catch(e){}},0);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=(url,opt={})=>fetch(url,{...opt,credentials:'same-origin',headers:{'X-Requested-With':'cc-web',...(opt.body?{'Content-Type':'application/json'}:{})}})
  .then(async r=>{if(r.status===401){location.href='/login?next=/account';throw new Error('signed out')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));return j});

@@ -129,6 +129,13 @@ From 8.4.6 the carriers live in the platform (**Phone system › SIP carriers & 
 `CC_AMI_HOST` (phone server private address) and the same `CC_AMI_PASSWORD` in both env files so supervisors can move
 calls from the Workspace (the FastPay Blue installer does this itself); the firewall opens 5038 to the app server only.
 
+From 8.4.7: build Asterisk again (`--build`; it adds geolocation for emergency calls and checks licences), then run
+`--prompts` once (makes every prompt and the hold music from FastPay Blue's text; needs espeak-ng and sox) and
+`--license-check`. Before live calls: Phone system › Emergency calling (office address, call-back number registered with the
+carrier, emergency carriers) and Admin & API setup › Calling policy & spend (rates and a budget); the **Ready for live
+carriers?** list on Emergency calling must be all green. PostgreSQL: run migration 0011 as the owner account; the app account
+must not own the tables (row-level security). Licences: docs/LICENSING.md.
+
 Start everything:
 
 ```bash

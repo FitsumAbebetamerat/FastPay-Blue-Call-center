@@ -235,13 +235,14 @@ def validate(db: Session, value: dict) -> dict:
 
 
 # ------------------------------------------------------------------ helpers
-def storage(mid: str) -> Path:
-    p = Path(os.environ.get("CC_STORAGE_DIR", "./storage")) / "channels" / mid
+def storage(mid: str, tenant: str | None = None) -> Path:
+    from .tenants import root
+    p = root(tenant) / "channels" / mid
     p.mkdir(parents=True, exist_ok=True)
     return p
 
 
-def _save_files(mid: str, files: list[tuple]) -> list[dict]:
+def _save_files(mid: str, files: list[tuple], tenant: str | None = None) -> list[dict]:
     """files: (name, bytes, content type[, extra dict such as {"voice": True, "seconds": 12}])."""
     out = []
     for f in files:
@@ -253,7 +254,7 @@ def _save_files(mid: str, files: list[tuple]) -> list[dict]:
         if len(data) > MAX_FILE:
             out.append({"name": safe, "size": len(data), "type": ctype, "skipped": "too large"})
             continue
-        (storage(mid) / safe).write_bytes(data)
+        (storage(mid, tenant) / safe).write_bytes(data)
         out.append({"name": safe, "size": len(data), "type": (ctype or mimetypes.guess_type(safe)[0] or "application/octet-stream").split(";")[0].strip(),
                     **extra})
     return out
@@ -330,6 +331,7 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
                             subject=(subject or "")[:250] or None, last_message_at=now,
                             assigned_to=(prev.assigned_to if prev and prev.closed_at and now - prev.closed_at < timedelta(days=7) else None))
         db.add(conv)
+        db.flush()                        # PostgreSQL checks the message -> conversation key at once
     if name:
         conv.contact_name = name[:120]
     if handle:
@@ -338,7 +340,7 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
     m = ChannelMessage(id=mid, conversation_id=conv.id, direction="in", body=(body or "")[:20000], status="received",
                        external_id=(external_id or None) and external_id[:250], attempts=0,
                        created_at=when if when and now - when > timedelta(minutes=2) else now,   # providers give whole seconds: keep the order replies came in
-                       attachments=_save_files(mid, files or []) or None)
+                       attachments=_save_files(mid, files or [], conv.tenant_id) or None)
     db.add(m)
     conv.unread = (conv.unread or 0) + 1
     conv.last_message_at = now
@@ -400,7 +402,7 @@ def send(db: Session, conv: Conversation, user, text: str = "", *, template: str
             raise Invalid("More than 24 hours since the customer's last WhatsApp message: WhatsApp only allows an approved template now.")
     now = datetime.utcnow()
     mid = uuid.uuid4().hex
-    att = [{"params": params}] if template else [{"interactive": interactive}] if interactive else (_save_files(mid, files) or None)
+    att = [{"params": params}] if template else [{"interactive": interactive}] if interactive else (_save_files(mid, files, conv.tenant_id) or None)
     m = ChannelMessage(id=mid, conversation_id=conv.id, direction="out", body=text, author=(user.username if user else "auto-reply"),
                        template=template, status="queued", attempts=0, next_attempt_at=now, created_at=now, attachments=att)
     db.add(m)
@@ -482,9 +484,9 @@ def files_of(m: ChannelMessage) -> list[dict]:
     return [a for a in (m.attachments or []) if "name" in a and not a.get("skipped")]
 
 
-def _wa_upload(c: dict, a: dict, mid: str) -> str:
+def _wa_upload(c: dict, a: dict, mid: str, tenant: str | None = None) -> str:
     w = c["whatsapp"]
-    data = (storage(mid) / a["name"]).read_bytes()
+    data = (storage(mid, tenant) / a["name"]).read_bytes()
     ctype = "audio/ogg" if a.get("voice") else a["type"]
     try:
         r = httpx.post(f"{wa_base()}/{w['phone_number_id']}/media", data={"messaging_product": "whatsapp", "type": ctype},
@@ -519,7 +521,7 @@ def _wa_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str
         return "wa:" + _wa_post(c, body)
     if fl:
         a = fl[0]
-        media = _wa_upload(c, a, m.id)
+        media = _wa_upload(c, a, m.id, m.tenant_id)
         t = a["type"]
         if a.get("voice"):
             body |= {"type": "audio", "audio": {"id": media, "voice": True}}
@@ -672,7 +674,7 @@ def _tg_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str
         res = _tg(c, "sendMessage", chat_id=chat, text=m.body)
         return f"tg:{conv.contact_key}:{res['message_id']}:out"
     a = fl[0]
-    data = (storage(m.id) / a["name"]).read_bytes()
+    data = (storage(m.id, m.tenant_id) / a["name"]).read_bytes()
     t = a["type"]
     method, field = (("sendVoice", "voice") if a.get("voice") else ("sendPhoto", "photo") if t in WA_IMAGE and a["size"] <= 10 * 1024 * 1024
                      else ("sendVideo", "video") if t == "video/mp4" else ("sendAudio", "audio") if t in ("audio/mpeg", "audio/mp4") else ("sendDocument", "document"))
@@ -911,7 +913,7 @@ def _em_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str
     msg.set_content(m.body or "(See the attachment.)")
     for a in files_of(m):
         main, _, sub = a["type"].partition("/")
-        msg.add_attachment((storage(m.id) / a["name"]).read_bytes(), maintype=main or "application", subtype=sub or "octet-stream", filename=a["name"])
+        msg.add_attachment((storage(m.id, m.tenant_id) / a["name"]).read_bytes(), maintype=main or "application", subtype=sub or "octet-stream", filename=a["name"])
     try:
         s = mailer._connect(sc)
         try:
@@ -1186,6 +1188,7 @@ def call_logged(db: Session, facts: dict) -> ChannelMessage | None:
                             customer_id=(prev.customer_id if prev and prev.customer_id else match_customer(db, "whatsapp", number)),
                             assigned_to=who.username if who else (prev.assigned_to if prev else None))
         db.add(conv)
+        db.flush()                        # PostgreSQL checks the message -> conversation key at once
     m = ChannelMessage(id=uuid.uuid4().hex, conversation_id=conv.id, direction="out" if out else "in", body=body, status="call",
                        author=who.username if who else None, attachments=[{"call": {"answered": answered, "seconds": talk, "by": who.username if who else None,
                                                                                    "uniqueid": facts.get("uniqueid", "")}}],

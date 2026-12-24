@@ -17,6 +17,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import db as dbm
 from .config import Settings, get_settings
 from .db import get_db
 from .models import AuditLog, User
@@ -85,7 +86,7 @@ def make_session(user: User, s: Settings, db: Session | None = None, mfa: bool =
     now = datetime.now(timezone.utc)
     iat = iat or now
     hours = int(access.cfg(db)["absolute_hours"]) if db is not None else s.session_hours
-    return jwt.encode({"sub": str(user.id), "u": user.username, "r": user.role, "sv": user.session_version or 0, "m": bool(mfa),
+    return jwt.encode({"sub": str(user.id), "u": user.username, "r": user.role, "t": user.tenant_id, "sv": user.session_version or 0, "m": bool(mfa),
                        "iat": iat, "la": int(now.timestamp()), "exp": iat + timedelta(hours=hours)},
                       s.secret_key.get_secret_value(), algorithm="HS256")
 
@@ -103,9 +104,14 @@ def current_user(request: Request, db: Session = Depends(get_db), s: Settings = 
         data = jwt.decode(token, s.secret_key.get_secret_value(), algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired. Sign in again.")
-    user = db.get(User, int(data["sub"]))
+    user = db.get(User, int(data["sub"]), execution_options={"all_tenants": True})
     if not user or not user.active:
         raise HTTPException(401, "Account disabled")
+    from .models import Tenant
+    tn = db.get(Tenant, user.tenant_id)
+    if tn is not None and not tn.active:
+        raise HTTPException(401, "This organisation's access is suspended.")
+    dbm.scope(db, user.tenant_id)                     # from here on every query sees only this person's tenant (app/db.py)
     if int(data.get("sv", 0)) != (user.session_version or 0):
         raise HTTPException(401, "You were signed out. Sign in again.")
     c = access.cfg(db)
@@ -169,4 +175,18 @@ def sees_compliance_detail(user: User) -> bool:
 
 
 def find_user(db: Session, username: str) -> User | None:
-    return db.scalar(select(User).where(User.username == username.strip().lower()))
+    """Sign-in: user names are unique across tenants. Scopes the session to the person's tenant when found."""
+    u = db.scalar(select(User).where(User.username == username.strip().lower()).execution_options(all_tenants=True))
+    if u is not None:
+        dbm.scope(db, u.tenant_id)
+    return u
+
+
+def host_tenant(db: Session, request: Request | None) -> str:
+    """Pages before sign-in (sign-in, forgotten password): the tenant whose domain this is, else the default tenant."""
+    from .models import TENANT, Tenant
+    host = ((request.headers.get("host") if request else "") or "").split(":")[0].lower()
+    t = db.scalar(select(Tenant).where(Tenant.domain == host)) if host else None
+    tid = t.id if t is not None and t.active else TENANT
+    dbm.scope(db, tid)
+    return tid

@@ -71,9 +71,12 @@ def test_language_choice_and_missing_translation_flag(server):
     c = login("supervisor")
     s = sim(c)
     assert s["action"] == "collect" and s["say"][-1]["prompt"] == "choose_language"
-    r = press(c, s["session"], "2")
+    r = press(c, s["session"], "2")                          # 8.4.7: Amharic prompts ship (draft translation)
     assert r["language"] == "Amharic" and r["node"] == "main"
-    assert all(x["missing_translation"] for x in r["say"]) and r["say"][-1]["audio"] == "fastpay/en/main_menu"
+    assert not any(x["missing_translation"] for x in r["say"]) and r["say"][-1]["audio"] == "fastpay/am/main_menu"
+    s = sim(c)
+    r = press(c, s["session"], "4")                          # Tigrinya: not translated yet, English is played and flagged
+    assert r["language"] == "Tigrinya" and all(x["missing_translation"] for x in r["say"]) and r["say"][-1]["audio"] == "fastpay/en/main_menu"
 
 
 def test_verified_caller_hears_latest_status_from_fastpay(server):
@@ -279,7 +282,7 @@ def run_agi(keys, barge=None, free=2):
 
 def test_fastagi_fraud_call_sets_routing_variables(server):
     cmds, v = run_agi(["2", "4"], free=2)
-    assert cmds[0] == "ANSWER" and any(c.startswith("STREAM FILE fastpay/en/choose_language") for c in cmds)
+    assert cmds[0] == "GET VARIABLE CC_TENANT" and cmds[1] == "ANSWER" and any(c.startswith("STREAM FILE fastpay/en/choose_language") for c in cmds)
     assert any(c.startswith("GET FULL VARIABLE ${QUEUE_MEMBER(CS-Amharic,free)}") for c in cmds)
     assert v["IVR_INTENT"] == "Report fraud" and v["IVR_LANG"] == "Amharic" and v["IVR_QUEUE"] == "CS-Amharic" and v["IVR_ROUTE"] == "human" and v["IVR_PRIORITY"] == "10"
     with dbm._Session() as db:
@@ -303,6 +306,9 @@ def test_fastagi_caller_hangs_up(server):
         async with srv:
             r, w = await asyncio.open_connection("127.0.0.1", port)
             w.write(b"agi_uniqueid: hang.1\nagi_callerid: +15550003333\n\n")
+            await w.drain()
+            await r.readline()          # GET VARIABLE CC_TENANT (8.4.7)
+            w.write(b"200 result=0\n")
             await w.drain()
             await r.readline()          # ANSWER
             w.write(b"200 result=0\n")
