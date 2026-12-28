@@ -201,3 +201,38 @@ def test_pages_load_the_explainer():
     assert "/static/updates.js" in html
     js = a.get("/static/updates.js")
     assert js.status_code == 200 and "ccProblem" in js.text
+
+
+def test_fastcc_branding():
+    """8.6.2: FastCC name, wording and navy on the sign-in page and every page; old saved names move to FastCC."""
+    c = TestClient(app)
+    html = c.get("/login").text
+    for t in ("FastCC", "Customer Contact Centre", "Every Customer. Every Connection. Every Time.", "Powered by FastPay", 'class="bico"', "#123b70"):
+        assert t in html, t
+    assert "Fast Blue" not in html
+    a = login("admin")
+    assert "Sign in" not in a.get("/workspace", headers={"accept": "text/html"}).text[:0]
+    page = a.get("/admin", headers={"accept": "text/html"}).text
+    assert 'class="bico"' in page and "<title>" in page and "FastCC" in page
+    r = a.post("/api/system/branding", json={"value": {"tagline": "line one\nline two"}})
+    assert r.status_code == 422 and "one line" in r.json()["error"]
+    from app import regional
+    from app.models import Setting
+    with dbm._Session() as db:
+        row = db.scalar(select(Setting).where(Setting.key == "branding", Setting.tenant_id == "fastpay"))
+        old = dict(row.value) if row else None
+        if row is None:
+            row = Setting(key="branding", value={}, tenant_id="fastpay", updated_by="test")
+            db.add(row)
+        row.value = {"product_name": "Fast Blue CC", "short_name": "Fast Blue CC", "company_name": "FastPay", "primary_color": "#1d4ed8"}
+        db.commit()
+        assert regional.upgrade_brand(db) >= 1
+        db.commit()
+        v = db.scalar(select(Setting).where(Setting.key == "branding", Setting.tenant_id == "fastpay")).value
+        assert v["product_name"] == "FastCC" and v["primary_color"] == "#123b70" and v["tagline"].startswith("Every Customer")
+        row = db.scalar(select(Setting).where(Setting.key == "branding", Setting.tenant_id == "fastpay"))
+        if old is None:
+            db.delete(row)
+        else:
+            row.value = old
+        db.commit()

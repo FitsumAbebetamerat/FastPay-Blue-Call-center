@@ -1,4 +1,4 @@
-"""Caller check (8.5): before an agent answers, Fast Blue CC checks the caller against FastPay's KYC records and tells the
+"""Caller check (8.5): before an agent answers, FastCC checks the caller against FastPay's KYC records and tells the
 agent, on the ringing call, whether it is safe to proceed.
 
   green  the number belongs to one FastPay customer, KYC is valid, the account is active, no screening hold, and the

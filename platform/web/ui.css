@@ -1,4 +1,4 @@
-/* Fast Blue CC 8.5: one interface for every page.
+/* FastCC 8.5: one interface for every page.
    Loaded after each page's own styles, so the same controls look and behave the same everywhere. It changes how things
    look (type, controls, buttons, tables, status chips, the side menu), never what a page shows or where it puts it. */
 :root{--r-s:8px;--r-m:12px;--focus-ring:0 0 0 3px color-mix(in srgb,var(--brand,#1d4ed8) 30%,transparent);
@@ -92,3 +92,6 @@ code,kbd,.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .cc-state{display:inline-flex;align-items:center;margin-left:12px;font-size:13.5px;font-weight:600;color:var(--mute);vertical-align:middle}
 .cc-state.dirty{color:var(--warn-ink)}.cc-state.dirty::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
 .cc-state.ok{color:var(--ok-ink)}.cc-state.bad{color:var(--bad-ink)}
+
+/* 8.6.2 FastCC mark: the headset beside the name in every page's brand box */
+.wm{display:flex;align-items:center;gap:.28em}.wm .bico{width:1.05em;height:1.05em;flex:none;stroke-width:2.2}

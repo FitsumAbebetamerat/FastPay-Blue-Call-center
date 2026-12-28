@@ -14,12 +14,13 @@ from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
 from zoneinfo import ZoneInfo, available_timezones
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import settings_store
 from .models import Setting
 
-PRODUCT = "Fast Blue CC"
+PRODUCT = "FastCC"
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 LOGO_MAX = 200_000                      # bytes after decoding
 LOGO_TYPES = ("image/png", "image/svg+xml", "image/jpeg", "image/webp")
@@ -102,10 +103,34 @@ def brand(db: Session) -> dict:
     b = settings_store.get(db, "branding")
     name = (b.get("product_name") or PRODUCT).strip()
     short = (b.get("short_name") or "").strip() or name
-    color = b.get("primary_color") if HEX.match(b.get("primary_color") or "") else "#1d4ed8"
+    color = b.get("primary_color") if HEX.match(b.get("primary_color") or "") else "#123b70"
     return {"name": name, "short": short, "suffix": name[len(short):].strip() if name.startswith(short) else "",
             "company": (b.get("company_name") or "").strip(), "logo": b.get("logo_data") or "", "color": color,
-            "accent": b.get("accent_color") if HEX.match(b.get("accent_color") or "") else "#0f766e"}
+            "accent": b.get("accent_color") if HEX.match(b.get("accent_color") or "") else "#0f766e",
+            "descriptor": (b.get("descriptor") or "").strip(), "tagline": (b.get("tagline") or "").strip(), "powered_by": (b.get("powered_by") or "").strip()}
+
+
+LEGACY_NAMES = ("Fast Blue CC", "FastPay Blue CC", "FastPay Blue", "FastPay Blue CC VoIP Phone System", "Fast Blue CC VoIP Phone System")
+
+
+def upgrade_brand(db: Session) -> int:
+    """8.6.2: the product is now FastCC. Saved branding that still carries an old product name (or the old default
+    colour) moves to the FastCC name, wording and navy. A reseller's own name and colours are left alone."""
+    from .models import Setting
+    n = 0
+    for row in db.scalars(select(Setting).where(Setting.key == "branding")):
+        v = dict(row.value or {})
+        if v.get("product_name") in LEGACY_NAMES or v.get("short_name") in LEGACY_NAMES:
+            v.update({k: settings_store.DEFAULTS["branding"][k] for k in ("product_name", "short_name", "descriptor", "tagline", "powered_by")})
+            if v.get("primary_color") in (None, "", "#1d4ed8"):
+                v["primary_color"] = settings_store.DEFAULTS["branding"]["primary_color"]
+            row.value, n = v, n + 1
+    return n
+
+
+HEADSET = ('<svg class="bico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+           '<path d="M4 14v-3a8 8 0 0 1 16 0v3"/><path d="M4 14a2 2 0 0 1 2-2h1v6H6a2 2 0 0 1-2-2z"/><path d="M20 14a2 2 0 0 0-2-2h-1v6h1a2 2 0 0 0 2-2z"/>'
+           '<path d="M18 18v.5a2.5 2.5 0 0 1-2.5 2.5H13"/></svg>')
 
 
 def check_logo(data_url: str) -> None:
@@ -175,7 +200,7 @@ def brand_markup(b: dict) -> str:
     e = _html.escape
     if b["logo"]:
         return f'<img class="blogo" src="{e(b["logo"])}" alt="{e(b["name"])}">'
-    return f'<div class="wm">{e(b["short"])}' + (f'<span class="bsub">{e(b["suffix"])}</span>' if b["suffix"] else "") + "</div>"
+    return f'<div class="wm">{HEADSET}{e(b["short"])}' + (f'<span class="bsub">{e(b["suffix"])}</span>' if b["suffix"] else "") + "</div>"
 
 
 def apply(html: str, db: Session, page_title: str | None = None) -> str:

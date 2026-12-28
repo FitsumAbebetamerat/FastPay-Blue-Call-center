@@ -1,6 +1,6 @@
 """Real-time supervision (8.4.8): the visual switchboard and the wallboard.
 
-Live state comes from Fast Blue CC itself (AMI QueueStatus: callers waiting, each agent's queues, paused or not and why,
+Live state comes from FastCC itself (AMI QueueStatus: callers waiting, each agent's queues, paused or not and why,
 last call), joined with the platform's own records (calls in progress, today's calls per queue and per agent). When the
 phone system's management interface isn't reachable, the same picture is built from the platform's records alone, so the
 boards never go blank; "source" says which.

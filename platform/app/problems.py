@@ -20,7 +20,7 @@ log = logging.getLogger("cc_problems")
 
 SYSTEMS = {"fastpay_connect": "Fastpay Connect (payouts)", "customer_api": "Customer & KYC system", "sms": "Text messages (SMS)", "ai": "AI",
            "speech": "Speech", "email": "Email (SMTP)", "whatsapp": "WhatsApp", "telegram": "Telegram", "email_inbox": "Email inbox", "sip": "Phone carrier (SIP trunk)",
-           "phone_system": "Phone system", "campaigns": "Outbound campaigns", "customer": "Customer account", "platform": "Fast Blue CC", "dialing": "Outside calls"}
+           "phone_system": "Phone system", "campaigns": "Outbound campaigns", "customer": "Customer account", "platform": "FastCC", "dialing": "Outside calls"}
 ADMINS = ("admin", "manager")
 LEADS = ("admin", "manager", "supervisor")
 
@@ -31,7 +31,7 @@ C = {
         "Transfer status, rates and payout channels can't be looked up, by agents or by the AI.",
         ["The adapter service on this server is stopped", "The server has no internet connection or the firewall blocks FastPay's address", "FastPay's API is down"],
         ["Tell the customer you can't see the transfer right now and offer a call-back or a case", "Administrator: check System settings › Integrations › Fastpay Connect › Test",
-         "IT: restart Fast Blue CC (sudo fastpay-blue restart) and check the adapter log (/var/log/fastpay-blue/adapter.log)"], "IT / administrator", LEADS),
+         "IT: restart FastCC (sudo fastpay-blue restart) and check the adapter log (/var/log/fastpay-blue/adapter.log)"], "IT / administrator", LEADS),
     "FPC-AUTH": ("fastpay_connect", "critical", "Fastpay Connect refused our sign-in",
         "FastPay rejected the contact center's client ID or secret, so no transfer can be looked up.",
         ["The client secret was changed or has expired at FastPay", "Sandbox keys used against production (or the reverse)", "The client ID was typed wrongly"],
@@ -131,7 +131,7 @@ C = {
         ["Administrator: Phone system › SIP carriers & trunks › Test connection; the status says which part fails", "Check the carrier's portal for the connection's status",
          "IT: open the SIP and media ports for the carrier's addresses"], "Administrator / IT", LEADS),
     "PHONE-SILENT": ("phone_system", "critical", "The phone server isn't reporting",
-        "Fast Blue CC hasn't heard from the phone server for 5 minutes: calls may not be reaching agents.",
+        "FastCC hasn't heard from the phone server for 5 minutes: calls may not be reaching agents.",
         ["The phone server (Asterisk) stopped", "The server restarted", "The phone server can't reach the platform"],
         ["IT: sudo fastpay-blue restart, then Phone system › Get calls working", "Supervisors: check agents' phones say 'Phone ready'"], "IT", LEADS),
     "DIAL-REFUSED": ("dialing", "info", "This call wasn't allowed",
@@ -145,11 +145,11 @@ C = {
         "No transfers or changes are possible on this account.", ["The account was restricted, disabled or closed"],
         ["Follow the restricted-account script", "Don't tell the customer about any internal review; offer a case if they need help"], "Agent", ()),
     # ---------------- platform
-    "PLATFORM-BUSY": ("platform", "warning", "Fast Blue CC was busy for a moment",
+    "PLATFORM-BUSY": ("platform", "warning", "FastCC was busy for a moment",
         "Another change was being saved at the same time, so this one wasn't. Nothing was lost.", ["Many changes at the same moment (on a laptop installation with the built-in database)"],
         ["Try again in a few seconds", "If it happens often, IT: move to the PostgreSQL database (installation guide, section 'Bigger sites')"], "You; IT if it repeats", ()),
-    "PLATFORM-ERROR": ("platform", "critical", "Something went wrong in Fast Blue CC",
-        "The request couldn't be completed. The error is recorded with its reference.", ["An unexpected error in Fast Blue CC"],
+    "PLATFORM-ERROR": ("platform", "critical", "Something went wrong in FastCC",
+        "The request couldn't be completed. The error is recorded with its reference.", ["An unexpected error in FastCC"],
         ["Try again once", "If it happens again, give your supervisor the reference shown", "Administrator: Admin › System issues shows the technical details"], "Administrator / IT", ADMINS),
 }
 

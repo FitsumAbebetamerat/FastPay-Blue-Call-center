@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================================================================
-#  Fast Blue CC contact center: install and run everything on one Ubuntu machine (22.04 or 24.04).
+#  FastCC contact center: install and run everything on one Ubuntu machine (22.04 or 24.04).
 #  Installs whatever is missing (Python packages, nginx, PostgreSQL on servers, Asterisk 24 from the bundled source),
 #  writes all settings with fresh secrets, and runs every service with automatic restart.
 #
@@ -85,7 +85,7 @@ cmd_install() {
     say "5/8  Database: a local file ($DATA/cc.db) with demo data"
   fi
 
-  say "6/8  Fast Blue CC phone server: Asterisk 24 LTS"
+  say "6/8  FastCC phone server: Asterisk 24 LTS"
   if /usr/sbin/asterisk -V 2>/dev/null | grep -q "Asterisk 24.0.0"; then
     echo "     already installed: $(/usr/sbin/asterisk -V)"
   else
@@ -158,11 +158,11 @@ write_settings() {
   if [ -z "$fp_id" ]; then fp_url=http://127.0.0.1:9001/b2b-test; fp_id=demo; fp_secret=demo-secret; fi
   local ip net; ip="$(local_ip)"; net="$(local_net)"; [ -n "$ip" ] || die "no network address found"
   local url
-  # Fast Blue CC on this machine reaches the platform through nginx's internal port (loopback only)
+  # FastCC on this machine reaches the platform through nginx's internal port (loopback only)
   if [ -n "$server" ]; then url="http://127.0.0.1:8090"; else url="http://127.0.0.1:8080"; fi
   umask 077
   cat > "$env" <<EOF
-# Fast Blue CC platform settings (written by fastpay-blue.sh; secrets kept on re-install). Edit, then: sudo fastpay-blue restart
+# FastCC platform settings (written by fastpay-blue.sh; secrets kept on re-install). Edit, then: sudo fastpay-blue restart
 CC_ENVIRONMENT=$( [ -n "$server" ] && echo uat || echo development)
 CC_SECRET_KEY=$secret
 CC_DATABASE_URL=$( [ -n "$server" ] && echo "postgresql+psycopg://cc_app:$dbpw@127.0.0.1:5432/cc" || echo "sqlite:///$DATA/cc.db")
@@ -199,7 +199,7 @@ CC_INTEGRATIONS_DIR=$DATA/integrations
 FASTPAY_CONFIG_FILE=$DATA/integrations/fastpay-connect.json
 EOF
   cat > "$pbx" <<EOF
-# Fast Blue CC (Asterisk) settings for this machine (written by fastpay-blue.sh)
+# FastCC (Asterisk) settings for this machine (written by fastpay-blue.sh)
 PBX_PUBLIC_IP=$ip
 PBX_PRIVATE_IP=127.0.0.1
 AGENT_CIDR=${net:-$ip/32}
@@ -249,7 +249,7 @@ web() {
     fi
   fi
   {
-    echo "# Fast Blue CC (written by fastpay-blue.sh)"
+    echo "# FastCC (written by fastpay-blue.sh)"
     echo "worker_processes auto; pid $RUN/nginx.pid; error_log $LOGS/nginx-error.log;"
     echo "events { worker_connections 1024; }"
     echo "http {"
@@ -271,7 +271,7 @@ web() {
     echo "  }"
     if [ -n "$server" ]; then
       echo "  server {"
-      echo "    listen 127.0.0.1:8090;   # internal: Fast Blue CC on this machine fetches its settings here"
+      echo "    listen 127.0.0.1:8090;   # internal: FastCC on this machine fetches its settings here"
       locations
       echo "  }"
     fi
@@ -284,7 +284,7 @@ locations() {
     cat <<'EOF'
     proxy_http_version 1.1; proxy_set_header Connection ""; proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header X-Forwarded-Proto $scheme;
-    # only Fast Blue CC (on this machine) may use the phone-system paths
+    # only FastCC (on this machine) may use the phone-system paths
     location ~ ^/api/(telephony/(route|calls|phones|pbx-config|pbx-status)|ivr/(start|[^/]+/(input|hangup)))$ { allow 127.0.0.1; deny all; proxy_pass http://platform; }
     location ~ ^/(login|forgot|reset)$ { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
     location = /phone/ws {
@@ -303,7 +303,7 @@ systemd_units() {
   for s in $SERVICES_SERVER nginx; do
     cat > "/etc/systemd/system/fastpay-blue-$s.service" <<EOF
 [Unit]
-Description=Fast Blue CC: $s
+Description=FastCC: $s
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -444,10 +444,10 @@ status() {
 
 run() {   # foreground: start, watch and restart anything that stops (self-healing), stop everything on exit
   need_root; [ "$(mode)" != none ] || die "not installed yet: sudo $0 install"
-  trap 'echo; say "Stopping Fast Blue CC..."; stop; exit 0' INT TERM HUP
+  trap 'echo; say "Stopping FastCC..."; stop; exit 0' INT TERM HUP
   start || true
   echo
-  echo "   Fast Blue CC is running: open http://localhost:8080"
+  echo "   FastCC is running: open http://localhost:8080"
   echo "   Demo sign-ins: agent, supervisor, manager, compliance, admin   Password: $(sed -n 's/^CC_DEMO_PASSWORD=//p' "$CONF/app.env")"
   echo "   Test a customer call: from any staff phone in the browser, dial 7000."
   echo "   Keep this window open. Ctrl+C (or closing the window) stops everything."
@@ -506,7 +506,7 @@ update() {
 
 uninstall() {
   need_root
-  read -r -p "Remove Fast Blue CC, its settings and its data from this machine? Type YES: " a
+  read -r -p "Remove FastCC, its settings and its data from this machine? Type YES: " a
   [ "$a" = YES ] || { echo "Nothing removed."; return; }
   stop || true
   rm -f /etc/systemd/system/fastpay-blue-*.service /usr/local/bin/fastpay-blue /etc/nginx/fastpay-blue.conf

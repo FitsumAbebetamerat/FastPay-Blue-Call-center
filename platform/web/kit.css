@@ -1,4 +1,4 @@
-/* Fast Blue CC 8.6 page kit: the frame and parts shared by Staff planning, Outbound campaigns and AI agent & safety.
+/* FastCC 8.6 page kit: the frame and parts shared by Staff planning, Outbound campaigns and AI agent & safety.
    Same tokens as every other page; ui.css (loaded after) evens out the controls. */
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);
   --line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent);

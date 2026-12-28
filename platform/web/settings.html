@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>System settings · Fast Blue CC</title>
+<title>System settings · FastCC</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--soft:light-dark(#f6f8fa,#1b1f27);--brand:#1d4ed8;--danger:#d92d20;--tint:color-mix(in srgb,var(--brand) 11%,transparent)}
@@ -143,7 +143,9 @@ details.adv>summary::before{content:"▸ ";display:inline-block;transition:trans
 .form2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;margin:14px 0}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}label.f input,label.f select{font-weight:400}
 .clock{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.prev{display:flex;align-items:center;gap:14px;border:1px dashed var(--line);border-radius:10px;padding:14px 16px;margin-top:8px}
+.prev{display:flex;flex-direction:column;align-items:stretch;gap:8px;border:1px dashed var(--line);border-radius:10px;padding:14px 16px;margin-top:8px}
+.bnr{color:#fff;border-radius:14px;padding:14px 18px 12px;display:flex;flex-direction:column;align-items:flex-start;font-family:"Segoe UI",Inter,system-ui,sans-serif}.bnr .pwm{display:flex;align-items:center;gap:8px;font-size:24px;font-weight:600;color:#fff}
+.bnr .pwm svg{width:28px;height:28px}.bnr .bd{font-size:17px;margin-top:10px}.bnr hr{align-self:stretch;border:0;border-top:2px solid #fff;margin:14px 0 12px}.bnr .bt{font-size:15px}.bnr small{margin-top:8px;opacity:.9}.bnr img{max-height:40px}
 .prev .pwm{font-size:22px;font-weight:800;line-height:1;white-space:nowrap}.prev>div{flex:none}.prev .psub{font-size:11px;font-weight:600}
 .prev img{max-height:44px;max-width:170px}
 button{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:10px 16px;min-height:42px;font-weight:600;cursor:pointer}
@@ -171,7 +173,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
 </head>
 <body>
 <div class="app">
-<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>System settings</small></div>
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>System settings</small></div>
   <nav id="tabs" aria-label="Sections"><a href="#general">Time, currency &amp; branding</a><a href="#email">Email server (SMTP)</a><a href="#channels">Messaging channels</a>
     <div class="navgrp" role="group" aria-labelledby="navInt"><a href="#integrations" id="navInt">Integrations</a>
      <a class="sub" href="#integrations-customer_api">Customer &amp; KYC check<i data-dot="customer_api"></i></a><a class="sub" href="#integrations-caller_check">Caller check rules<i data-dot="caller_check"></i></a>
@@ -200,6 +202,9 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
         <label class="f">Product name<input name="product_name" required maxlength="80"></label>
         <label class="f">Short name (start of the product name)<input name="short_name" required maxlength="80"></label>
         <label class="f">Company<input name="company_name" required maxlength="80"></label>
+        <label class="f">Line under the name<input name="descriptor" maxlength="120" placeholder="Customer Contact Centre"></label>
+        <label class="f">Tagline<input name="tagline" maxlength="120" placeholder="Every Customer. Every Connection. Every Time."></label>
+        <label class="f">Powered by<input name="powered_by" maxlength="120" placeholder="Powered by FastPay"></label>
         <label class="f">Brand colour<input name="primary_color" type="color"></label>
         <label class="f">Accent colour<input name="accent_color" type="color"></label>
         <label class="f">Logo (PNG, SVG, JPEG or WebP, up to 200 KB)<input id="logo" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp"></label>
@@ -248,7 +253,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     <form id="emForm" autocomplete="off" novalidate>
      <fieldset><legend>Sender</legend><div class="form2">
       <label class="f">From email<input name="from_address" type="email" placeholder="contactcenter@fastpay.example"><span class="hint">The address emails come from. Your mail server must allow sending as this address.</span></label>
-      <label class="f">From name<input name="from_name" placeholder="Fast Blue CC"><span class="hint">The name people see in their inbox.</span></label>
+      <label class="f">From name<input name="from_name" placeholder="FastCC"><span class="hint">The name people see in their inbox.</span></label>
       <label class="f">Reply-to <span class="hint">optional</span><input name="reply_to" type="email"></label>
       <label class="f">System web address <span class="hint">for links in emails</span><input name="public_url" placeholder="https://cc.fastpay.example"></label>
      </div></fieldset>
@@ -291,7 +296,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     <div class="scroll"><table class="log"><thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead><tbody id="emLog"></tbody></table></div>
    </section>
    <section class="card" data-sec id="integrations" aria-labelledby="hIn" style="margin-top:16px">
-    <div class="ihead"><div><h2 id="hIn">Integrations</h2><p class="ilead">The outside systems Fast Blue CC works with. Open one to set it up and test it. Keys and certificates are stored encrypted and are never shown again.</p></div></div>
+    <div class="ihead"><div><h2 id="hIn">Integrations</h2><p class="ilead">The outside systems FastCC works with. Open one to set it up and test it. Keys and certificates are stored encrypted and are never shown again.</p></div></div>
     <div id="inOverview" class="igrid" aria-live="polite"><p class="mute">Loading…</p></div>
    </section>
    <section class="card" data-sec id="integrations-customer_api" data-ipage="customer_api" aria-label="Customer and KYC check" style="margin-top:16px"></section>
@@ -390,11 +395,13 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTim
 let S=null,logo=null,zone='UTC';
 const tick=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date());$('#clock').textContent=p};
 const preview=()=>{const f=new FormData($('#brForm')),n=f.get('product_name')||'',s=f.get('short_name')||'',c=f.get('primary_color');
-  $('#prev').innerHTML=(logo?`<img src="${esc(logo)}" alt="Logo">`:`<div><div class="pwm" style="color:${esc(c)}">${esc(s)}</div><div class="psub" style="color:${esc(c)}">${esc(n.startsWith(s)?n.slice(s.length).trim():'')}</div></div>`)+`<span class="mute">Tab title: “My phone · ${esc(n)}”</span>`};
+  const mark=logo?`<img src="${esc(logo)}" alt="Logo">`:`<span class="pwm">${$('aside .wm svg')?.outerHTML||''}${esc(s)}</span>`;
+  $('#prev').innerHTML=`<div class="bnr" style="background:${esc(c)}">${mark}${f.get('descriptor')?`<b class="bd">${esc(f.get('descriptor'))}</b>`:''}<hr>${f.get('tagline')?`<b class="bt">${esc(f.get('tagline'))}</b>`:''}${f.get('powered_by')?`<small>${esc(f.get('powered_by'))}</small>`:''}</div>
+   <span class="mute">The sign-in page shows this panel. Tab title: “My phone · ${esc(n)}”</span>`};
 const load=async()=>{S=await ccFetch('/api/system/regional');zone=S.timezone;
   $('#zones').innerHTML=S.zones.map(z=>`<option value="${esc(z)}">`).join('');$('#tz').value=S.timezone;
   $('#zoneLine').textContent=`${S.timezone==='UTC'?'GMT':S.timezone} · GMT${S.utc_offset.slice(0,3)}:${S.utc_offset.slice(3)} · ${S.now_local.slice(0,10)}`;
-  const b=S.brand,f=$('#brForm');f.product_name.value=b.name;f.short_name.value=b.short;f.company_name.value=b.company;f.primary_color.value=b.color;f.accent_color.value=b.accent||'#0f766e';logo=b.logo||null;preview();
+  const b=S.brand,f=$('#brForm');f.product_name.value=b.name;f.short_name.value=b.short;f.company_name.value=b.company;f.descriptor.value=b.descriptor||'';f.tagline.value=b.tagline||'';f.powered_by.value=b.powered_by||'';f.primary_color.value=b.color;f.accent_color.value=b.accent||'#0f766e';logo=b.logo||null;preview();
   try{const T=await ccFetch('/api/tenant');const L=Object.entries(T.languages).map(([k,v])=>`<option value="${k}">${esc(v.name)} · ${esc(v.native)}</option>`).join('');
    $('#lang').innerHTML=L;$('#lang').value=S.language||'en';$('#tnLang').innerHTML=L;
    const C=(S.currencies||['USD']).map(c=>`<option>${c}</option>`).join('');$('#cur').innerHTML=C;$('#cur').value=S.currency||'USD';$('#tnCur').innerHTML=C;
@@ -539,7 +546,7 @@ const RED={kyc_rejected:['KYC rejected','Documents were refused'],kyc_expired:['
  sanctions:['Sanctions match','An open screening match'],risk_critical:['Critical risk','Risk level Critical'],verify_failed:['Failed the identity check','Wrong code or date of birth twice']};
 const P={
  customer_api:{title:'Customer & KYC check',tile:'Looks up who is calling in FastPay\'s customer system: title, first name, KYC, account, screening, risk.',
-  lead:'When a call rings, Fast Blue CC asks FastPay\'s customer system who the caller is and shows the agent a green, amber or red light. When this is off, or FastPay\'s system does not answer, this system\'s own customer records are used.',
+  lead:'When a call rings, FastCC asks FastPay\'s customer system who the caller is and shows the agent a green, amber or red light. When this is off, or FastPay\'s system does not answer, this system\'s own customer records are used.',
   test:{label:'Look up a test number',field:'phone',ph:'+251 9…',help:'Use a test customer\'s number. Only the fields received are shown, never personal details.'},
   rail:'FastPay\'s IT team provides this API. Fastpay Connect (payouts) has no customer or KYC lookup.',
   groups:[{t:'Connection',f:[{n:'enabled',type:'switch',label:'Ask FastPay\'s customer system',help:'Off: use this system\'s customer records only'},
@@ -549,7 +556,7 @@ const P={
      {n:'timeout_seconds',type:'num',label:'Give up after',unit:'seconds',help:'The call is never held up longer than this'},
      {n:'cache_seconds',type:'num',label:'Remember answers for',unit:'seconds',help:'0 = ask every time'},
      {n:'fallback_local',type:'switch',label:'Use this system\'s records when FastPay\'s system is down',full:1}]},
-   {t:'Sign-in',gh:'How Fast Blue CC proves who it is to FastPay\'s API.',f:[{n:'auth',type:'tiles',full:1,opts:()=>({oauth2:['OAuth 2.0','Client ID and secret, short-lived tokens'],api_key:['API key','A key sent in a header'],none:['None','Private network and certificate only']})},
+   {t:'Sign-in',gh:'How FastCC proves who it is to FastPay\'s API.',f:[{n:'auth',type:'tiles',full:1,opts:()=>({oauth2:['OAuth 2.0','Client ID and secret, short-lived tokens'],api_key:['API key','A key sent in a header'],none:['None','Private network and certificate only']})},
      {n:'token_url',type:'url',label:'Token address',ph:'https://…/oauth/token',show:['auth','oauth2'],full:1},{n:'client_id',type:'text',label:'Client ID',show:['auth','oauth2']},
      {n:'client_secret',type:'secret',label:'Client secret',show:['auth','oauth2']},{n:'scope',type:'text',label:'Scope',help:'Optional',show:['auth','oauth2']},
      {n:'api_key_header',type:'text',label:'Header name',ph:'X-API-Key',show:['auth','api_key']},{n:'api_key',type:'secret',label:'API key',show:['auth','api_key']}]},
@@ -567,7 +574,7 @@ const P={
      {n:'red_requires_confirm',type:'switch',label:'Agent must confirm the warning before answering a red call',full:1}]}]},
  sms:{title:'Text messages (SMS)',tile:'Place in line, "we\'ll call you back" and one-time codes, by text.',
   lead:'Texts to customers while they wait or after they hang up, and the one-time codes for the identity check. Numbers are masked in the log; codes are never stored.',
-  test:{label:'Send a test message',field:'to',ph:'+251 9…',help:'Sends "Fast Blue CC: test message" to this number.'},log:1,
+  test:{label:'Send a test message',field:'to',ph:'+251 9…',help:'Sends "FastCC: test message" to this number.'},log:1,
   groups:[{t:'Provider',f:[{n:'provider',type:'tiles',full:1,opts:()=>({off:['Off','No texts are sent'],africastalking:["Africa's Talking",'Ethiopia, Kenya and most of Africa'],twilio:['Twilio','Worldwide'],infobip:['Infobip','Worldwide'],http:['Other gateway','Any HTTP JSON gateway']})}]},
    {t:'Account',hide:['provider','off'],f:[{n:'account',type:'text',label:{africastalking:'Username',twilio:'Account SID',infobip:'Account name (optional)',http:'Account (optional)'},help:{africastalking:'"sandbox" for test messages'}},
      {n:'api_key',type:'secret',label:{africastalking:'API key',twilio:'Auth token',infobip:'API key',http:'Bearer token'}},

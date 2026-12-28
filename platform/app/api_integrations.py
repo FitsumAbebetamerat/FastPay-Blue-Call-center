@@ -171,7 +171,7 @@ def test(section: str, request: Request, body: dict = Body(default={}), user: Us
             elif len(re.sub(r"\D", "", to)) < 9:
                 raise HTTPException(422, "Enter the phone number to send the test to")
             else:
-                ok = sms.send(db, to, "Fast Blue CC: test message. Text messages are working.", "test")
+                ok = sms.send(db, to, "FastCC: test message. Text messages are working.", "test")
                 text = f"Sent to {sms.mask(to)}" if ok else "Not sent: see the message log below"
                 if not ok:
                     from sqlalchemy import select

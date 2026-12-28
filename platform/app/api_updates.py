@@ -53,7 +53,7 @@ def issues(status: str = "open", user: User = Depends(ISSUES), db: Session = Dep
 
 @router.get("/system-issues/catalogue")
 def catalogue(user: User = Depends(ISSUES)):
-    """Every problem Fast Blue CC can explain, with its causes and fixes (for the runbook)."""
+    """Every problem FastCC can explain, with its causes and fixes (for the runbook)."""
     return [problems.explain(c) for c in problems.C]
 
 

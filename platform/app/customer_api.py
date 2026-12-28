@@ -2,12 +2,12 @@
 
 Security, highest first:
   * HTTPS only, certificate checked (TLS 1.2 or newer); an optional trusted CA for a private PKI;
-  * optional mutual TLS: Fast Blue CC presents its own client certificate (sealed at rest, written to a 0600 file only
+  * optional mutual TLS: FastCC presents its own client certificate (sealed at rest, written to a 0600 file only
     while a request is made and deleted after);
   * OAuth 2.0 client credentials (short-lived token, cached in memory only) or an API key header;
   * optional request signing: X-FB-Timestamp + X-FB-Signature = HMAC-SHA256(secret, timestamp \\n method \\n path \\n body),
     so FastPay can refuse replayed or altered requests;
-  * data minimisation: Fast Blue CC asks only by phone number and reads only the mapped fields; answers are cached in
+  * data minimisation: FastCC asks only by phone number and reads only the mapped fields; answers are cached in
     memory for a minute (never on disk); every lookup is in the audit log without the number or the name.
 If the API isn't set up or doesn't answer in time, the platform's own customer records are used (when allowed), so a
 caller is never kept waiting by a lookup.
@@ -97,7 +97,7 @@ def _remote(db: Session, c: dict, phone: str) -> dict | None:
     cert, key = integrations.secret(db, "customer_api", "mtls_cert"), integrations.secret(db, "customer_api", "mtls_key")
     path = c["lookup_path"].replace("{phone}", "%2B" + _digits(phone))
     with httpx.Client(base_url=c["base_url"], timeout=float(c.get("timeout_seconds", 4)), verify=_ssl(c, cert, key)) as h:
-        hdr = {"Accept": "application/json", "User-Agent": "FastBlueCC/8.5", **_headers(db, c, h)}
+        hdr = {"Accept": "application/json", "User-Agent": "FastCC/8.6", **_headers(db, c, h)}
         hs = integrations.secret(db, "customer_api", "hmac_secret")
         if hs:
             hdr.update(_sign(hs, "GET", path, b""))
@@ -167,7 +167,7 @@ def lookup(db: Session, phone: str | None, use_cache: bool = True) -> dict | Non
         if c.get("fallback_local", True) or not c.get("enabled"):
             out = _local(db, d)
             if out is not None and err:
-                out["note"] = f"{prob['title']}: this caller's details come from Fast Blue CC's own records and may be out of date. Check identity fully. (ref {prob['ref']})"
+                out["note"] = f"{prob['title']}: this caller's details come from FastCC's own records and may be out of date. Check identity fully. (ref {prob['ref']})"
         elif err:
             out = {"_error": prob["message"], "problem": prob}
     if out and not out.get("first_name") and out.get("full_name"):

@@ -2,6 +2,15 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.6.2 — New name: FastCC (28 Dec 2026)
+
+**The product is now FastCC, Customer Contact Centre.** "Every Customer. Every Connection. Every Time." Powered by FastPay.
+- The sign-in page shows the FastCC panel: headset mark, FastCC, Customer Contact Centre, a white rule, the tagline and "Powered by FastPay", on FastCC navy (#123b70).
+- Every page shows the headset mark and FastCC in the side menu; tab titles, emails, report exports and file names say FastCC.
+- System settings › Product name and branding has three new lines (Line under the name, Tagline, Powered by) and previews the sign-in panel. Resellers can still set their own name, logo and colours.
+- Upgrading: saved branding with the old name moves to FastCC and the navy colour by itself; a reseller's own name and colours are kept.
+- Windows: the launchers are now "Install FastCC.bat" and "Start FastCC.bat"; set-up replaces the old desktop shortcut with "FastCC". The service name (fastpay-blue) and install folders don't change, so upgrades work as before.
+
 ## 8.6.1 — Problems explained, and Updates for everyone (28 Dec 2026)
 
 **Every problem says what happened and what to do.** When a connected system, a customer's status or a process fails, the person on screen gets a card with: what happened, which system, the likely causes, what to do step by step, who fixes it, and a reference to quote. It works on every page.
@@ -9,7 +18,7 @@ Newest first. Each release lists what changed, how to check it, and what is know
 - Everyday errors are clearer too: "Your role (agent) can't do this: it needs admin or manager. Ask an administrator if your work needs it." Form mistakes name the field and the limit ("Amount is too large (at most 5000)").
 - Unexpected errors never show a bare "Internal Server Error": the person gets a reference, and Admin › System issues has the technical detail for IT.
 - When FastPay's customer system is down, the caller check says so on the call, with a reference, and tells the agent to check identity fully.
-- Integration tests (System settings › Integrations › Test) now list the likely causes and what to do when a test fails. A test that falls back to Fast Blue CC's own records is reported as "Not connected".
+- Integration tests (System settings › Integrations › Test) now list the likely causes and what to do when a test fails. A test that falls back to FastCC's own records is reported as "Not connected".
 
 **Admin › System issues.** Problems with connected systems are kept as issues: one per problem, with how many times it happened, first and last time, what to do and the technical reason. They close by themselves when the system works again (or press "Mark as fixed"). The control centre shows the count of open issues. No customer data is kept in an issue: phone numbers and email addresses are removed from the technical detail. A catalogue of every explained problem is on the same page.
 
@@ -143,7 +152,7 @@ under per-tenant/role/department/queue/person rules and budgets, emergency calls
 address, branded Excel and PDF exports, languages including right-to-left Arabic, and no third-party prompts or codecs.
 
 **Changed**
-- **New name: Fast Blue CC** (was FastPay Blue). Every page, email, export, sign-in page and the Windows files (Install / Start / Stop Fast Blue CC.bat) use it. Installs still showing the old default name switch at the next start; a name an administrator chose is kept. Command and folder names (`fastpay-blue`) are unchanged so updates keep working.
+- **New name: FastCC** (was FastPay Blue). Every page, email, export, sign-in page and the Windows files (Install / Start / Stop FastCC.bat) use it. Installs still showing the old default name switch at the next start; a name an administrator chose is kept. Command and folder names (`fastpay-blue`) are unchanged so updates keep working.
 - **Tenants.** Every table has a tenant; every database query is limited to the signed-in person's tenant (also UPDATE and
   DELETE), writes into another tenant are refused, and nothing is readable before sign-in. PostgreSQL row-level security on
   every tenant table is a second wall (migration 0011). Settings (numbers, carriers, queues, dialing rules, emergency set-up,

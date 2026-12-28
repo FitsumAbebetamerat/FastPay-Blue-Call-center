@@ -1,4 +1,4 @@
-/* Fast Blue CC 8.6.1: problems explained, and Updates.
+/* FastCC 8.6.1: problems explained, and Updates.
    1. Any API answer carrying an explained problem (app/problems.py) opens a problem card: what happened, which system,
       likely causes, what to do step by step, who acts, and a reference — on every page, whatever helper the page uses.
    2. Updates (side menu): what changed for you — connected systems, customers you're helping, changes others made. */

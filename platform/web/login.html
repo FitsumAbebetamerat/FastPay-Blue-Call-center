@@ -3,13 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · Fast Blue CC</title>
+<title>Sign in · FastCC</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--brand:#1d4ed8;--danger:#d92d20}
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0e1014);--panel:light-dark(#fff,#161920);--ink:light-dark(#111827,#e8eaee);--mute:light-dark(#5d6573,#9aa2ad);--line:light-dark(#e2e6ec,#262a33);--brand:#123b70;--danger:#d92d20}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);font:15px/1.5 Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-.side{background:var(--brand);color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between}
-.side .wm{font-size:30px;font-weight:800;letter-spacing:-.02em}.side h1{font-size:clamp(26px,3vw,36px);line-height:1.15;margin:0 0 12px;max-width:16ch}.side p{opacity:.85;max-width:44ch}
+.side{background:var(--brand);color:#fff;padding:48px 44px;display:flex;flex-direction:column;justify-content:space-between;font-family:"Segoe UI",Inter,system-ui,sans-serif}
+.bn{display:flex;flex-direction:column;align-items:flex-start}
+.side .wm{display:flex;align-items:center;gap:12px;font-size:clamp(30px,3.2vw,40px);font-weight:600;letter-spacing:-.01em;color:#fff;line-height:1}.side .wm .bico{width:1.1em;height:1.1em;stroke-width:2}
+.side .wm img.blogo{max-height:52px}
+.bn .bd{font-size:clamp(20px,2vw,26px);font-weight:600;margin-top:28px}
+.bn hr{align-self:stretch;border:0;border-top:2px solid #fff;margin:30px 0 28px;opacity:1}
+.bn .bt{font-size:clamp(18px,1.8vw,23px);font-weight:600;line-height:1.3}
+.bn .pb{font-size:16px;margin-top:16px;opacity:.92}
+.bn .bd:empty,.bn .bt:empty,.bn .pb:empty{display:none}
+.side .auth{font-size:13px;opacity:.8;margin:0}
 .roles{display:grid;gap:10px;margin-top:24px}.roles div{background:rgba(255,255,255,.1);border-radius:10px;padding:10px 14px;font-size:14px}.roles b{display:block}
 main{display:grid;place-items:center;padding:32px}
 form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:32px;width:min(400px,100%)}
@@ -20,15 +28,19 @@ button{margin-top:22px;width:100%;min-height:46px;border:0;border-radius:8px;bac
 .err{background:color-mix(in srgb,var(--danger) 10%,var(--panel));color:var(--danger);border-radius:8px;padding:10px 12px;margin-top:14px;font-size:14px}
 .info{background:color-mix(in srgb,var(--brand) 10%,var(--panel));color:var(--ink);border-radius:8px;padding:10px 12px;margin-top:14px;font-size:14px}
 .demo{font-size:13px;color:var(--mute);margin-top:16px}.foot{font-size:12.5px;color:var(--mute);margin-top:18px}
-@media(max-width:800px){body{grid-template-columns:minmax(0,1fr)}.side{padding:28px}.roles{display:none}}
+@media(max-width:800px){body{grid-template-columns:minmax(0,1fr)}.side{padding:24px 22px}.bn .bd{margin-top:16px}.bn hr{margin:18px 0 16px}.side .auth{display:none}}
 </style>
 </head>
 <body>
 <section class="side">
-  <div class="wm">{{COMPANY}}</div>
-  <div><h1>Contact Center & Compliance Platform</h1><p>One sign-in. Each person sees the pages and data their role allows.</p>
-    <div class="roles"><div><b>Agents</b>Answer calls with live transfer data and the AI Copilot.</div><div><b>Supervisors</b>Watch the team, approve requests, review AI calls.</div><div><b>Managers and Compliance</b>Analytics and reports, including KYC.</div></div></div>
-  <p style="font-size:13px">Authorised staff only. Activity is recorded.</p>
+  <div class="bn">
+    <div class="wm">{{COMPANY}}</div>
+    <div class="bd">{{DESCRIPTOR}}</div>
+    <hr>
+    <div class="bt">{{TAGLINE}}</div>
+    <div class="pb">{{POWERED}}</div>
+  </div>
+  <p class="auth">Authorised staff only. Activity is recorded.</p>
 </section>
 <main>
   <form method="post" action="/login" autocomplete="on">

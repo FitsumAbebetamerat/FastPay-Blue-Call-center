@@ -97,6 +97,8 @@ async def lifespan(app: FastAPI):
         from . import ivr as _ivr
         if _ivr.upgrade_flow(db):        # 8.5: confirm known callers before a person (caller check)
             log.warning("Phone menu: identity check before an agent added (8.5)")
+        if regional.upgrade_brand(db):   # 8.6.2: the product is now FastCC
+            log.warning("Branding: product renamed to FastCC")
         db.commit()
         zone = regional.settle_zone(db)
         if zone:
@@ -106,7 +108,7 @@ async def lifespan(app: FastAPI):
 
 _VERSION_FILE = Path(__file__).resolve().parents[2] / "VERSION"
 VERSION = _VERSION_FILE.read_text().strip() if _VERSION_FILE.exists() else "8.4.0"
-app = FastAPI(title="Fast Blue CC", version=VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app = FastAPI(title="FastCC", version=VERSION, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(api_v2)
 app.include_router(api_ivr)
 app.include_router(api_access)
@@ -275,8 +277,11 @@ def login_page(request: Request, s: Settings = Depends(get_settings), db: Sessio
     html = regional.apply((WEB / "login.html").read_text(), db, "Sign in")
     demo = "" if s.is_production or not s.seed_demo_data else '<p class="demo">Demo sign-ins: <b>agent</b>, <b>supervisor</b>, <b>manager</b>, <b>compliance</b>, <b>admin</b>. Password: ask your administrator (set by CC_DEMO_PASSWORD).</p>'
     html = html.replace("</head>", f"<script>window.CC=Object.assign(window.CC||{{}},{{lang:'{lang}',dir:'{i18n.LANGUAGES[lang]['dir']}'}});</script>"
-                                   "<script src='/static/i18n.js'></script><link rel='stylesheet' href='/static/ui.css?v=861'></head>", 1)
-    return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", html_escape(regional.brand(db)["short"])))
+                                   "<script src='/static/i18n.js'></script><link rel='stylesheet' href='/static/ui.css?v=862'></head>", 1)
+    b = regional.brand(db)
+    for k, v in (("{{COMPANY}}", b["short"]), ("{{DESCRIPTOR}}", b["descriptor"]), ("{{TAGLINE}}", b["tagline"]), ("{{POWERED}}", b["powered_by"])):
+        html = html.replace(k, html_escape(v))
+    return HTMLResponse(html.replace("<!--DEMO-->", demo))
 
 
 def _session_cookie(resp, token: str, s: Settings, db: Session):
@@ -409,10 +414,10 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
         lang = i18n.lang_of(db, user)
         boot |= {"lang": lang, "dir": i18n.LANGUAGES[lang]["dir"]}
         html = regional.apply(html, db, PAGE_LABELS[path])
-        inject = ("<link rel='stylesheet' href='/static/ui.css?v=861'>" + regional.boot_script(db, boot)
+        inject = ("<link rel='stylesheet' href='/static/ui.css?v=862'>" + regional.boot_script(db, boot)
                   + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/updates.js?v=861'></script><script src='/static/nav.js?v=861' defer></script>"
                   + "<script src='/static/i18n.js'></script>")
-    if path in PHONE_PAGES and user.role in PHONE_ROLES:   # Fast Blue CC phone in the page
+    if path in PHONE_PAGES and user.role in PHONE_ROLES:   # FastCC phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
     if path == "/supervisor" and user.role in SUPERVISE:   # live monitor
         inject += "<script src='/static/live.js' defer></script>"
@@ -572,7 +577,9 @@ def put_branding(request: Request, value: dict = Body(..., embed=True), user: Us
             raise HTTPException(422, f"Unknown or invalid field {k}")
         v = v.strip()
         if k in ("product_name", "short_name", "company_name") and not (1 <= len(v) <= 80):
-            raise HTTPException(422, f"{k} must be 1-80 characters")
+            raise HTTPException(422, f"{k.replace('_', ' ').capitalize()}: 1-80 characters")
+        if k in ("descriptor", "tagline", "powered_by") and (len(v) > 120 or "\n" in v):
+            raise HTTPException(422, f"{k.replace('_', ' ').capitalize()}: one line, up to 120 characters")
         if k in ("primary_color", "accent_color") and not regional.HEX.match(v):
             raise HTTPException(422, f"{k} must look like #1d4ed8")
         if k == "logo_data":
@@ -584,7 +591,7 @@ def put_branding(request: Request, value: dict = Body(..., embed=True), user: Us
     if "short_name" in clean or "product_name" in clean:
         cur = {**settings_store.get(db, "branding"), **clean}
         if not cur["product_name"].startswith(cur["short_name"]):
-            raise HTTPException(422, "The product name must start with the short name (e.g. 'Fast Blue CC' + ' CC VoIP Phone System')")
+            raise HTTPException(422, "The product name must start with the short name (e.g. 'FastCC' + ' Contact Centre')")
     settings_store.put(db, "branding", clean, user.username)
     audit(db, user, "setting_changed", "branding", ", ".join(f"{k} changed" for k in clean)[:500], request.client.host if request.client else None)
     db.commit()
@@ -862,7 +869,7 @@ def agent_status(request: Request, background: BackgroundTasks, status: str = Bo
     audit(db, user, "agent_status", user.username, f"{old} -> {status}{' (' + user.status_reason + ')' if user.status_reason else ''}",
           request.client.host if request.client else None)
     db.commit()
-    # Fast Blue CC: only Available agents get queue calls (pause the phone in every queue otherwise), with the reason (8.4.8)
+    # FastCC: only Available agents get queue calls (pause the phone in every queue otherwise), with the reason (8.4.8)
     background.add_task(_queue_state, telephony.extension_of(db, user), status == "available", user.status_reason or AGENT_STATUSES[status])
     return {"status": user.status, "reason": user.status_reason}
 

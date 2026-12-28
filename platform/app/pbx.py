@@ -1,7 +1,7 @@
-"""Fast Blue CC PBX settings and the Asterisk configuration generated from them.
+"""FastCC PBX settings and the Asterisk configuration generated from them.
 
 Everything people change on the Phone system page lives in settings key "pbx" and in each user's phone_settings.
-GET /api/telephony/pbx-config turns it into Asterisk files; Fast Blue CC fetches them every minute
+GET /api/telephony/pbx-config turns it into Asterisk files; FastCC fetches them every minute
 (install-asterisk.sh --sync), checks them, writes them and reloads. Phone passwords and voicemail PINs are never
 in these files: they carry placeholders that the PBX fills in from PHONE_SECRET.
 Do-not-disturb and forwarding also take effect at once through ARI (global variables), without waiting for the sync.
@@ -28,7 +28,7 @@ QUEUE_STRATEGIES = {"ringall": "Ring all", "rrordered": "Round robin", "fewestca
 QUEUE_DEFAULTS = {"join_announcement": "", "ring_instead": False, "music": "default", "periodic_announce": "queue-periodic-announce",
                   "announce_frequency": 60, "max_callers": 0, "weight": 0, "vip": True, "failover_enabled": False, "empty_failover": False,
                   "cid_prefix": "", "record": False, "service_level_seconds": 30, "agent_announce": ""}
-MOH_CLASSES = {"default": "Default hold music", "fastpay": "Fast Blue CC calm (generated)"}
+MOH_CLASSES = {"default": "Default hold music", "fastpay": "FastCC calm (generated)"}
 SOUND_RE = re.compile(r"^[a-z0-9_-]+(/[a-z0-9_-]+){0,3}$")
 PAUSE_REASONS = ["Lunch", "Break", "Paperwork", "Training", "Meeting", "Coaching", "Technical problem"]
 MESSAGES = {"ss-noservice": "Service not available", "fastpay/en/after_hours": "FastPay after-hours message (recording)",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin &amp; API setup · Fast Blue CC</title>
+<title>Admin &amp; API setup · FastCC</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
@@ -379,7 +379,7 @@ const V={
   return `<div class="ovhead"><div><h2>System issues</h2><p class="mute">Problems with connected systems, kept until they work again. Each says what happened, what to do and who should do it. They close by themselves when the system works again; mark one as fixed if you solved it another way.</p></div>
    <div class="seg" role="group" aria-label="Show">${[['open','Open'],['resolved','Resolved'],['all','All']].map(([k,l])=>`<button type="button" class="ghost ${IS.view===k?'on':''}" data-isv="${k}" aria-pressed="${IS.view===k}">${l}${k==='open'?` (${IS.open})`:''}</button>`).join('')}</div></div>
    ${L.length?L.map(card).join(''):`<div class="isempty"><b>${IS.view==='open'?'No open issues':'Nothing here'}</b><p class="mute">${IS.view==='open'?'Every connected system answered normally. When one fails, it appears here with what to do, and the people who must act are told in Updates.':'Issues from the last weeks appear here.'}</p></div>`}
-   <details class="cat"><summary>Every problem Fast Blue CC can explain (${IS.catalogue})</summary><div id="isCat" class="mute">Open to load…</div></details>`},
+   <details class="cat"><summary>Every problem FastCC can explain (${IS.catalogue})</summary><div id="isCat" class="mute">Open to load…</div></details>`},
 modules(){const iss=issues();return `<h2>Modules</h2><p class="mute">Switch modules on or off for this deployment, then set each one's priority and delivery phase. Modules marked “core” stay on because security, audit and access control depend on them.</p>
  ${iss.length?`<div class="alert">${iss.map(i=>`<div class="warn">${esc(i)}</div>`).join('')}</div>`:''}
  <table class="stack"><thead><tr><th>On</th><th>Module</th><th>Priority</th><th>Phase</th><th>Depends on</th><th>Owner</th></tr></thead><tbody>
@@ -633,7 +633,7 @@ $('#main').addEventListener('input',e=>{if(e.target.id==='secretOnce'){secretMem
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h)){tab=h;render()}});
 const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Admin &amp; API setup</small>`:`<div class="wm">Fast Blue CC</div><small>Admin &amp; API setup</small>`};
+const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Admin &amp; API setup</small>`:`<div class="wm">FastCC</div><small>Admin &amp; API setup</small>`};
 const setBrand=v=>{document.documentElement.style.setProperty('--brand',v);$('#brand').value=v};
 setBrand(ld('rap-brand')||'#1d4ed8');drawLogo();
 $('#brand').addEventListener('input',e=>{setBrand(e.target.value)});

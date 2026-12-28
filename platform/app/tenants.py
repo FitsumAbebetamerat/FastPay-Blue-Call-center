@@ -46,7 +46,7 @@ def ensure_default(db: Session) -> None:
     for t in active_ids(db) or [TENANT]:
         b = settings_store.get(db, "branding", tenant=t)
         if b.get("product_name") in ("FastPay Blue CC VoIP Phone System", "FastPay Blue") and b.get("short_name") in ("FastPay Blue", ""):
-            settings_store.put(db, "branding", {"product_name": "Fast Blue CC", "short_name": "Fast Blue CC"}, "upgrade-8.4.7", tenant=t)
+            settings_store.put(db, "branding", {"product_name": "FastCC", "short_name": "FastCC"}, "upgrade-8.4.7", tenant=t)
     db.commit()
 
 

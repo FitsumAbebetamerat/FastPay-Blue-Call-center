@@ -1,4 +1,4 @@
-"""Integrations (8.5): every outside connection of Fast Blue CC, set up from System settings › Integrations.
+"""Integrations (8.5): every outside connection of FastCC, set up from System settings › Integrations.
 
   fastpay_connect  Fastpay Connect payout API (transfer status, rates, payout channels), through the adapter service
   customer_api     FastPay customer & KYC system: who is calling, KYC status, account status, screening (caller check)
