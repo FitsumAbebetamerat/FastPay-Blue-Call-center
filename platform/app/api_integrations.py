@@ -49,7 +49,7 @@ def status(db: Session) -> dict:
     out = {
         "fastpay_connect": ("good", "Set up") if fp.get("base_url") and fp["secrets"].get("client_secret") else ("warn", "Address or secret missing"),
         "customer_api": (("good", "On") if cu.get("base_url") else ("bad", "On but no address")) if cu.get("enabled")
-                        else ("warn", "Off: caller check uses this system's customer records"),
+                        else ("warn", "Off: using this system's records"),
         "sms": ("off", "Off") if s.get("provider") == "off" else (("bad", sms.ready(db)) if sms.ready(db) else ("good", integrations.SMS_PROVIDERS[s["provider"]])),
         "ai": ("warn", "Test stand-in (not AI)") if a.get("provider") != "anthropic" else (("good", a.get("model")) if a["secrets"].get("api_key") else ("bad", "AI key missing")),
         "speech": ("good", "Azure Speech") if sp["secrets"].get("azure_key") and sp.get("azure_region") else

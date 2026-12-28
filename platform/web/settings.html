@@ -90,6 +90,53 @@ td small{display:block;color:var(--mute);font-size:12px}tr.off td{opacity:.55}
 .temp code{font:700 20px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
 .pol{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.pol label.f input,.pol label.f textarea{width:100%}
 .roles{display:flex;gap:12px;flex-wrap:wrap;font-size:14px}.roles label{display:flex;gap:6px;align-items:center}
+/* 8.5 Integrations: one page per connection */
+.navgrp{display:flex;flex-direction:column;gap:1px;margin:4px 0}#tabs .navgrp a.sub{min-height:36px;padding:6px 12px 6px 26px;font-size:14px;font-weight:450;color:var(--mute);justify-content:space-between}
+#tabs .navgrp a.sub.on{color:var(--brand);font-weight:600}#tabs .navgrp a.sub i{width:8px;height:8px;border-radius:50%;flex:none;background:transparent}
+#tabs a.sub i.good{background:#17b26a}#tabs a.sub i.warn{background:#f79009}#tabs a.sub i.bad{background:var(--danger)}
+.ihead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.ihead h2{margin:0 0 4px;font-size:22px;letter-spacing:-.01em}
+.ilead{margin:0;color:var(--mute);max-width:68ch;font-size:14.5px;line-height:1.55}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:5px 12px;border-radius:999px;background:var(--soft);color:var(--mute);max-width:100%;line-height:1.35}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.chip.good{background:light-dark(#ecfdf3,#0c2a1c);color:light-dark(#067647,#47cd89)}
+.chip.warn{background:light-dark(#fffaeb,#2e2108);color:light-dark(#b54708,#fdb022)}.chip.bad{background:light-dark(#fef3f2,#33100e);color:var(--danger)}
+.ibody{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;margin-top:20px;align-items:start}
+@media(max-width:1100px){.ibody{grid-template-columns:minmax(0,1fr)}}
+.grp{padding:18px 0 20px;border-top:1px solid var(--line)}.grp:first-child{border-top:0;padding-top:0}
+.grp>h3{margin:0;font-size:15.5px}.grp>.gh{margin:3px 0 0;color:var(--mute);font-size:13.5px;max-width:64ch}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;margin-top:14px}.fgrid .full{grid-column:1/-1}
+@media(max-width:700px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}.fld .help{font-weight:400;font-size:12.5px;color:var(--mute);line-height:1.45}
+.fld input,.fld select,.fld textarea{font-weight:400}.unit{display:flex;align-items:center;gap:8px}.unit input{max-width:120px}.unit span{font-weight:400;color:var(--mute);font-size:13.5px}
+.fld textarea.pem{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+.tog{display:flex;gap:12px;align-items:flex-start;padding:10px 0;cursor:pointer}.tog+.tog{border-top:1px dashed var(--line)}
+.tog input{appearance:none;flex:none;width:40px;height:24px;min-height:24px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;margin:1px 0 0;border:0;transition:background .15s}
+.tog input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.tog input:checked{background:var(--brand)}.tog input:checked::after{transform:translateX(16px)}.tog input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tog b{display:block;font-size:14px;font-weight:600}.tog span{font-size:13px;color:var(--mute)}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:2px}
+.opt{position:relative;border:1px solid var(--line);border-radius:10px;padding:11px 13px 11px 38px;cursor:pointer;font-weight:400;display:block}
+.opt input{position:absolute;left:13px;top:13px;margin:0;width:16px;height:16px;min-height:16px;accent-color:var(--brand)}
+.opt b{display:block;font-size:14px;font-weight:600}.opt span{display:block;font-size:12.5px;color:var(--mute);margin-top:2px;line-height:1.4}
+.opt:has(input:checked){border-color:var(--brand);background:var(--tint)}.opt:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.secret{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:42px}.secret .chip{font-weight:550}
+button.link{background:none;border:0;color:var(--brand);padding:4px 6px;min-height:0;font-weight:600}button.link.danger{color:var(--danger)}
+details.adv{margin-top:2px}details.adv>summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--brand);padding:6px 0;list-style:none}
+details.adv>summary::before{content:"▸ ";display:inline-block;transition:transform .15s}details.adv[open]>summary::before{transform:rotate(90deg)}
+.maptbl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}.maptbl td{padding:4px 8px 4px 0;vertical-align:middle}.maptbl td:first-child{color:var(--mute);width:38%}
+.maptbl input{min-height:36px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.rail{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+.rbox{background:var(--soft);border-radius:12px;padding:16px}.rbox h3{margin:0 0 6px;font-size:14.5px}.rbox p{margin:0;font-size:13.5px;color:var(--mute);line-height:1.5}
+.rbox .fld{margin-top:10px}.rbox button{width:100%;margin-top:10px}.result{margin-top:10px;font-size:13.5px;line-height:1.45;padding:10px 12px;border-radius:8px;background:var(--panel)}
+.result.ok{color:light-dark(#067647,#47cd89)}.result.bad{color:var(--danger)}.result:empty{display:none}
+.legend{display:flex;flex-direction:column;gap:8px;margin-top:8px;font-size:13px}.legend div{display:flex;gap:10px;align-items:flex-start}.legend i{width:12px;height:12px;border-radius:50%;flex:none;margin-top:3px}
+.savebar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px;margin:8px -24px -24px;padding:14px 24px;background:var(--panel);border-top:1px solid var(--line);border-radius:0 0 12px 12px}
+.savebar .state{margin-left:auto;font-size:13.5px;color:var(--mute)}.savebar .state.dirty{color:light-dark(#b54708,#fdb022);font-weight:600}.savebar .state.ok{color:light-dark(#067647,#47cd89)}.savebar .state.bad{color:var(--danger)}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:20px}
+.itile{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;min-height:132px}
+.itile:hover{border-color:var(--brand)}.itile:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.itile b{font-size:15.5px}.itile p{margin:0;font-size:13.5px;color:var(--mute);line-height:1.45;flex:1}
+.itile .chip{align-self:flex-start}.igrid h3{grid-column:1/-1;margin:10px 0 -4px;font-size:14px;color:var(--mute);font-weight:600}
+@media(max-width:900px){.navgrp{display:contents}#tabs .navgrp a.sub{padding:8px 12px;flex:none}#tabs .navgrp a.sub i{margin-left:8px}.savebar{margin:8px -16px -16px;padding:12px 16px}}
+.smslog{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.smslog th,.smslog td{text-align:left;padding:7px 8px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}.smslog td small{display:block;color:var(--mute)}
 </style>
 <style>
 .form2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;margin:14px 0}
@@ -118,15 +165,17 @@ label.f .hint{font-weight:400;font-size:12px;color:var(--mute)}
 .msgline{min-height:22px;font-size:14px;margin:8px 0 0}.msgline.ok{color:light-dark(#067647,#47cd89)}.msgline.bad{color:var(--danger,#d92d20)}
 h3{margin:22px 0 8px;font-size:16px}.prevbox{white-space:pre-wrap;background:var(--soft,var(--bg));border:1px solid var(--line);border-radius:8px;padding:12px;font:13.5px/1.5 inherit;margin-top:10px}
 .scroll{overflow-x:auto}table.log{width:100%;border-collapse:collapse;font-size:13.5px}table.log th,table.log td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
-.icard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 14px;scroll-margin-top:16px}.icard h3{font-size:16.5px}.tin{max-width:240px}
-.ilinks{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--tint)}.ilinks p{flex-basis:100%}.ilink{color:var(--ink);text-decoration:none;display:inline-flex;gap:8px;align-items:center;font-size:14px}
 table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 </style>
 </head>
 <body>
 <div class="app">
 <aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>System settings</small></div>
-  <nav id="tabs" aria-label="Sections"><a href="#general">Time, currency &amp; branding</a><a href="#email">Email server (SMTP)</a><a href="#channels">Messaging channels</a><a href="#integrations">Integrations: API, KYC, SMS, AI</a>
+  <nav id="tabs" aria-label="Sections"><a href="#general">Time, currency &amp; branding</a><a href="#email">Email server (SMTP)</a><a href="#channels">Messaging channels</a>
+    <div class="navgrp" role="group" aria-labelledby="navInt"><a href="#integrations" id="navInt">Integrations</a>
+     <a class="sub" href="#integrations-customer_api">Customer &amp; KYC check<i data-dot="customer_api"></i></a><a class="sub" href="#integrations-caller_check">Caller check rules<i data-dot="caller_check"></i></a>
+     <a class="sub" href="#integrations-sms">Text messages (SMS)<i data-dot="sms"></i></a><a class="sub" href="#integrations-callbacks">Call-backs<i data-dot="callbacks"></i></a>
+     <a class="sub" href="#integrations-fastpay_connect">Fastpay Connect<i data-dot="fastpay_connect"></i></a><a class="sub" href="#integrations-ai">AI<i data-dot="ai"></i></a><a class="sub" href="#integrations-speech">Speech<i data-dot="speech"></i></a></div>
     <a href="#languages">Languages</a><a href="#tenants" id="tabTn" hidden>Tenants</a><a href="/admin#overview">← Admin control centre</a></nav></aside>
 <div>
   <div class="topbar"><div><div class="crumb">Administration › System settings</div><h1>System settings</h1></div></div>
@@ -241,14 +290,16 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
     <div class="scroll"><table class="log"><thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead><tbody id="emLog"></tbody></table></div>
    </section>
    <section class="card" data-sec id="integrations" aria-labelledby="hIn" style="margin-top:16px">
-    <div class="emhead"><h2 id="hIn">Integrations</h2><span class="mute" id="inStats"></span></div>
-    <p class="mute">Every outside system Fast Blue CC talks to, in one place: FastPay's payout API, FastPay's customer &amp; KYC system (who is calling and whether their KYC is in order), text messages, the AI and speech. Keys, secrets and certificates are stored encrypted and never shown again: leave a secret empty to keep the stored one. Every change and every test is in the audit log.</p>
-    <div class="ilinks" id="inLinked"></div>
-    <div id="inCards"></div>
-    <p class="msgline" id="inMsg" role="status"></p>
-    <h3>Text message log <span class="hint">last 30 · numbers masked, codes never stored</span></h3>
-    <div class="scroll"><table class="log"><thead><tr><th>When</th><th>To</th><th>Why</th><th>Provider</th><th>Status</th></tr></thead><tbody id="smsLog"></tbody></table></div>
+    <div class="ihead"><div><h2 id="hIn">Integrations</h2><p class="ilead">The outside systems Fast Blue CC works with. Open one to set it up and test it. Keys and certificates are stored encrypted and are never shown again.</p></div></div>
+    <div id="inOverview" class="igrid" aria-live="polite"><p class="mute">Loading…</p></div>
    </section>
+   <section class="card" data-sec id="integrations-customer_api" data-ipage="customer_api" aria-label="Customer and KYC check" style="margin-top:16px"></section>
+   <section class="card" data-sec id="integrations-caller_check" data-ipage="caller_check" aria-label="Caller check rules" style="margin-top:16px"></section>
+   <section class="card" data-sec id="integrations-sms" data-ipage="sms" aria-label="Text messages" style="margin-top:16px"></section>
+   <section class="card" data-sec id="integrations-callbacks" data-ipage="callbacks" aria-label="Call-backs" style="margin-top:16px"></section>
+   <section class="card" data-sec id="integrations-fastpay_connect" data-ipage="fastpay_connect" aria-label="Fastpay Connect" style="margin-top:16px"></section>
+   <section class="card" data-sec id="integrations-ai" data-ipage="ai" aria-label="AI" style="margin-top:16px"></section>
+   <section class="card" data-sec id="integrations-speech" data-ipage="speech" aria-label="Speech" style="margin-top:16px"></section>
    <section class="card" data-sec id="channels" aria-labelledby="hCh" style="margin-top:16px">
     <div class="emhead"><h2 id="hCh">Messaging channels</h2><span class="mute" id="chStats"></span></div>
     <p class="mute">Customers write to the contact center on WhatsApp, Telegram or email; agents answer everything from the <a href="/inbox">Inbox</a>. Tokens and passwords are stored encrypted and never shown again.</p>
@@ -474,88 +525,143 @@ document.addEventListener('DOMContentLoaded',()=>{chLoad().catch(()=>{});if(loca
 </script>
 <script>
 /* 8.4.8: one section at a time, chosen on the left (System settings used to be one long page: Email was easy to miss) */
-(()=>{const show=()=>{const h=(location.hash||'#general').slice(1).replace(/^integrations-.*/,'integrations'),secs=[...document.querySelectorAll('[data-sec]')],t=secs.some(x=>x.id===h)?h:'general';
+(()=>{const show=()=>{const h=(location.hash||'#general').slice(1),secs=[...document.querySelectorAll('[data-sec]')],t=secs.some(x=>x.id===h)?h:'general';
  secs.forEach(x=>{x.style.display=x.id===t?'':'none';if(x.id===t)x.style.marginTop='0'});document.querySelectorAll('#tabs a').forEach(a=>{const on=a.getAttribute('href')==='#'+t;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')})};
  addEventListener('hashchange',show);document.readyState==='loading'?addEventListener('DOMContentLoaded',show):show();
  new MutationObserver(()=>{const tn=document.getElementById('tenants');document.getElementById('tabTn').hidden=!tn||tn.hidden}).observe(document.getElementById('tenants'),{attributes:true,attributeFilter:['hidden']});})();
 </script>
 <script>
-/* 8.5 System settings › Integrations: FastPay API, customer & KYC, SMS, AI, speech, caller check and call-backs */
+/* 8.5 System settings › Integrations: an overview, then one page per connection (left menu › Integrations) */
 (()=>{const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let D=null;
-const RED={kyc_rejected:'KYC rejected',kyc_expired:'KYC expired',account_disabled:'Account blocked or closed',sanctions:'Sanctions match',risk_critical:'Critical risk',verify_failed:'Failed the identity check'};
-const CARDS=[
- {k:'customer_api',t:'Customer & KYC check',d:'FastPay\'s customer system: who is calling, their title and first name, KYC status, account status, screening and risk. The agent sees this as a green, amber or red light before answering. When it is off, or FastPay\'s system does not answer, this system\'s own customer records are used.',
-  test:{label:'Test lookup with phone',ph:'+251 9… (a test customer)',name:'phone'},
-  f:[['enabled','check','Switched on'],['base_url','url','API address','https://customers.fastpay.internal'],['auth','auth','Sign-in'],['token_url','url','Token address (OAuth 2.0)','https://…/oauth/token','oauth2'],
-     ['client_id','text','Client ID','','oauth2'],['client_secret','secret','Client secret','','oauth2'],['scope','text','Scope','','oauth2'],['api_key_header','text','API key header','X-API-Key','api_key'],['api_key','secret','API key','','api_key'],
-     ['lookup_path','text','Find by phone','/v1/customers?phone={phone}'],['customer_path','text','Customer by ID','/v1/customers/{id}'],['timeout_seconds','num','Give up after (seconds)'],['cache_seconds','num','Remember answers for (seconds)'],
-     ['fallback_local','check','Use this system\'s records when FastPay\'s system is down'],['hmac_secret','secret','Request signing key (HMAC)','optional: every request is signed'],
-     ['mtls_cert','secretarea','Client certificate (mutual TLS)','-----BEGIN CERTIFICATE-----'],['mtls_key','secretarea','Client certificate key','-----BEGIN PRIVATE KEY-----'],['ca_pem','area','Trusted CA (private certificate authority)','empty = public CAs'],
-     ['fields','map','Field mapping','name: path in FastPay\'s answer']]},
- {k:'caller_check',t:'Caller check rules',policy:1,d:'What happens before a call reaches an agent. Callers who are known customers but not yet verified are asked for a one-time code by text message (stops callers who fake a customer\'s number) or their date of birth. The agent sees the customer\'s title and first name only; the full name after verification. A red call needs the agent to confirm they have read the warning before answering. Callers are never told about screening results.',
-  f:[['enabled','check','Caller check switched on'],['verify_before_agent','sel','Check identity before the agent',{off:'Off',dob:'Date of birth',otp:'One-time code by SMS',otp_or_dob:'Code by SMS, date of birth if SMS is off'}],
-     ['red_requires_confirm','check','Red calls: agent must confirm before answering'],['show_title','check','Show title (Mr, Mrs, Dr)'],['red_on','multi','Turn the light red for',RED],['otp_digits','num','Code length (digits)'],['otp_minutes','num','Code valid for (minutes)']]},
- {k:'sms',t:'Text messages (SMS)',d:'Texts to customers: your place in line and expected wait, "we\'ll call you back", and one-time codes for the caller check. Numbers are masked in the log; codes are never stored.',
-  test:{label:'Send a test to',ph:'+251 9…',name:'to'},
-  f:[['provider','smsprov','Provider'],['sender','text','Sender name or number','FastPay'],['account','text','Username / account SID','sandbox for Africa\'s Talking tests'],['api_key','secret','API key / auth token'],
-     ['base_url','url','Infobip address','https://xxxx.api.infobip.com','infobip'],['http_url','url','Gateway address','https://sms.example/send','http'],['send','flags','Send',{queue_notice:'Place in line when the caller joins a queue',callback_notice:'Call-back notice',otp:'One-time codes'}]]},
- {k:'callbacks',t:'Call-backs: nobody left without an answer',policy:1,d:'Callers who hang up while waiting, or press 1 to keep their place, go on the call-back list in their turn and get a text. Agents call them back from the Workspace. Supervisors are alerted when a wait is too long or call-backs are overdue.',
-  f:[['enabled','check','Call-backs switched on'],['keep_place','check','Offer "press 1 to be called back without losing your place"'],['abandoned_min_wait_seconds','num','Call back callers who hung up after waiting (seconds)'],
-     ['due_minutes','num','Promise to call back within (minutes)'],['max_attempts','num','Attempts'],['retry_minutes','num','Try again after (minutes)'],['queue_notice_after_seconds','num','Text the place in line when the wait is over (seconds, 0 = always)'],
-     ['alert_wait_seconds','num','Alert supervisors when a caller has waited (seconds)'],['alert_every_minutes','num','Repeat alerts every (minutes)']]},
- {k:'fastpay_connect',t:'Fastpay Connect (payout API)',d:'Transfer status, rates and payout channels for the AI and agents. The adapter service picks up changes within seconds, with no restart. Note: Fastpay Connect has no customer or KYC endpoint; that is the Customer & KYC check above.',
-  test:{label:'Test'},
-  f:[['base_url','url','API address','https://gateway.fastpayet.com/b2b-test'],['environment','sel','Environment',{sandbox:'Sandbox (test)',production:'Production'}],['client_id','text','Client ID'],['client_secret','secret','Client secret'],['scope','text','Scope'],['timeout_seconds','num','Give up after (seconds)']]},
- {k:'ai',t:'AI',d:'The AI answers callers, helps agents and writes summaries, using only approved knowledge and FastPay\'s answers. With the test stand-in nothing is sent to an AI service.',test:{label:'Test'},
-  f:[['provider','sel','AI',{test:'Test stand-in (not AI)',anthropic:'Claude (Anthropic)'}],['model','text','Model','claude-sonnet-5-5'],['api_key','secret','API key'],['send_personal_data','check','Send customer details to the AI (off: numbers and names are masked)']]},
- {k:'speech',t:'Speech',d:'Speech-to-text and text-to-speech for the voice AI. Azure Speech, or a bridge to a local speech service. Without either, callers hear recorded prompts and the phone menu.',test:{label:'Test'},
-  f:[['azure_region','text','Azure region','westeurope'],['azure_key','secret','Azure Speech key'],['http_url','url','Speech bridge address','http://127.0.0.1:9095'],['http_token','secret','Speech bridge token']]}];
-const field=(c,[n,type,label,x,dep])=>{const v=c.policy?D[c.k][n]:(D.sections[c.k]||{})[n],id=`in-${c.k}-${n}`,set=c.policy?false:((D.sections[c.k]||{}).secrets||{})[n],
-  w=h=>`<label class="f" for="${id}" ${dep?`data-auth="${dep}"`:''} ${type.startsWith('area')||type==='map'||type==='secretarea'||type==='multi'||type==='flags'?'style="grid-column:1/-1"':''}>${h}</label>`;
- if(type==='check')return `<label class="f sw" style="grid-column:1/-1"><span><input type="checkbox" id="${id}" name="${n}" ${v?'checked':''}> <b>${esc(label)}</b></span></label>`;
- if(type==='sel'||type==='auth'||type==='smsprov'){const o=type==='auth'?D.auth_types:type==='smsprov'?D.sms_providers:x;return w(`${esc(label)}<select id="${id}" name="${n}">${Object.entries(o).map(([a,b])=>`<option value="${a}" ${a===v?'selected':''}>${esc(b)}</option>`).join('')}</select>`)}
- if(type==='num')return w(`${esc(label)}<input id="${id}" name="${n}" type="number" min="0" value="${esc(v)}">`);
- if(type==='secret'||type==='secretarea'){const st=`<span class="hint">${set?'● stored':'not set'}${x&&!x.startsWith('-')?' · '+esc(x):''}</span>`,clr=set?`<label class="hint"><input type="checkbox" data-clear="${n}"> clear</label>`:'';
-  return w(`${esc(label)} ${st} ${clr}${type==='secretarea'?`<textarea id="${id}" name="${n}" data-secret rows="3" spellcheck="false" placeholder="${set?'Leave empty to keep':esc(x||'')}"></textarea>`:`<input id="${id}" name="${n}" data-secret type="password" autocomplete="new-password" placeholder="${set?'Leave empty to keep the stored value':''}">`}`)}
- if(type==='area')return w(`${esc(label)} <span class="hint">${esc(x||'')}</span><textarea id="${id}" name="${n}" rows="3" spellcheck="false">${esc(v||'')}</textarea>`);
- if(type==='map')return w(`${esc(label)} <span class="hint">one per line, ${esc(x)}</span><textarea id="${id}" name="${n}" data-map rows="6" spellcheck="false">${esc(Object.entries(v||{}).map(([a,b])=>a+': '+b).join('\n'))}</textarea>`);
- if(type==='multi')return `<fieldset style="grid-column:1/-1"><legend>${esc(label)}</legend><div class="checks">${Object.entries(x).map(([a,b])=>`<label><input type="checkbox" data-multi="${n}" value="${a}" ${(v||[]).includes(a)?'checked':''}> ${esc(b)}</label>`).join('')}</div><p class="hint" style="margin:6px 0 0">Not red: a politically exposed person (PEP) or high risk shows amber, so the agent takes care but still helps.</p></fieldset>`;
- if(type==='flags')return `<fieldset style="grid-column:1/-1"><legend>${esc(label)}</legend><div class="checks">${Object.entries(x).map(([a,b])=>`<label><input type="checkbox" data-flag="${n}" value="${a}" ${(v||{})[a]!==false?'checked':''}> ${esc(b)}</label>`).join('')}</div></fieldset>`;
- return w(`${esc(label)}<input id="${id}" name="${n}" ${type==='url'?'type="url" spellcheck="false"':''} value="${esc(v||'')}" placeholder="${esc(x||'')}">`)};
-const pill=k=>{const s=(D.status||{})[k];return s?`<span class="pill ${s.state==='off'?'':s.state}">${esc(s.text)}</span>`:''};
-const card=c=>`<form class="icard" id="integrations-${c.k}" data-int="${c.k}" autocomplete="off" novalidate><div class="emhead"><h3 style="margin:0">${esc(c.t)}</h3>${pill(c.k)}</div><p class="mute">${esc(c.d)}</p>
- <div class="form2">${c.f.map(x=>field(c,x)).join('')}</div>
- <div class="row"><button type="submit">Save ${esc(c.t.split(':')[0].toLowerCase())}</button>${c.test?`${c.test.name?`<input class="tin" data-tin placeholder="${esc(c.test.ph)}" aria-label="${esc(c.test.label)}">`:''}<button type="button" class="ghost" data-itest>${esc(c.test.label)}</button>`:''}</div>
- <p class="msgline" data-imsg role="status"></p></form>`;
-const authShow=()=>{const f=$('#integrations-customer_api');if(!f)return;const a=f.auth.value;f.querySelectorAll('[data-auth]').forEach(el=>el.hidden=el.dataset.auth!==a);
- const s=$('#integrations-sms');if(s){const p=s.provider.value;s.querySelectorAll('[data-auth]').forEach(el=>el.hidden=el.dataset.auth!==p)}};
-const render=()=>{$('#inLinked').innerHTML=`<p class="small mute" style="margin:0 0 6px">Set up on their own pages:</p>`+D.linked.map(l=>`<a class="ilink" href="${esc(l.href)}"><span class="pill ${l.state==='off'?'':l.state}">${esc(l.text)}</span> <b>${esc(l.name)}</b> ›</a>`).join('');
- $('#inCards').innerHTML=CARDS.map(card).join('');authShow();window.ccNav&&ccNav.addCancel&&ccNav.addCancel();
- const bad=Object.values(D.status).filter(s=>s.state==='bad').length;$('#inStats').textContent=bad?`${bad} need attention`:'';
- const h=location.hash.slice(1);if(h.startsWith('integrations-')){const el=document.getElementById(h);el&&setTimeout(()=>el.scrollIntoView({block:'start'}),50)}};
-const value=f=>{const k=f.dataset.int,c=CARDS.find(x=>x.k===k),v={},sec={},clear=[];
- c.f.forEach(([n,type])=>{const el=f.elements[n];
-  if(type==='check')v[n]=el.checked;else if(type==='num')v[n]=Number(el.value);
-  else if(type==='secret'||type==='secretarea'){if(el.value.trim())sec[n]=el.value.trim()}
-  else if(type==='map')v[n]=Object.fromEntries(el.value.split('\n').map(l=>l.split(':')).filter(p=>p.length>1).map(p=>[p[0].trim(),p.slice(1).join(':').trim()]));
-  else if(type==='multi')v[n]=[...f.querySelectorAll(`[data-multi="${n}"]:checked`)].map(x=>x.value);
-  else if(type==='flags')v[n]=Object.fromEntries([...f.querySelectorAll(`[data-flag="${n}"]`)].map(x=>[x.value,x.checked]));
-  else v[n]=el.value.trim()});
- f.querySelectorAll('[data-clear]:checked').forEach(x=>clear.push(x.dataset.clear));
- if(!c.policy){if(Object.keys(sec).length)v.secrets=sec;if(clear.length)v.clear=clear}return v};
-const say=(f,t,ok)=>{const m=f.querySelector('[data-imsg]');m.textContent=t;m.className='msgline '+(ok?'ok':'bad')};
-const load=()=>ccFetch('/api/integrations').then(d=>{D=d;render()});
-const logLoad=()=>ccFetch('/api/integrations/sms/log').then(r=>{$('#smsLog').innerHTML=r.map(m=>`<tr><td>${esc(window.ccTime?ccTime.dt(m.at):m.at)}</td><td>${esc(m.to)}</td><td>${esc(m.purpose)}</td><td>${esc(m.provider)}</td><td>${esc(m.status)}${m.error?`<small>${esc(m.error)}</small>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">No text messages yet.</td></tr>'}).catch(()=>{});
-document.addEventListener('submit',e=>{const f=e.target.closest('[data-int]');if(!f)return;e.preventDefault();const k=f.dataset.int,b=f.querySelector('button[type=submit]');b.disabled=true;
- ccFetch('/api/integrations/'+k,{method:'POST',body:JSON.stringify({value:value(f)})}).then(()=>load()).then(()=>say(document.getElementById('integrations-'+k),'Saved.',true)).catch(err=>say(f,err.message)).finally(()=>b.disabled=false)});
-document.addEventListener('change',e=>{if(e.target.closest('#integrations-customer_api,#integrations-sms')&&['auth','provider'].includes(e.target.name))authShow()});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-itest]');if(!b)return;const f=b.closest('[data-int]'),k=f.dataset.int,c=CARDS.find(x=>x.k===k),inp=f.querySelector('[data-tin]'),body={};
- if(inp)body[c.test.name]=inp.value;b.disabled=true;const t=b.textContent;b.textContent='Testing…';
- ccFetch(`/api/integrations/${k}/test`,{method:'POST',body:JSON.stringify(body)}).then(r=>{say(f,`${r.text} (${r.ms} ms)`,r.ok);if(k==='sms')logLoad()}).catch(err=>say(f,err.message)).finally(()=>{b.disabled=false;b.textContent=t})});
-document.addEventListener('cc-cancel',e=>{const f=e.detail.save.closest('[data-int]');if(!f)return;e.preventDefault();render();say(document.getElementById(f.id),'Changes discarded.',true)});
-const go=()=>{if(location.hash.startsWith('#integrations')&&!D){load().catch(err=>{$('#inCards').innerHTML=`<p class="msgline bad">${esc(err.message)}</p>`});logLoad()}};
-addEventListener('hashchange',go);document.readyState==='loading'?addEventListener('DOMContentLoaded',go):go();})();
+let D=null;const dirty={};
+const RED={kyc_rejected:['KYC rejected','Documents were refused'],kyc_expired:['KYC expired','Documents are out of date'],account_disabled:['Account blocked or closed','Restricted, disabled or closed'],
+ sanctions:['Sanctions match','An open screening match'],risk_critical:['Critical risk','Risk level Critical'],verify_failed:['Failed the identity check','Wrong code or date of birth twice']};
+const P={
+ customer_api:{title:'Customer & KYC check',tile:'Looks up who is calling in FastPay\'s customer system: title, first name, KYC, account, screening, risk.',
+  lead:'When a call rings, Fast Blue CC asks FastPay\'s customer system who the caller is and shows the agent a green, amber or red light. When this is off, or FastPay\'s system does not answer, this system\'s own customer records are used.',
+  test:{label:'Look up a test number',field:'phone',ph:'+251 9…',help:'Use a test customer\'s number. Only the fields received are shown, never personal details.'},
+  rail:'FastPay\'s IT team provides this API. Fastpay Connect (payouts) has no customer or KYC lookup.',
+  groups:[{t:'Connection',f:[{n:'enabled',type:'switch',label:'Ask FastPay\'s customer system',help:'Off: use this system\'s customer records only'},
+     {n:'base_url',type:'url',label:'API address',ph:'https://customers.fastpay.internal',full:1,help:'HTTPS only. http://127.0.0.1 is allowed for a service on this server.'},
+     {n:'lookup_path',type:'text',label:'Find a customer by phone',ph:'/v1/customers?phone={phone}',help:'{phone} is replaced by the number in international format'},
+     {n:'customer_path',type:'text',label:'Get a customer by ID',ph:'/v1/customers/{id}'},
+     {n:'timeout_seconds',type:'num',label:'Give up after',unit:'seconds',help:'The call is never held up longer than this'},
+     {n:'cache_seconds',type:'num',label:'Remember answers for',unit:'seconds',help:'0 = ask every time'},
+     {n:'fallback_local',type:'switch',label:'Use this system\'s records when FastPay\'s system is down',full:1}]},
+   {t:'Sign-in',gh:'How Fast Blue CC proves who it is to FastPay\'s API.',f:[{n:'auth',type:'tiles',full:1,opts:()=>({oauth2:['OAuth 2.0','Client ID and secret, short-lived tokens'],api_key:['API key','A key sent in a header'],none:['None','Private network and certificate only']})},
+     {n:'token_url',type:'url',label:'Token address',ph:'https://…/oauth/token',show:['auth','oauth2'],full:1},{n:'client_id',type:'text',label:'Client ID',show:['auth','oauth2']},
+     {n:'client_secret',type:'secret',label:'Client secret',show:['auth','oauth2']},{n:'scope',type:'text',label:'Scope',help:'Optional',show:['auth','oauth2']},
+     {n:'api_key_header',type:'text',label:'Header name',ph:'X-API-Key',show:['auth','api_key']},{n:'api_key',type:'secret',label:'API key',show:['auth','api_key']}]},
+   {t:'Extra security',adv:1,gh:'Ask FastPay\'s IT team which of these they require.',f:[{n:'hmac_secret',type:'secret',label:'Request signing key (HMAC)',help:'Every request is signed with a timestamp',full:1},
+     {n:'mtls_cert',type:'pem',label:'Client certificate (mutual TLS)',ph:'-----BEGIN CERTIFICATE-----',full:1},{n:'mtls_key',type:'pem',label:'Client certificate key',ph:'-----BEGIN PRIVATE KEY-----',full:1},
+     {n:'ca_pem',type:'area',label:'Trusted certificate authority',ph:'-----BEGIN CERTIFICATE-----',help:'Only for a private CA. Empty = public CAs.',full:1}]},
+   {t:'Field names in FastPay\'s answer',adv:1,gh:'Where each value is found in FastPay\'s reply. Use dots for nested fields, e.g. kyc.status.',f:[{n:'fields',type:'map',full:1}]}]},
+ caller_check:{title:'Caller check rules',policy:1,tile:'What the agent sees before answering, and when a call turns red.',
+  lead:'Known callers prove who they are before they reach a person. The agent then sees the customer\'s title and first name and a light. Callers are never told about screening results.',
+  legend:1,
+  groups:[{t:'Caller check',f:[{n:'enabled',type:'switch',label:'Show the light on ringing calls',full:1},{n:'show_title',type:'switch',label:'Show the title (Mr, Ms, Dr)',full:1}]},
+   {t:'Identity check before an agent',gh:'Asked when a known customer presses 0 for a person.',f:[{n:'verify_before_agent',type:'tiles',full:1,opts:()=>({otp:['Code by text message','Proves they have the customer\'s phone'],otp_or_dob:['Code, or date of birth','Date of birth when SMS is off'],dob:['Date of birth','Eight digits on the keypad'],off:['Off','Straight to an agent']})},
+     {n:'otp_digits',type:'num',label:'Code length',unit:'digits',show:['verify_before_agent','otp|otp_or_dob']},{n:'otp_minutes',type:'num',label:'Code valid for',unit:'minutes',show:['verify_before_agent','otp|otp_or_dob']}]},
+   {t:'Turn the light red for',gh:'A politically exposed person or high risk shows amber, so the agent takes care but still helps.',f:[{n:'red_on',type:'multi',opts:RED,full:1},
+     {n:'red_requires_confirm',type:'switch',label:'Agent must confirm the warning before answering a red call',full:1}]}]},
+ sms:{title:'Text messages (SMS)',tile:'Place in line, "we\'ll call you back" and one-time codes, by text.',
+  lead:'Texts to customers while they wait or after they hang up, and the one-time codes for the identity check. Numbers are masked in the log; codes are never stored.',
+  test:{label:'Send a test message',field:'to',ph:'+251 9…',help:'Sends "Fast Blue CC: test message" to this number.'},log:1,
+  groups:[{t:'Provider',f:[{n:'provider',type:'tiles',full:1,opts:()=>({off:['Off','No texts are sent'],africastalking:["Africa's Talking",'Ethiopia, Kenya and most of Africa'],twilio:['Twilio','Worldwide'],infobip:['Infobip','Worldwide'],http:['Other gateway','Any HTTP JSON gateway']})}]},
+   {t:'Account',hide:['provider','off'],f:[{n:'account',type:'text',label:{africastalking:'Username',twilio:'Account SID',infobip:'Account name (optional)',http:'Account (optional)'},help:{africastalking:'"sandbox" for test messages'}},
+     {n:'api_key',type:'secret',label:{africastalking:'API key',twilio:'Auth token',infobip:'API key',http:'Bearer token'}},
+     {n:'sender',type:'text',label:{twilio:'Sender number',_:'Sender name or number'},ph:'FastPay',help:{_:'Up to 11 letters, or a phone number'}},
+     {n:'base_url',type:'url',label:'Infobip address',ph:'https://xxxx.api.infobip.com',show:['provider','infobip']},{n:'http_url',type:'url',label:'Gateway address',ph:'https://sms.example/send',show:['provider','http']}]},
+   {t:'What to send',hide:['provider','off'],f:[{n:'send',type:'flags',full:1,opts:{queue_notice:['Place in line','When a caller joins a queue: position and expected wait'],callback_notice:['Call-back notice','When a caller is put on the call-back list'],otp:['One-time codes','For the identity check before an agent']}}]}]},
+ callbacks:{title:'Call-backs',policy:1,tile:'Nobody left without an answer: missed callers are called back in their turn.',
+  lead:'Callers who hang up while waiting, or press 1 to keep their place, go on the call-back list in their turn. Agents call them back from the Workspace.',
+  groups:[{t:'Who is called back',f:[{n:'enabled',type:'switch',label:'Call back callers who hung up while waiting',full:1},{n:'abandoned_min_wait_seconds',type:'num',label:'If they had waited at least',unit:'seconds',help:'Shorter calls are usually wrong numbers'},
+     {n:'keep_place',type:'switch',label:'Offer "press 1 to be called back without losing your place"',full:1},{n:'queue_notice_after_seconds',type:'num',label:'Text the place in line when the wait is over',unit:'seconds',help:'0 = always'}]},
+   {t:'Promise and retries',f:[{n:'due_minutes',type:'num',label:'Promise to call back within',unit:'minutes'},{n:'max_attempts',type:'num',label:'Attempts',unit:'tries'},{n:'retry_minutes',type:'num',label:'Try again after',unit:'minutes'}]},
+   {t:'Supervisor alerts',f:[{n:'alert_wait_seconds',type:'num',label:'Alert when a caller has waited',unit:'seconds'},{n:'alert_every_minutes',type:'num',label:'Repeat at most every',unit:'minutes'}]}]},
+ fastpay_connect:{title:'Fastpay Connect',tile:'Transfer status, rates and payout channels for the AI and agents.',
+  lead:'The payout API the agents and the AI use to check transfers. Changes reach the adapter service within seconds, with no restart.',test:{label:'Test the connection'},
+  rail:'Until you save this page, the values from app.env (the 8.4 setup) stay in use.',
+  groups:[{t:'Environment',f:[{n:'environment',type:'tiles',full:1,opts:()=>({sandbox:['Sandbox','Test transfers only'],production:['Production','Real customers']})}]},
+   {t:'Connection',f:[{n:'base_url',type:'url',label:'API address',ph:'https://gateway.fastpayet.com/b2b-test',full:1},{n:'client_id',type:'text',label:'Client ID'},{n:'client_secret',type:'secret',label:'Client secret'},
+     {n:'scope',type:'text',label:'Scope'},{n:'timeout_seconds',type:'num',label:'Give up after',unit:'seconds'}]}]},
+ ai:{title:'AI',tile:'Claude answers callers, helps agents and writes summaries.',
+  lead:'The AI answers only from approved knowledge and FastPay\'s answers. With the test stand-in nothing is sent to an AI service.',test:{label:'Test the AI'},
+  groups:[{t:'Model',f:[{n:'provider',type:'tiles',full:1,opts:()=>({anthropic:['Claude (Anthropic)','Real AI: needs an API key'],test:['Test stand-in','Not AI: for trying the system']})},
+     {n:'model',type:'text',label:'Model',ph:'claude-sonnet-5-5',show:['provider','anthropic']},{n:'api_key',type:'secret',label:'API key',show:['provider','anthropic']}]},
+   {t:'Privacy',f:[{n:'send_personal_data',type:'switch',label:'Send customer names and numbers to the AI',help:'Off: they are masked before anything leaves this system',full:1}]}]},
+ speech:{title:'Speech',tile:'Speech-to-text and natural voices for the voice AI.',
+  lead:'Lets the voice AI hear and speak. Without a speech service, callers hear recorded prompts and use the keypad menu.',test:{label:'Test speech'},
+  groups:[{t:'Azure Speech',gh:'Microsoft\'s speech service.',f:[{n:'azure_region',type:'text',label:'Region',ph:'westeurope'},{n:'azure_key',type:'secret',label:'Key'}]},
+   {t:'Speech bridge',gh:'Or a speech service running on your own servers.',f:[{n:'http_url',type:'url',label:'Bridge address',ph:'http://127.0.0.1:9095'},{n:'http_token',type:'secret',label:'Token'}]}]}};
+const ORDER=['customer_api','caller_check','sms','callbacks','fastpay_connect','ai','speech'];
+const val=(k,n)=>P[k].policy?(D[k]||{})[n]:((D.sections[k]||{})[n]);
+const isSet=(k,n)=>!!(((D.sections[k]||{}).secrets||{})[n]);
+const st=k=>{if(P[k].policy){const v=D[k]||{};return v.enabled===false?{state:'warn',text:'Off'}:{state:'good',text:'On'}}return D.status[k]||{state:'',text:''}};
+const chip=s=>`<span class="chip ${s.state==='off'?'':esc(s.state)}">${esc(s.text)}</span>`;
+const pick=(x,prov)=>x==null?'':typeof x==='string'?x:(x[prov]??x._??'');
+const field=(k,f,prov)=>{const id=`f-${k}-${f.n}`,v=val(k,f.n),show=f.show?` data-show="${f.show[0]}:${f.show[1]}"`:'',cls=f.full?' full':'',L=`<span class="lt">${esc(pick(f.label,prov))}</span>`,H=pick(f.help,prov),help=`<span class="help"${H?'':' hidden'}>${esc(H)}</span>`;
+ switch(f.type){
+ case 'switch':return `<label class="tog${cls}"${show}><input type="checkbox" data-n="${f.n}" ${v?'checked':''}><div><b>${L}</b>${H?`<span>${esc(H)}</span>`:''}</div></label>`;
+ case 'tiles':{const o=f.opts();return `<div class="opts${cls}" role="radiogroup"${show}>${Object.entries(o).map(([a,[b,d]])=>`<label class="opt"><input type="radio" name="${id}" data-n="${f.n}" value="${a}" ${a===v?'checked':''}><b>${esc(b)}</b><span>${esc(d)}</span></label>`).join('')}</div>`}
+ case 'num':return `<label class="fld${cls}" for="${id}"${show}>${L}<span class="unit"><input id="${id}" type="number" min="0" data-n="${f.n}" value="${esc(v)}"><span>${esc(f.unit||'')}</span></span>${help}</label>`;
+ case 'secret':case 'pem':{const set=isSet(k,f.n),inp=f.type==='pem'?`<textarea id="${id}" class="pem" rows="4" data-n="${f.n}" data-secret spellcheck="false" placeholder="${esc(f.ph||'')}" ${set?'hidden':''}></textarea>`:`<input id="${id}" type="password" autocomplete="new-password" data-n="${f.n}" data-secret ${set?'hidden':''}>`;
+  return `<div class="fld${cls}"${show}><label for="${id}">${L}</label>${set?`<div class="secret"><span class="chip good">Stored</span><button type="button" class="link" data-replace="${id}">Replace</button><button type="button" class="link danger" data-remove="${f.n}">Remove</button></div>`:''}${inp}${help}</div>`}
+ case 'area':return `<label class="fld${cls}" for="${id}"${show}>${L}<textarea id="${id}" class="pem" rows="3" data-n="${f.n}" spellcheck="false" placeholder="${esc(f.ph||'')}">${esc(v||'')}</textarea>${help}</label>`;
+ case 'map':return `<table class="maptbl full"><tbody>${Object.entries(D.fields).map(([a])=>`<tr><td><label for="${id}-${a}">${esc(a.replace(/_/g,' '))}</label></td><td><input id="${id}-${a}" data-map="${a}" value="${esc((v||{})[a]||'')}" spellcheck="false"></td></tr>`).join('')}</tbody></table>`;
+ case 'multi':return `<div class="full">${Object.entries(f.opts).map(([a,[b,d]])=>`<label class="tog"><input type="checkbox" data-multi="${f.n}" value="${a}" ${(v||[]).includes(a)?'checked':''}><div><b>${esc(b)}</b><span>${esc(d)}</span></div></label>`).join('')}</div>`;
+ case 'flags':return `<div class="full">${Object.entries(f.opts).map(([a,[b,d]])=>`<label class="tog"><input type="checkbox" data-flag="${f.n}" value="${a}" ${(v||{})[a]!==false?'checked':''}><div><b>${esc(b)}</b><span>${esc(d)}</span></div></label>`).join('')}</div>`;
+ default:return `<label class="fld${cls}" for="${id}"${show}>${L}<input id="${id}" data-n="${f.n}" ${f.type==='url'?'inputmode="url" spellcheck="false"':''} value="${esc(v||'')}" placeholder="${esc(f.ph||'')}">${help}</label>`}};
+const LEG=`<div class="legend"><div><i style="background:#17b26a"></i><span><b>Green</b>: known customer, everything in order, caller verified</span></div><div><i style="background:#f79009"></i><span><b>Amber</b>: something to check first</span></div><div><i style="background:var(--danger)"></i><span><b>Red</b>: stop and read the warning</span></div></div>`;
+const page=k=>{const p=P[k],prov=val(k,'provider'),grp=g=>{const body=`${g.gh?`<p class="gh">${esc(g.gh)}</p>`:''}<div class="fgrid">${g.f.map(f=>field(k,f,prov)).join('')}</div>`;
+  return `<div class="grp"${g.hide?` data-hide="${g.hide[0]}:${g.hide[1]}"`:''}>${g.adv?`<details class="adv"><summary>${esc(g.t)}</summary>${body}</details>`:`<h3>${esc(g.t)}</h3>${body}`}</div>`};
+ return `<form data-int="${k}" autocomplete="off" novalidate><div class="ihead"><div><h2>${esc(p.title)}</h2><p class="ilead">${esc(p.lead)}</p></div>${chip(st(k))}</div>
+ <div class="ibody"><div>${p.groups.map(grp).join('')}</div><div class="rail">
+  ${p.test?`<div class="rbox"><h3>${esc(p.test.label)}</h3>${p.test.help?`<p>${esc(p.test.help)}</p>`:'<p>Uses the saved settings.</p>'}${p.test.field?`<label class="fld">${p.test.field==='phone'?'Phone number':'Send to'}<input data-tin placeholder="${esc(p.test.ph)}" inputmode="tel"></label>`:''}<button type="button" class="ghost" data-itest>${esc(p.test.label)}</button><div class="result" data-ires role="status"></div></div>`:''}
+  ${p.legend?`<div class="rbox"><h3>What the agent sees</h3>${LEG}</div>`:''}
+  ${p.rail?`<div class="rbox"><p>${esc(p.rail)}</p></div>`:''}
+  ${p.log?`<div class="rbox"><h3>Recent messages</h3><div data-smslog><p>Loading…</p></div></div>`:''}</div></div>
+ <div class="savebar"><button type="submit">Save changes</button><span class="state" data-state role="status"></span></div></form>`};
+const deps=f=>{const get=n=>{const r=f.querySelector(`[data-n="${n}"]:checked`)||f.querySelector(`[data-n="${n}"]`);return r?(r.type==='checkbox'?String(r.checked):r.value):''};
+ f.querySelectorAll('[data-show]').forEach(el=>{const [n,v]=el.dataset.show.split(':');el.hidden=!v.split('|').includes(get(n))});
+ f.querySelectorAll('[data-hide]').forEach(el=>{const [n,v]=el.dataset.hide.split(':');el.hidden=get(n)===v});
+ const k=f.dataset.int,prov=get('provider');if(k==='sms'){P.sms.groups[1].f.forEach(x=>{const el=f.querySelector(`[data-n="${x.n}"]`),box=el&&el.closest('.fld');if(!box)return;
+  const lt=box.querySelector('.lt'),hp=box.querySelector('.help');if(lt&&typeof x.label==='object')lt.textContent=pick(x.label,prov);if(hp&&typeof x.help==='object'){const h=pick(x.help,prov);hp.textContent=h;hp.hidden=!h}})}};
+const overview=()=>{const t=k=>{const s=st(k);return `<a class="itile" href="#integrations-${k}"><b>${esc(P[k].title)}</b><p>${esc(P[k].tile)}</p>${chip(s)}</a>`};
+ $('#inOverview').innerHTML=ORDER.map(t).join('')+`<h3>Set up on their own pages</h3>`+D.linked.map(l=>`<a class="itile" href="${esc(l.href)}"><b>${esc(l.name)}</b><p>${esc({sip:'Carriers that connect FastPay\'s phone numbers.',email:'The server that sends voicemail, alerts and reports.',channels:'Customers write in on WhatsApp and Telegram.'}[l.key]||'')}</p>${chip(l)}</a>`).join('');
+ ORDER.forEach(k=>{const d=document.querySelector(`[data-dot="${k}"]`);if(d)d.className=st(k).state||''})};
+const renderPage=k=>{const sec=document.getElementById('integrations-'+k);if(!sec||!D)return;sec.innerHTML=page(k);dirty[k]=false;deps(sec.querySelector('form'));if(P[k].log)logLoad()};
+const renderAll=()=>{overview();ORDER.forEach(renderPage)};
+const value=f=>{const k=f.dataset.int,v={},sec={},clear=[];
+ f.querySelectorAll('[data-n]').forEach(el=>{const n=el.dataset.n;if(el.closest('[hidden]')&&!el.hasAttribute('data-secret'))return;
+  if(el.type==='radio'){if(el.checked)v[n]=el.value}else if(el.type==='checkbox')v[n]=el.checked;else if(el.type==='number')v[n]=Number(el.value);
+  else if(el.hasAttribute('data-secret')){if(el.value.trim())sec[n]=el.value.trim()}else v[n]=el.value.trim()});
+ const m=[...f.querySelectorAll('[data-map]')];if(m.length)v.fields=Object.fromEntries(m.filter(x=>x.value.trim()).map(x=>[x.dataset.map,x.value.trim()]));
+ const multi=[...new Set([...f.querySelectorAll('[data-multi]')].map(x=>x.dataset.multi))];multi.forEach(n=>v[n]=[...f.querySelectorAll(`[data-multi="${n}"]:checked`)].map(x=>x.value));
+ const flags=[...new Set([...f.querySelectorAll('[data-flag]')].map(x=>x.dataset.flag))];flags.forEach(n=>v[n]=Object.fromEntries([...f.querySelectorAll(`[data-flag="${n}"]`)].map(x=>[x.value,x.checked])));
+ f.querySelectorAll('[data-removed]').forEach(x=>clear.push(x.dataset.removed));
+ if(!P[k].policy){if(Object.keys(sec).length)v.secrets=sec;if(clear.length)v.clear=clear}return v};
+const state=(f,t,c)=>{const s=f.querySelector('[data-state]');s.textContent=t;s.className='state '+(c||'')};
+const load=()=>ccFetch('/api/integrations').then(d=>{D=d;renderAll();if(location.hash.startsWith('#integrations'))requestAnimationFrame(()=>scrollTo(0,0))});
+const logLoad=()=>ccFetch('/api/integrations/sms/log').then(r=>{const b=document.querySelector('[data-smslog]');if(!b)return;
+ b.innerHTML=r.length?`<table class="smslog"><tbody>${r.slice(0,8).map(m=>`<tr><td>${esc(window.ccTime?ccTime.short(m.at):m.at)}<small>${esc(m.purpose)}</small></td><td>${esc(m.to)}<small>${esc(m.status)}</small></td></tr>`).join('')}</tbody></table>`:'<p>No text messages yet.</p>'}).catch(()=>{});
+document.addEventListener('input',e=>{const f=e.target.closest('[data-int]');if(!f)return;dirty[f.dataset.int]=true;state(f,'Unsaved changes','dirty')});
+document.addEventListener('change',e=>{const f=e.target.closest('[data-int]');if(!f)return;dirty[f.dataset.int]=true;state(f,'Unsaved changes','dirty');deps(f)});
+document.addEventListener('click',e=>{const r=e.target.closest('[data-replace]'),x=e.target.closest('[data-remove]');
+ if(r){const inp=document.getElementById(r.dataset.replace);inp.hidden=false;inp.focus();r.closest('.secret').innerHTML='<span class="chip">Type the new value; it replaces the stored one when you save</span>'}
+ if(x){const f=x.closest('[data-int]'),box=x.closest('.secret');box.innerHTML=`<span class="chip bad" data-removed="${x.dataset.remove}">Removed when you save</span>`;dirty[f.dataset.int]=true;state(f,'Unsaved changes','dirty')}});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-int]');if(!f)return;e.preventDefault();const k=f.dataset.int,b=f.querySelector('button[type=submit]');b.disabled=true;state(f,'Saving…');
+ ccFetch('/api/integrations/'+k,{method:'POST',body:JSON.stringify({value:value(f)})}).then(()=>load()).then(()=>{const nf=document.querySelector(`#integrations-${k} form`);state(nf,'Saved','ok')})
+  .catch(err=>{state(f,err.message,'bad');b.disabled=false})});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-itest]');if(!b)return;const f=b.closest('[data-int]'),k=f.dataset.int,inp=f.querySelector('[data-tin]'),out=f.querySelector('[data-ires]'),body={};
+ if(dirty[k]){out.className='result bad';out.textContent='Save your changes first: the test uses the saved settings.';return}
+ if(inp)body[P[k].test.field]=inp.value;b.disabled=true;const t=b.textContent;b.textContent='Testing…';out.className='result';out.textContent='';
+ ccFetch(`/api/integrations/${k}/test`,{method:'POST',body:JSON.stringify(body)}).then(r=>{out.className='result '+(r.ok?'ok':'bad');out.textContent=`${r.ok?'Working':'Not working'}: ${r.text} (${r.ms} ms)`;if(k==='sms')logLoad()})
+  .catch(err=>{out.className='result bad';out.textContent=err.message}).finally(()=>{b.disabled=false;b.textContent=t})});
+document.addEventListener('cc-cancel',e=>{const f=e.detail.save.closest('[data-int]');if(!f)return;e.preventDefault();const k=f.dataset.int;renderPage(k);const nf=document.querySelector(`#integrations-${k} form`);state(nf,'Changes discarded')});
+addEventListener('beforeunload',e=>{if(Object.values(dirty).some(Boolean)){e.preventDefault();e.returnValue=''}});
+const go=()=>{if(location.hash.startsWith('#integrations'))scrollTo(0,0);if(location.hash.startsWith('#integrations')&&!D)load().catch(err=>{$('#inOverview').innerHTML=`<p class="msgline bad">${esc(err.message)}</p>`})};
+addEventListener('hashchange',go);document.readyState==='loading'?addEventListener('DOMContentLoaded',go):go();addEventListener('load',()=>{if(location.hash.startsWith('#integrations'))setTimeout(()=>scrollTo(0,0),0)});})();
 </script>
 </body>
 </html>
