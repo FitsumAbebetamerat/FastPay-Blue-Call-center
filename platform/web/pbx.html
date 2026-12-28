@@ -427,7 +427,8 @@ const trunkEditor=t=>{const n=!t,pr=T.presets[(t&&t.provider)||'telnyx'];t=t||{p
   <label class="f">Provider<select name="provider">${Object.entries(T.presets).map(([k,p])=>`<option value="${k}" ${k===t.provider?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
   <label class="f">Name<input name="name" value="${esc(t.name)}" placeholder="e.g. Telnyx main" required maxlength="40"></label>
   <label class="f"><span><input type="checkbox" name="enabled" ${t.enabled?'checked':''}> In use</span></label></div>
-  <p class="hint" data-note>${esc(T.presets[t.provider].note)}</p></fieldset>
+  <p class="hint" data-note>${esc(T.presets[t.provider].note)}</p>
+  <div class="grid" data-regions ${T.presets[t.provider].regions?'':'hidden'} style="margin-top:8px"><label class="f">Carrier's SIP region <span class="hint">fills the host and the carrier's addresses</span><select name="region"><option value="">Choose…</option>${Object.entries(T.presets[t.provider].regions||{}).map(([k,r])=>`<option value="${k}" ${r.host===t.host?'selected':''}>${esc(r.label)}</option>`).join('')}</select></label></div></fieldset>
  <fieldset><legend>Connection</legend><div class="grid">
   <label class="f">SIP host<input name="host" value="${esc(t.host)}" placeholder="${esc(T.presets[t.provider].host_hint)}" required spellcheck="false" autocomplete="off"></label>
   <label class="f">Port<input name="port" type="number" min="1" max="65535" value="${t.port}"></label>
@@ -471,9 +472,12 @@ const readTrunk=f=>{const v=Object.fromEntries(['provider','name','host','port',
 const credShow=f=>f.querySelectorAll('[data-cred]').forEach(el=>el.hidden=f.elements.auth.value==='ip');
 document.addEventListener('change',e=>{const f=e.target.closest('form.ted');if(!f)return;
  if(e.target.name==='auth')credShow(f);
+ if(e.target.name==='region'){const p=T.presets[f.elements.provider.value],rg=(p.regions||{})[e.target.value];if(rg){f.elements.host.value=rg.host;f.elements.signalling_ips.value=rg.signalling.join('\n');
+   if(p.media_ips)f.elements.media_ips.value=p.media_ips.join('\n');f.elements.port.value=f.elements.transport.value==='tls'?5061:5060}}
  if(e.target.name==='transport'&&e.target.value!=='tls'){f.elements.media.value='rtp';if(+f.elements.port.value===5061)f.elements.port.value=5060}
  if(e.target.name==='transport'&&e.target.value==='tls'&&+f.elements.port.value===5060)f.elements.port.value=5061;
  if(e.target.name==='provider'){const p=T.presets[e.target.value];f.querySelector('[data-note]').textContent=p.note;f.elements.host.placeholder=p.host_hint;
+   const rs=f.querySelector('[data-regions]');rs.hidden=!p.regions;f.elements.region.innerHTML='<option value="">Choose…</option>'+Object.entries(p.regions||{}).map(([k,r])=>`<option value="${k}">${esc(r.label)}</option>`).join('');
    if(!f.dataset.tid){f.elements.port.value=p.port;f.elements.transport.value=p.transport;f.elements.auth.value=p.auth;f.elements.media.value=p.media;f.elements.dtmf.value=p.dtmf;
      f.querySelectorAll('input[name=codec]').forEach(x=>x.checked=p.codecs.includes(x.value));credShow(f)}}});
 document.addEventListener('submit',e=>{const f=e.target.closest('form.ted');if(!f)return;e.preventDefault();const v=readTrunk(f),id=f.dataset.tid;

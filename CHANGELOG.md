@@ -28,6 +28,8 @@ Newest first. Each release lists what changed, how to check it, and what is know
 
 **Agent assist:** **Suggest a reply** in the Inbox (from approved knowledge and the customer's account, with sources and warnings; the agent edits and sends), **Suggest answers** for the current call in the Workspace, and **Draft the summary** for the wrap-up (fills the note and outcome to check).
 
+**Telnyx preset:** choose the Telnyx SIP region (Middle East, Europe, US, Canada, Australia, Asia) and the host, Telnyx's published signalling addresses and media subnets are filled in, so incoming calls from Telnyx are accepted at once; the note lists what to set in the Telnyx portal.
+
 **Also:** Inbox and Workspace layouts now follow the room the phone sidebar leaves (no squeezed message column); new Admin control centre tiles. Database migration 0014. Tests: 245 passed on PostgreSQL with row-level security, 244 on SQLite.
 
 **Needs from FastPay:** an Anthropic key for real AI (until then the test stand-in, clearly marked, is used), an SMS account for text messages, and the customer & KYC API (8.5).

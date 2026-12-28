@@ -42,9 +42,23 @@ PRESETS = {
     "twilio": {"label": "Twilio Elastic SIP Trunking", "host_hint": "yourtrunk.pstn.twilio.com", "port": 5061, "transport": "tls",
                "auth": "outbound", "media": "srtp", "codecs": ["ulaw", "alaw"], "dtmf": "rfc4733",
                "note": "Termination URI from Twilio's console; add Twilio's signalling IP ranges for incoming calls."},
-    "telnyx": {"label": "Telnyx SIP trunking", "host_hint": "sip.telnyx.com", "port": 5061, "transport": "tls",
-               "auth": "register", "media": "srtp", "codecs": ["g722", "ulaw", "alaw"], "dtmf": "rfc4733",
-               "note": "Credential connection in the Telnyx portal; registration lets incoming calls find this server."},
+    "telnyx": {"label": "Telnyx SIP trunking", "host_hint": "sip.telnyx.me", "port": 5061, "transport": "tls",
+               "auth": "register", "media": "srtp", "codecs": ["g722", "alaw", "ulaw"], "dtmf": "rfc4733",
+               "note": "In the Telnyx portal: Create SIP Connection, type Credentials; set the same SIP region there; Inbound: TLS and SRTP; "
+                       "assign an Outbound Voice Profile and your numbers to the connection. Enter the connection's username and password here.",
+               # 8.6: Telnyx's published SIP signalling addresses and media subnets (sip.telnyx.com, checked 28 Dec 2026). Calls are
+               # accepted only from these addresses; pick the region closest to the server (Middle East or Europe for East Africa).
+               "regions": {
+                   "me": {"label": "Middle East (sip.telnyx.me): closest to Ethiopia and Kenya", "host": "sip.telnyx.me",
+                          "signalling": ["185.246.43.128", "185.246.43.129", "185.246.43.0/24", "185.246.42.128", "185.246.42.129"]},
+                   "eu": {"label": "Europe (sip.telnyx.eu)", "host": "sip.telnyx.eu", "signalling": ["185.246.41.140", "185.246.41.141"]},
+                   "us": {"label": "United States (sip.telnyx.com)", "host": "sip.telnyx.com", "signalling": ["192.76.120.10", "64.16.250.10"]},
+                   "ca": {"label": "Canada (sip.telnyx.ca)", "host": "sip.telnyx.ca", "signalling": ["192.76.120.31", "64.16.250.13"]},
+                   "au": {"label": "Australia (sip.telnyx.com.au)", "host": "sip.telnyx.com.au", "signalling": ["103.115.244.145", "103.115.244.146"]},
+                   "asia": {"label": "Asia, beta (sip.telnyx.asia)", "host": "sip.telnyx.asia", "signalling": ["103.115.244.158", "103.115.244.159"]}},
+               "media_ips": ["36.255.198.128/25", "50.114.136.128/25", "50.114.144.0/21", "64.16.226.0/24", "64.16.227.0/24", "64.16.228.0/24",
+                             "64.16.229.0/24", "64.16.230.0/24", "64.16.248.0/24", "64.16.249.0/24", "103.115.244.128/25", "103.115.247.0/24",
+                             "185.246.41.128/25", "185.246.42.128/28", "185.246.43.0/24"]},
     "generic": {"label": "Other SIP carrier", "host_hint": "sip.carrier.example", "port": 5061, "transport": "tls",
                 "auth": "register", "media": "srtp", "codecs": ["ulaw", "alaw"], "dtmf": "rfc4733",
                 "note": "Use the host, port, credentials and IP ranges your carrier gives you."},
