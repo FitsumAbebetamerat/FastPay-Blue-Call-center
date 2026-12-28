@@ -47,7 +47,7 @@ from .models import ChannelMessage, Conversation, Customer
 
 log = logging.getLogger("cc_channels")
 
-NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": "Email"}
+NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": "Email", "sms": "Text message (SMS)"}
 SECRET_FIELDS = {"whatsapp": ("access_token", "app_secret", "sip_password"), "telegram": ("bot_token",), "email": ("password",)}
 PBX_SEALED = {"sip_password"}          # sealed with PHONE_SECRET (app/trunks.py) because the PBX must read it, not CC_SECRET_KEY
 BACKOFF_MIN = [1, 5, 15, 60]
@@ -82,13 +82,21 @@ class SendError(Exception):
 
 
 # ------------------------------------------------------------------ settings
+def _sms_cfg(db: Session) -> dict:
+    """8.6: text messages are a conversation channel too; on when an SMS provider is set up (System settings › Integrations)."""
+    from . import sms
+    return {"enabled": sms.ready(db) is None}
+
+
 def cfg(db: Session) -> dict:
     c = settings_store.get(db, "channels")
     for k, v in settings_store.DEFAULTS["channels"].items():          # nested defaults for installs that saved an older shape
         if isinstance(v, dict):
             c[k] = {**v, **(c.get(k) or {})}
-    return c
-
+    out = c
+    out = dict(out)
+    out['sms'] = _sms_cfg(db)
+    return out
 
 def public_cfg(db: Session) -> dict:
     c = cfg(db)
@@ -292,7 +300,7 @@ def digits(p: str | None) -> str:
 
 def match_customer(db: Session, channel: str, key: str) -> str | None:
     """WhatsApp numbers are matched to the customer record by phone number. Telegram and email are linked by the agent."""
-    if channel != "whatsapp" or len(key) < 8:
+    if channel not in ("whatsapp", "sms") or len(key) < 8:
         return None
     for c in db.scalars(select(Customer).where(Customer.phone.like("%" + key[-7:]))):
         if digits(c.phone) == key or digits(c.phone).endswith(key[-10:]):
@@ -349,7 +357,8 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
         conv.status = "open"
     db.flush()
     g = cfg(db)["general"]
-    if new and g.get("auto_reply") and g.get("auto_reply_text"):
+    from . import ai_safety
+    if new and g.get("auto_reply") and g.get("auto_reply_text") and not ai_safety.channel_on(db, channel)[0]:   # 8.6: the AI's first reply replaces it
         try:
             send(db, conv, None, g["auto_reply_text"], auto=True)
         except Invalid:
@@ -422,7 +431,7 @@ def attempt(db: Session, c: dict, conv: Conversation, m: ChannelMessage, now: da
     now = now or datetime.utcnow()
     m.attempts = (m.attempts or 0) + 1
     try:
-        m.external_id = {"whatsapp": _wa_send, "telegram": _tg_send, "email": _em_send}[conv.channel](db, c, conv, m)
+        m.external_id = {"whatsapp": _wa_send, "telegram": _tg_send, "email": _em_send, "sms": _sms_send}[conv.channel](db, c, conv, m)
         m.status, m.sent_at, m.error, m.next_attempt_at = "sent", datetime.utcnow(), None, None
     except SendError as e:
         m.error = e.why[:300]
@@ -478,6 +487,28 @@ def _wa_raise(r: httpx.Response):
     sub = (err.get("error_data") or {}).get("details") or err.get("message") or r.text[:200]
     retry = r.status_code >= 500 or r.status_code == 429 or code in (131056, 130429, 131000, 2)
     raise SendError(WA_ERRORS.get(code, f"WhatsApp answered {r.status_code}: {sub}")[:300], retry)
+
+
+def _sms_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str:
+    from . import sms
+    if m.attachments and any("name" in a for a in m.attachments):
+        raise SendError("Text messages can't carry files", False)
+    if not sms.send(db, conv.contact_handle or ("+" + conv.contact_key), m.body, "chat"):
+        raise SendError("The SMS provider didn't accept the message (see System settings › Integrations › Text messages)", True)
+    return "sms-" + m.id
+
+
+def sms_inbound(db: Session, form: dict) -> ChannelMessage | None:
+    """8.6: a text message from a customer, as the SMS provider posts it (Africa's Talking, Twilio, Infobip or JSON)."""
+    if isinstance(form.get("results"), list) and form["results"]:          # Infobip
+        form = form["results"][0]
+    frm = str(form.get("from") or form.get("From") or form.get("msisdn") or "")
+    text = str(form.get("text") or form.get("Body") or form.get("cleanText") or form.get("message") or "")
+    mid = str(form.get("id") or form.get("MessageSid") or form.get("messageId") or "") or None
+    key = digits(frm)
+    if len(key) < 8 or not text.strip():
+        return None
+    return receive(db, "sms", key, text[:1600], handle="+" + key, external_id=("sms:" + mid) if mid else None)
 
 
 def files_of(m: ChannelMessage) -> list[dict]:

@@ -81,6 +81,18 @@ def _run_one(db, name: str):
             out = sweep(db)
             if not out.get("removed"):
                 return out
+        elif name == "ai_messages":               # 8.6: the AI agent answers WhatsApp, Telegram, email and SMS
+            from . import ai_agent
+            out = ai_agent.process(db)
+            if not any(out.values()):
+                db.commit()
+                return out
+        elif name == "campaigns":                 # 8.6: contacts an agent left half-way go back on the list
+            from . import campaigns
+            out = {"released": campaigns.release_stale(db)}
+            if not out["released"]:
+                db.commit()
+                return out
         elif name == "callbacks":                 # 8.5: long waits and overdue call-backs alert supervisors
             from . import callbacks
             out = callbacks.alerts(db)
@@ -103,7 +115,7 @@ def _run_one(db, name: str):
         return out
 
 
-SCHEDULE = [("spend", timedelta(seconds=15)), ("callbacks", timedelta(seconds=30)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("spend", timedelta(seconds=15)), ("callbacks", timedelta(seconds=30)), ("ai_messages", timedelta(seconds=10)), ("campaigns", timedelta(minutes=5)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 
@@ -129,7 +141,7 @@ def telegram_loop():
                 time.sleep(20)
         except channels.SendError as e:
             log.warning("telegram: %s", e.why)
-            time.sleep(30)
+            time.sleep(5)
         except Exception:  # noqa: BLE001
             log.exception("telegram reader failed")
             time.sleep(30)
@@ -148,7 +160,7 @@ def main():
                 except Exception:  # keep the worker alive; the error is in the log
                     log.exception("job %s failed", name)
                 last[name] = datetime.utcnow()
-        time.sleep(30)
+        time.sleep(5)          # 8.6: AI replies to messages within seconds
 
 
 if __name__ == "__main__":

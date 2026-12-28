@@ -23,7 +23,7 @@ aside{background:var(--panel);border-right:1px solid var(--line);height:100vh;ov
 .chbar button{display:flex;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:40px;font-weight:600;white-space:nowrap}
 .chbar button.on{border-color:var(--brand);background:var(--tint);color:var(--brand)}.chbar button[disabled]{opacity:.45}
 .chbar .ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10.5px;font-weight:800}
-.ico.voice{background:var(--brand)}.ico.whatsapp{background:var(--wa)}.ico.telegram{background:var(--tg)}.ico.email{background:var(--em)}.ico.all{background:var(--ink);color:var(--bg)}
+.ico.voice{background:var(--brand)}.ico.whatsapp{background:var(--wa)}.ico.telegram{background:var(--tg)}.ico.email{background:var(--em)}.ico.sms{background:#0f766e;font-size:9px}.ico.campaigns{background:#7c3aed}.ico.all{background:var(--ink);color:var(--bg)}
 .chbar .n{font-variant-numeric:tabular-nums;font-size:12px;font-weight:700;background:var(--soft);border-radius:999px;padding:0 7px;color:var(--mute)}
 .chbar .n.hot{background:var(--danger);color:#fff}
 .view{flex:1;min-height:0;display:none}.view.on{display:grid}
@@ -56,8 +56,21 @@ table.t select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
 .matrix td select{min-width:62px}
 .ops{padding:16px 18px;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:16px}
 #vTeam,#vOps{grid-template-columns:minmax(0,1fr)}
+#vCamp{grid-template-columns:290px minmax(0,1fr)}.chbar .ico{flex:none}
+.ccard{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:18px}.ccard.live{border-color:#17b26a;box-shadow:0 0 0 3px color-mix(in srgb,#17b26a 15%,transparent)}
+.ccard .nm{font-size:22px;font-weight:700;letter-spacing:-.01em}.ccard dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:12px 0;font-size:13.5px}.ccard dt{color:var(--mute)}.ccard dd{margin:0;font-weight:600}
+.script{background:var(--soft);border-left:3px solid var(--brand);border-radius:0 10px 10px 0;padding:12px 14px;font-size:14.5px;line-height:1.55;white-space:pre-wrap}
+.outs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.outs button{min-height:40px;font-size:13.5px}.outs button.ghost[aria-pressed=true],.outs button.ghost[aria-pressed=true]:hover{background:var(--brand);color:#fff;border-color:var(--brand);filter:none}
+.count{font-size:13.5px;color:var(--mute)}.count b{color:var(--ink);font-size:18px}
+.assist{border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line));border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--brand) 4%,var(--panel))}
+.assist .say{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px}
+.assist ul{margin:6px 0 0;padding-left:18px;font-size:13px}.assist .lbl{font-size:11.5px;font-weight:700;color:var(--brand)}
+.sched{display:flex;gap:10px;align-items:center;justify-content:space-between}.sched b{font-size:15px}
+@media(max-width:1280px){#vCamp{grid-template-columns:250px minmax(0,1fr)}}
+@media(max-width:900px){#vCamp{grid-template-columns:minmax(0,1fr)}}
 .lim{color:var(--mute);font-size:12.5px}
 @media(max-width:1280px){#vInbox,#vVoice{grid-template-columns:300px minmax(0,1fr)}#vInbox .side,#vVoice .vside{display:none}}
+body{container-type:inline-size}@container (max-width:1280px){#vInbox,#vVoice{grid-template-columns:300px minmax(0,1fr)}#vInbox .side,#vVoice .vside{display:none}#vCamp{grid-template-columns:250px minmax(0,1fr)}}
 @media(max-width:900px){body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);height:auto}aside{height:auto}.shell{height:auto}.top{padding-right:18px}
  #vInbox,#vVoice{grid-template-columns:minmax(0,1fr);height:calc(100vh - 120px)}#vInbox.thread .list-col{display:none}#vInbox:not(.thread) .mid{display:none}}
 </style>
@@ -77,6 +90,7 @@ table.t select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
  <section class="view" id="vVoice" aria-label="Voice">
   <div class="col scrollv"><div class="pad">
    <div class="sec"><h2>Now</h2><div id="nowBox"></div></div>
+   <div class="sec" id="mySched" hidden><h2>My schedule today</h2><div class="now sched" id="mySchedBox"></div></div>
    <div class="sec" id="callbacks"><h2>Call-backs <span class="lim" id="cbCount"></span> <button class="sm ghost" data-w="reloadCb">Refresh</button></h2><div id="cbList" style="display:flex;flex-direction:column;gap:6px"><p class="lim">Loading…</p></div></div>
    <div class="sec"><h2>Call a number</h2><form id="dialF" class="row"><input id="dialN" placeholder="+251 91 123 4567 or +1 202 555 0123" style="flex:1" autocomplete="off"><button>Call</button></form><p class="lim" style="margin:4px 0 0">Only the countries switched on for outbound calls can be dialled.</p></div>
    <div class="sec"><h2>My calls, last 24 h <button class="sm ghost" data-w="reloadCalls">Refresh</button></h2><div id="callList" style="display:flex;flex-direction:column;gap:6px"></div></div>
@@ -100,6 +114,15 @@ table.t select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
   <section class="col side" id="side" aria-label="Customer" hidden></section>
  </section>
 
+ <!-- Outbound campaigns (8.6) -->
+ <section class="view" id="vCamp" aria-label="Campaigns">
+  <div class="col scrollv"><div class="pad">
+   <div class="sec"><h2>My campaigns</h2><div id="campList" style="display:flex;flex-direction:column;gap:6px"><p class="lim">Loading…</p></div></div>
+   <div class="sec"><button id="campNext" data-w="campNextB" style="width:100%">Next customer</button><label class="row lim" style="margin-top:8px"><input type="checkbox" id="campAuto" style="width:16px;height:16px"> Call the next customer automatically (progressive)</label>
+    <p class="lim" style="margin-top:6px">Every customer has passed the do-not-call, consent, calling-hours and frequency checks.</p></div>
+  </div></div>
+  <div class="col mid scrollv" style="border-right:0"><div class="pad" id="campCard" style="max-width:760px"><div class="placeholder"><div><b>Ready when you are</b><br>Press Next customer: you'll see who you're calling and why before the call starts.</div></div></div><div id="campSide" hidden></div></div>
+ </section>
  <section class="view" id="vTeam" aria-label="Team"><div class="ops" id="teamBox"><p class="mute">Loading…</p></div></section>
  <section class="view" id="vOps" aria-label="Operations"><div class="ops" id="opsBox"><p class="mute">Loading…</p></div></section>
 </div>
@@ -127,7 +150,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3000)};
 const mmss=s=>s==null?'–':`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const left=iso=>{if(!iso)return '';const s=Math.round((new Date(iso)-Date.now())/1000);const a=Math.abs(s),h=Math.floor(a/3600),m=Math.floor(a%3600/60);return (s<0?'overdue by ':'in ')+(h?h+' h ':'')+m+' min'};
-const CH={voice:['☎','Voice'],whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],all:['∑','All messages']};
+const CH={voice:['☎','Voice'],campaigns:['↗','Campaigns'],whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],sms:['SMS','Text messages'],all:['∑','All messages']};
 const STATUSC={good:'st-good',bad:'st-bad',warn:'st-warn',off:'st-off',unknown:'st-unknown'};
 let W=null,tab='work',chan='voice',sel=null,calls=[],team=null,opsD=null,opsDays=1,vSideCust=null,lastPop=null;
 
@@ -138,10 +161,10 @@ function shell(){
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-w="tab" data-k="${k}">${l}${k==='team'&&team?` <span class="n ${team.alerts.filter(a=>a.level==='breach').length?'hot':''}" style="font-size:11px;padding:0 6px;border-radius:999px">${team.alerts.length}</span>`:''}</button>`).join('');
   $('#statusBox').innerHTML=W.can.voice?`<span class="sdot ${esc(W.me.status)}"></span><select id="myStatus" aria-label="My status">${Object.entries(W.statuses).map(([k,l])=>k==='break'?(W.pause_reasons||['Break']).map(r=>`<option value="break|${esc(r)}" ${W.me.status==='break'&&(W.me.reason||'Break')===r?'selected':''}>Paused · ${esc(r)}</option>`).join(''):`<option value="${k}" ${k===W.me.status?'selected':''}>${esc(l)}</option>`).join('')}${W.me.status==='on_call'?'<option selected disabled>On a call</option>':''}</select><span class="lim">ext ${esc(W.me.ext)}</span>`:'';
   const c=W.channels,v=c.voice;
-  const items=[['voice',v.waiting,v.waiting>0&&v.longest_wait_s>30,!v.enabled&&false],...['whatsapp','telegram','email'].map(k=>[k,c[k].unread||c[k].unassigned,c[k].unread>0,!c[k].enabled]),['all',['whatsapp','telegram','email'].reduce((a,k)=>a+(c[k].unread||0),0),false,false]];
+  const MSG=['whatsapp','telegram','email'].concat(c.sms&&c.sms.enabled?['sms']:[]);const items=[['voice',v.waiting,v.waiting>0&&v.longest_wait_s>30,!v.enabled&&false],...(W.campaigns&&W.campaigns.running?[['campaigns',W.campaigns.waiting,false,false]]:[]),...MSG.map(k=>[k,c[k].unread||c[k].unassigned,c[k].unread>0,!c[k].enabled]),['all',MSG.reduce((a,k)=>a+(c[k].unread||0),0),false,false]];
   $('#chbar').innerHTML=tab!=='work'?'':items.map(([k,n,hot,off])=>`<button role="tab" aria-selected="${k===chan}" class="${k===chan?'on':''}" data-w="chan" data-k="${k}" ${off?'disabled title="Not connected (System settings › Messaging channels)"':''}><span class="ico ${k}">${CH[k][0]}</span>${CH[k][1]}<span class="n ${hot?'hot':''}" title="${k==='voice'?'callers waiting in your queues':'unread / waiting'}">${n||0}</span></button>`).join('');
   $('#chbar').style.display=tab==='work'?'flex':'none';
-  for(const [id,on] of [['vVoice',tab==='work'&&chan==='voice'],['vInbox',tab==='work'&&chan!=='voice'],['vTeam',tab==='team'],['vOps',tab==='ops']])$('#'+id).classList.toggle('on',on);
+  for(const [id,on] of [['vVoice',tab==='work'&&chan==='voice'],['vCamp',tab==='work'&&chan==='campaigns'],['vInbox',tab==='work'&&chan!=='voice'&&chan!=='campaigns'],['vTeam',tab==='team'],['vOps',tab==='ops']])$('#'+id).classList.toggle('on',on);
 }
 async function loadW(){W=await ccFetch('/api/workspace');shell();if(tab==='work'&&chan==='voice')drawNow()}
 
@@ -178,7 +201,8 @@ function callDetail(){
   box.innerHTML=`<div class="sec"><h2>${k.live?'Current call':'Call'} · ${esc(ccTime.short(k.at||new Date().toISOString()))}</h2>
    <div class="now"><div class="big">${esc(k.customer?k.customer.name:k.label||'Caller')}</div><div class="lim">${k.customer?esc(k.customer.id)+' · ':''}${esc(k.direction==='outbound'?'Outgoing':'Incoming')}${k.queue?' · '+esc(k.queue):''}${k.service?' · '+esc(k.service):''}${k.seconds!=null?' · '+mmss(k.seconds):''}</div>
    ${k.customer?`<div class="row" style="margin-top:8px"><button class="sm ghost" data-w="redial" data-cust="${esc(k.customer.id)}">Call back</button><button class="sm ghost" data-w="showCust" data-cust="${esc(k.customer.id)}">Customer details</button></div>`:''}</div></div>
-   <div class="sec"><h2>Wrap-up</h2><form id="wrapF" style="display:flex;flex-direction:column;gap:10px">
+   <div class="sec"><h2>Assist <button class="sm ghost" data-w="assist">✦ Suggest answers</button></h2><div id="assistBox"><p class="lim">Suggested answers from approved knowledge and the customer's account, for this call. Check them before you say them.</p></div></div>
+   <div class="sec"><h2>Wrap-up <button class="sm ghost" data-w="draftSum" type="button">✦ Draft the summary</button></h2><form id="wrapF" style="display:flex;flex-direction:column;gap:10px">
     <label class="f">Outcome<select name="disposition" required><option value="" disabled ${k.disposition?'':'selected'}>Choose…</option>${d.map(x=>`<option value="${esc(x.code)}" ${x.code===k.disposition?'selected':''}>${esc(x.label)}${x.case?' (opens a case)':''}</option>`).join('')}</select></label>
     <label class="f">Note<textarea name="note" rows="3" maxlength="2000" placeholder="What the customer needed and what you did">${esc(k.note||'')}</textarea></label>
     <div class="row"><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" name="resolved" ${k.resolved?'checked':''} style="width:18px;height:18px"> Resolved on this call</label></div>
@@ -271,14 +295,71 @@ async function loadNotices(){if(!W||!W.can.team)return;try{NOT=(await ccFetch('/
 function drawNotices(){let b=document.getElementById('ccNotices');if(!b){b=document.createElement('div');b.id='ccNotices';b.setAttribute('role','alert');b.style.cssText='position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:6px;padding:8px 170px 0 16px';const m=document.querySelector('main')||document.body;m.prepend(b)}
  b.innerHTML=NOT.slice(0,1).map(n=>`<div style="background:${n.kind==='emergency'?'#b42318':'#b54708'};color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center"><b style="flex:none">${n.kind==='emergency'?'EMERGENCY':'Alert'}</b><span style="flex:1"><b>${esc(n.title)}</b><br><span style="opacity:.9;font-size:13px">${esc(n.body||'')}</span></span><button class="sm" data-w="ack" data-id="${n.id}" style="background:#fff;color:#111">Acknowledge</button></div>`).join('')+(NOT.length>1?`<div style="font-size:13px;color:#b42318;font-weight:600">and ${NOT.length-1} more unacknowledged alert${NOT.length>2?'s':''}</div>`:'')}
 async function refresh(){if(document.hidden)return;try{await loadW();loadNotices();if(W.can.team&&(tab==='team'||!team))await loadTeam();if(tab==='ops')await loadOps();if(tab==='work'&&chan!=='voice')window.ccInbox&&ccInbox.reload()}catch(e){}}
-function setChan(k){chan=k;shell();if(k!=='voice'){$('#inboxTitle').textContent=CH[k][1];window.ccInbox.setChannel(k==='all'?'':k)}else{drawNow();loadCalls().catch(()=>{});drawSide()}}
+function setChan(k){chan=k;shell();if(k==='campaigns'){campLoad();return}if(k!=='voice'){$('#inboxTitle').textContent=CH[k][1];window.ccInbox.setChannel(k==='all'?'':k)}else{drawNow();loadCalls().catch(()=>{});drawSide();loadSched()}}
+
+/* ---------------- 8.6: my schedule */
+async function loadSched(){try{const r=await ccFetch('/api/wfm/me');const t=r.shifts.find(s=>s.day===r.today),box=$('#mySchedBox');if(!box)return;$('#mySched').hidden=!r.shifts.length;
+  if(!t){box.innerHTML=`<span class="lim">No shift today.${r.shifts[0]?` Next: ${esc(new Date(r.shifts[0].day+'T12:00:00Z').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}))} ${esc(r.shifts[0].start)}–${esc(r.shifts[0].end)}`:''}</span>`;return}
+  const now=new Date(),hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),nb=t.breaks.find(b=>b.start>hm);
+  box.innerHTML=t.kind!=='work'?`<b>${t.kind==='leave'?'Leave':'Training'}</b>`:`<div><b>${esc(t.start)}–${esc(t.end)}</b><div class="lim">${esc(t.name||'Shift')}</div></div><div class="lim" style="text-align:right">${nb?`Next ${esc(nb.kind)}<br><b style="color:var(--ink)">${esc(nb.start)}</b> · ${nb.minutes} min`:'No more breaks today'}</div>`}catch(e){}}
+
+/* ---------------- 8.6: outbound campaigns (preview / progressive) */
+let CC_=null,CAMP=null,campTimer=null;
+async function campLoad(){const r=await ccFetch('/api/campaigns/mine');const b=$('#campList');
+  b.innerHTML=r.campaigns.map(k=>`<button class="citem ${CAMP===k.id?'on':''}" data-w="campPick" data-id="${k.id}"><span class="d">↗</span><span><b>${esc(k.name)}</b><small>${esc(k.purpose_label)} · ${k.mode==='progressive'?'Progressive':'Preview'}</small></span><span><b>${k.waiting}</b><small>to call</small></span></button>`).join('')||'<p class="lim">No campaign is running for you.</p>';
+  if(!CC_)ccFetch('/api/campaigns/next',{method:'POST',body:JSON.stringify({campaign_id:-1})}).then(x=>{if(x.contact){CC_=x.contact;campDraw()}}).catch(()=>{})}
+function campDraw(){const c=CC_,box=$('#campCard'),side=$('#campSide');if(!c){return}
+  const st=myPhone(),live=st&&st.inCall,cu=c.customer||{},d=c.data||{},LB={kyc_expiry:'KYC expires',kyc_status:'KYC status',amount_due:'Amount due',due_date:'Due date',currency:'Currency',reference:'Reference'},lbl=k=>LB[k]||k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase());
+  box.innerHTML=`<div class="ccard ${live?'live':''}"><div class="row" style="justify-content:space-between"><span class="lim">${esc(c.campaign.name)} · ${esc(c.campaign.purpose_label)} · attempt ${c.attempts}</span><span class="lim">Their time: <b style="color:var(--ink)">${esc(c.local_time||'')}</b></span></div>
+   <div class="nm">${esc((cu.title?cu.title+' ':'')+(c.name||'Customer'))}</div><div class="lim">${esc(c.phone)}${c.customer_id?' · '+esc(c.customer_id):''}${cu.language?' · '+esc(cu.language):''}</div>
+   <dl>${Object.entries(d).map(([k,v])=>`<dt>${esc(lbl(k))}</dt><dd>${esc(v)}</dd>`).join('')}${cu.kyc_status&&!d.kyc_status?`<dt>KYC</dt><dd>${esc(cu.kyc_status)}${cu.kyc_expiry?' · expires '+esc(cu.kyc_expiry):''}</dd>`:''}</dl>
+   ${c.script?`<div class="script">${esc(c.script)}</div>`:''}
+   <div class="row" style="margin-top:14px">${live?'<button class="ghost" data-w="campHang">Hang up</button>':`<button data-w="campCall">Call ${esc(c.phone)}</button>`}<button class="ghost" data-w="campSkip" title="Not now: back on the list for later">Skip for now</button>
+    <span class="lim" style="margin-left:auto">✓ Passed do-not-call, consent, calling-hours and frequency checks</span></div></div>
+   <div class="sec" style="margin-top:14px"><h2>Outcome</h2><div class="outs">${c.outcomes.map(o=>`<button class="ghost" data-w="campOut" data-o="${o.code}">${esc(o.label)}</button>`).join('')}</div>
+    <div id="campExtra" style="margin-top:10px"></div><p class="lim" style="margin-top:8px">If the customer asks not to be called again, choose <b>Asked not to be called</b>: the number goes on the do-not-call list at once.</p><label class="f" style="margin-top:10px">Note<textarea id="campNote" rows="2" maxlength="300" placeholder="What was agreed"></textarea></label>
+    <div class="row" style="margin-top:10px"><button id="campSave" data-w="campSave" disabled>Save outcome</button><span class="lim" id="campMsg" role="status"></span></div></div>`;
+  side.innerHTML=`<div class="card"><h2>Before you call</h2><p class="lim">This customer passed the do-not-call, consent, calling-hours and frequency checks just now.</p>
+   <h2 style="margin-top:12px">If the customer asks</h2><div class="row"><button class="sm ghost" data-w="campOut" data-o="do_not_call">Don't call me again</button></div><p class="lim" style="margin-top:6px">Puts the number on the do-not-call list at once and records consent withdrawn.</p></div>`}
+let campOutcome=null;
+async function campNext(){clearInterval(campTimer);const m=$('#campCard');try{const r=await ccFetch('/api/campaigns/next',{method:'POST',body:JSON.stringify({campaign_id:CAMP})});CC_=r.contact;campOutcome=null;
+  if(!CC_){m.innerHTML=`<div class="placeholder"><div><b>Nobody to call right now</b><br>${esc(r.message)}</div></div>`;$('#campSide').innerHTML='';campLoad();return}
+  campDraw();campLoad();if(CC_.campaign.mode==='progressive'&&$('#campAuto').checked)setTimeout(()=>campDial(),1500)}catch(err){toast(err.message)}}
+async function campDial(){if(!CC_)return;if(!window.ccPhone){toast('Your browser phone isn\'t loaded');return}try{await window.ccPhone.call(CC_.phone,`${CC_.campaign.name} · ${CC_.name||''}`);toast('Calling '+CC_.phone+'…')}catch(err){toast(err.message)}}
+function campCountdown(){if(!(CC_&&$('#campAuto').checked))return;let n=CC_.campaign.wrap_seconds||20;const m=$('#campMsg');clearInterval(campTimer);
+  campTimer=setInterval(()=>{n--;m.innerHTML=`Next customer in <b>${n}</b> s · <button class="sm ghost" data-w="campStop">Stop</button>`;if(n<=0){clearInterval(campTimer);campNext()}},1000)}
+window.addEventListener('ccphone',()=>{if(chan==='campaigns'&&CC_)campDraw()});
 
 /* ---------------- events (data-w; the Inbox component uses data-act) */
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-w]');if(!t||t.tagName==='SELECT'||t.tagName==='INPUT')return;const w=t.dataset.w;
   if(w==='tab'){tab=t.dataset.k;shell();if(tab==='team')loadTeam().catch(err=>toast(err.message));if(tab==='ops')loadOps().catch(err=>toast(err.message));if(tab==='work')setChan(chan)}
   if(w==='chan')setChan(t.dataset.k);
   if(w==='reloadCalls')loadCalls();
+  if(w==='campPick'){CAMP=+t.dataset.id;campLoad()}
+  if(w==='campNextB')campNext();
+  if(w==='campCall')campDial();
+  if(w==='campHang'){try{window.ccPhone&&window.ccPhone.hangup&&window.ccPhone.hangup()}catch(e){}}
+  if(w==='campStop'){clearInterval(campTimer);$('#campMsg').textContent='Stopped. Press Next customer when you are ready.';$('#campAuto').checked=false}
+  if(w==='campSkip'&&CC_){try{await ccFetch(`/api/campaigns/contacts/${CC_.id}/outcome`,{method:'POST',body:JSON.stringify({outcome:'callback',callback_at:new Date(Date.now()+2*3600e3).toISOString()})});toast('Back on the list in 2 hours');CC_=null;campNext()}catch(err){toast(err.message)}}
+  if(w==='campOut'&&CC_){campOutcome=t.dataset.o;document.querySelectorAll('.outs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.o===campOutcome)));const x=$('#campExtra');
+    x.innerHTML=campOutcome==='promise_to_pay'?`<div class="row"><label class="f">Amount<input id="ppA" type="number" min="0" step="0.01" value="${esc((CC_.data||{}).amount_due||'')}"></label><label class="f">Date<input id="ppD" type="date"></label></div>`
+     :campOutcome==='callback'?`<label class="f">Call back at<input id="cbAt" type="datetime-local"></label>`:campOutcome==='do_not_call'?'<p class="st-bad" style="font-size:13px">The number goes on the do-not-call list when you save.</p>':'';
+    $('#campSave').disabled=false}
+  if(w==='campSave'&&CC_&&campOutcome){const body={outcome:campOutcome,note:$('#campNote').value};if(campOutcome==='promise_to_pay')body.promise={amount:+$('#ppA').value,date:$('#ppD').value};
+    if(campOutcome==='callback'&&$('#cbAt').value)body.callback_at=new Date($('#cbAt').value).toISOString();
+    try{const r=await ccFetch(`/api/campaigns/contacts/${CC_.id}/outcome`,{method:'POST',body:JSON.stringify(body)});$('#campMsg').textContent=r.status==='pending'?'Saved: the customer will be tried again later.':'Saved.';
+      $('#campSave').disabled=true;const prog=CC_.campaign.mode==='progressive';CC_=null;campLoad();if(prog&&$('#campAuto').checked)campCountdown();else setTimeout(()=>{if(!CC_)$('#campCard').innerHTML='<div class="placeholder"><div><b>Saved</b><br>Press Next customer for the next call.</div></div>'},800)}
+    catch(err){$('#campMsg').textContent=err.message}}
   if(w==='reloadCb')loadCb();
+  if(w==='assist'&&sel){const b=$('#assistBox');b.innerHTML='<p class="lim">Thinking…</p>';try{const r=await ccFetch('/api/assist/call',{method:'POST',body:JSON.stringify({uniqueid:sel.uniqueid||lastPop||''})});
+    b.innerHTML=`<div class="assist"><span class="lbl">${esc(r._meta.label)}</span>${r.intent?`<div class="lim">Reason: <b>${esc(r.intent)}</b>${r.sentiment?' · mood '+esc(r.sentiment):''}</div>`:''}<div class="say">${esc(r.suggested_reply||'Nothing approved to suggest for this call.')}</div>
+     ${(r.facts_used||[]).length?`<div class="lim">From: ${r.facts_used.map(f=>esc(f.text).slice(0,90)).join(' · ')}</div>`:''}${(r.recommendations||[]).length?`<ul>${r.recommendations.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+     ${(r.warnings||[]).map(x=>`<div class="st-bad" style="font-size:13px;margin-top:4px">⚠ ${esc(x)}</div>`).join('')}${(r.sources||[]).length?`<div class="lim" style="margin-top:6px">Knowledge: ${r.sources.map(x=>esc(x.doc)).join(', ')}</div>`:''}</div>`}
+    catch(err){b.innerHTML=`<p class="lim">${esc(err.message)}</p>`}}
+  if(w==='draftSum'&&sel){const f=$('#wrapF'),m=$('#wrapMsg');m.textContent='Drafting…';try{const r=await ccFetch('/api/assist/summary',{method:'POST',body:JSON.stringify({uniqueid:sel.uniqueid||'',note:f.note.value})});
+    f.note.value=r.summary||f.note.value;const map={resolved:'resolved',case_created:'case_created',escalated:'escalated',callback_scheduled:'callback',transferred:'escalated'};
+    if(!f.disposition.value&&map[r.outcome]&&[...f.disposition.options].some(o=>o.value===map[r.outcome]))f.disposition.value=map[r.outcome];
+    m.textContent=`${r._meta.label}. Check it, then save.`}catch(err){m.textContent=err.message}}
   if(w==='cbCall'){try{const r=await ccFetch(`/api/callbacks/${t.dataset.id}/claim`,{method:'POST'});if(!window.ccPhone){toast('Your browser phone isn\'t loaded: dial '+r.phone);loadCb();return}
     await window.ccPhone.call(r.phone,'Call-back');toast('Calling the customer back…');loadCb()}catch(err){toast(err.message);loadCb()}}
   if(w==='cbDone'){try{const r=await ccFetch(`/api/callbacks/${t.dataset.id}/finish`,{method:'POST',body:JSON.stringify({result:t.dataset.r})});toast(r.status==='due'?'No answer: it comes back on the list to try again.':'Call-back closed.');loadCb()}catch(err){toast(err.message)}}

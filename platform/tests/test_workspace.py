@@ -39,7 +39,7 @@ def test_roles_and_page():
     a, s, m, co = login("agent"), login("supervisor"), login("manager"), login("compliance")
     w = a.get("/api/workspace").json()
     assert w["role"] == "agent" and w["can"] == {"team": False, "ops": False, "voice": True}
-    assert set(w["channels"]) == {"voice", "whatsapp", "telegram", "email"} and w["dispositions"]
+    assert set(w["channels"]) == {"voice", "whatsapp", "telegram", "email", "sms"} and w["dispositions"]
     assert s.get("/api/workspace").json()["can"]["team"] and not s.get("/api/workspace").json()["can"]["ops"]
     assert m.get("/api/workspace").json()["can"] == {"team": True, "ops": True, "voice": True}
     assert co.get("/api/workspace").status_code == 403 and a.get("/api/workspace/team").status_code == 403

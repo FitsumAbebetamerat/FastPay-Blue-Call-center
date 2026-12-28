@@ -572,6 +572,8 @@ class Conversation(Tenanted, Base):
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime)  # WhatsApp: free-form replies only within 24 h of this
     closed_at: Mapped[datetime | None] = mapped_column(DateTime)
     case_id: Mapped[str | None] = mapped_column(String(20))
+    ai_state: Mapped[str | None] = mapped_column(String(12))          # 8.6: active | handed_over | off (None = not started)
+    ai_turns: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class ChannelMessage(Tenanted, Base):
@@ -696,6 +698,101 @@ class SmsMessage(Tenanted, Base):
     error: Mapped[str | None] = mapped_column(String(200))
     provider_id: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+# ------------------------------------------------------------------ 8.6: staff planning (workforce management)
+class ShiftTemplate(Tenanted, Base):
+    """A kind of shift: "Morning 08:00-16:30" with a 30-minute lunch and two 15-minute breaks."""
+    __tablename__ = "shift_templates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    start: Mapped[str] = mapped_column(String(5))                 # local time HH:MM
+    minutes: Mapped[int] = mapped_column(Integer)                 # length, breaks included
+    breaks: Mapped[list] = mapped_column(JSON, default=list)      # [{"after": minutes from start, "minutes": 15, "kind": "break|lunch"}]
+    color: Mapped[str] = mapped_column(String(9), default="#1d4ed8")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Shift(Tenanted, Base):
+    """One person's working day: when they start and finish and when their breaks are (UTC; shown in local time)."""
+    __tablename__ = "shifts"
+    __table_args__ = (Index("ix_shift_user_day", "tenant_id", "user_id", "day", unique=True),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)           # local working day
+    start_at: Mapped[datetime] = mapped_column(DateTime)
+    end_at: Mapped[datetime] = mapped_column(DateTime)
+    template_id: Mapped[int | None] = mapped_column(Integer)
+    breaks: Mapped[list] = mapped_column(JSON, default=list)      # [{"start": ISO UTC, "minutes": 15, "kind": "break|lunch"}]
+    kind: Mapped[str] = mapped_column(String(12), default="work")  # work | leave | training
+    note: Mapped[str | None] = mapped_column(String(120))
+    updated_by: Mapped[str | None] = mapped_column(String(80))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+# ------------------------------------------------------------------ 8.6: outbound campaigns, consent and do-not-call
+class Campaign(Tenanted, Base):
+    __tablename__ = "campaigns"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    purpose: Mapped[str] = mapped_column(String(20))              # collections | kyc_renewal | service | marketing
+    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)   # draft | running | paused | finished
+    mode: Mapped[str] = mapped_column(String(12), default="preview")              # preview | progressive
+    settings: Mapped[dict] = mapped_column(JSON, default=dict)     # hours, days, attempts, retry, consent, SMS, script, agents …
+    created_by: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class CampaignContact(Tenanted, Base):
+    __tablename__ = "campaign_contacts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    campaign_id: Mapped[int] = mapped_column(Integer, index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(20))
+    phone: Mapped[str] = mapped_column(String(30))
+    name: Mapped[str | None] = mapped_column(String(120))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)          # amount due, due date, KYC expiry … shown to the agent
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)   # pending | calling | done | skipped
+    outcome: Mapped[str | None] = mapped_column(String(20))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    last_at: Mapped[datetime | None] = mapped_column(DateTime)
+    agent_id: Mapped[int | None] = mapped_column(Integer)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    skip_reason: Mapped[str | None] = mapped_column(String(60))
+    note: Mapped[str | None] = mapped_column(String(300))
+    promise: Mapped[dict | None] = mapped_column(JSON)              # collections: {"amount": 120.0, "date": "2027-01-05"}
+
+
+class DoNotCall(Tenanted, Base):
+    __tablename__ = "do_not_call"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    digits: Mapped[str] = mapped_column(String(20), index=True)    # the number's digits (international)
+    scope: Mapped[str] = mapped_column(String(12), default="all")  # all | marketing | collections
+    reason: Mapped[str | None] = mapped_column(String(120))
+    source: Mapped[str] = mapped_column(String(20), default="agent")   # customer_request | regulator | agent | import
+    added_by: Mapped[str | None] = mapped_column(String(80))
+    added_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Consent(Tenanted, Base):
+    __tablename__ = "consents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(20), index=True)
+    digits: Mapped[str | None] = mapped_column(String(20), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))              # marketing | collections | kyc_renewal | service
+    channel: Mapped[str] = mapped_column(String(12), default="voice")   # voice | sms | whatsapp | email | any
+    status: Mapped[str] = mapped_column(String(10))               # granted | withdrawn
+    source: Mapped[str | None] = mapped_column(String(40))        # app sign-up, call recording, web form …
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    by: Mapped[str | None] = mapped_column(String(80))
 
 from sqlalchemy import event as _event  # noqa: E402
 

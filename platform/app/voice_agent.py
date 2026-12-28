@@ -100,7 +100,9 @@ def _handover(db: Session, s: VoiceSession, reason: str, fraud: bool = False) ->
 
 
 def opening(db: Session, s: VoiceSession, live: bool = True) -> str | None:
-    why = readiness(db, s.language, live=live)
+    from . import ai_safety
+    on, off_why = ai_safety.channel_on(db, "voice")        # 8.6: kill switch and the voice channel switch
+    why = readiness(db, s.language, live=live) or (None if on else off_why)
     if why:
         s.status, s.outcome, s.handover_reason = "handover", "not_available", why[:200]
         s.queue, s.priority = f"CS-{s.language.split()[0]}", 5
@@ -220,6 +222,11 @@ def turn(db: Session, s: VoiceSession, said: str, confidence: float = 1.0, user:
         return {"say": _handover(db, s, f"AI unavailable: {str(e)[:120]}"), "done": True}
     reply = (out.get("reply") or "").strip()
     s.intent = out.get("intent") or s.intent
+    from . import ai_safety
+    bad = ai_safety.check_reply(db, reply)                  # 8.6: the same safety rules as in messages
+    if bad:
+        ai_safety.event(db, "blocked", "voice", "; ".join(bad))
+        return {"say": _handover(db, s, "AI reply stopped by the safety rules: " + "; ".join(bad)), "done": True}
     if out.get("action") == "handover" or not reply:
         return {"say": _handover(db, s, out.get("handover_reason") or "The AI couldn't help from approved information"), "done": True}
     if st.get("last_face") in NEEDS_PERSON_AFTER:

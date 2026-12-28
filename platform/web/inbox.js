@@ -6,7 +6,7 @@ const ROOT=()=>document.querySelector('[data-inbox-root]')||document.body;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2800)};
-const CH={whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email']};
+const CH={whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],sms:['SMS','Text message']};
 const STATUS={open:'Open',pending:'Waiting for customer',closed:'Closed'};
 let L=null,view='mine',chan='',cur=null,C=null,mode='reply',firstLoad=true,qTimer;
 const when=v=>{const d=new Date(v),n=new Date();return ccTime.date(v)===ccTime.date(n)?ccTime.time(v):ccTime.short(v)};
@@ -33,7 +33,7 @@ function bubble(m){
   const files=(m.files||[]).map(f=>f.voice?`<div class="voice"><audio controls preload="none" src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}"></audio><small>🎤 Voice message${f.seconds?' · '+fmtS(f.seconds):''}</small></div>`:f.skipped?`<div class="meta">📎 ${esc(f.name)} (too large)</div>`:f.type.startsWith('image/')?`<a href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener"><img src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" alt="${esc(f.name)}" loading="lazy"></a>`
    :f.type.startsWith('audio/')?`<audio controls preload="none" src="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}"></audio>`:`<a class="file" href="/api/inbox/files/${m.id}/${encodeURIComponent(f.name)}" target="_blank" rel="noopener">📎 ${esc(f.name)} <span class="who">${Math.max(1,Math.round(f.size/1024))} KB</span></a>`).join('');
   if(m.dir==='note')return `<div class="b note"><b>Internal note</b> · ${esc(m.author)}\n${esc(m.body)}<span class="meta">${esc(ccTime.time(m.at))} · customers don't see notes</span></div>`;
-  const meta=m.dir==='out'?`${esc(m.author==='auto-reply'?'Automatic reply':m.author)}${m.template?' · template '+esc(m.template):''}${m.asks_call?' · asked permission to call':''} · ${esc(ccTime.time(m.at))} · ${tick(m)}${m.error?` — ${esc(m.error)} <button class="sm ghost" data-retry="${m.id}">Try again</button>`:''}`:esc(ccTime.time(m.at));
+  const meta=m.dir==='out'?`${esc(m.author==='auto-reply'?'Automatic reply':m.author==='ai-agent'?'AI assistant':m.author)}${m.template?' · template '+esc(m.template):''}${m.asks_call?' · asked permission to call':''} · ${esc(ccTime.time(m.at))} · ${tick(m)}${m.error?` — ${esc(m.error)} <button class="sm ghost" data-retry="${m.id}">Try again</button>`:''}`:esc(ccTime.time(m.at));
   return `<div class="b ${m.dir}">${esc(m.body)}${files}<span class="meta">${meta}</span></div>`;
 }
 
@@ -54,7 +54,7 @@ function renderThread(keepDraft){
     ${tplNeeded&&mode==='reply'?`<div class="crow"><select id="tplSel">${c.templates.length?c.templates.map(t=>`<option value="${esc(t.name)}">${esc(t.name)} (${esc(t.language)})</option>`).join(''):'<option value="">No templates — an administrator adds them</option>'}</select></div><div id="tplPrev" class="who"></div><div id="tplPar" class="crow"></div>`
      :`<textarea id="txt" rows="3" maxlength="4000" placeholder="${mode==='note'?'Note for colleagues (the customer doesn\'t see it)':'Write a reply… (Ctrl+Enter sends)'}">${esc(draft)}</textarea>`}
     ${mode==='reply'&&!tplNeeded?`<div id="recBox"></div>${PEND?`<div><span class="chip">📎 ${esc(PEND.name)} · ${Math.max(1,Math.round(PEND.size/1024))} KB<button data-act="unpend" aria-label="Remove the file">✕</button></span> <span class="who">The text above goes with it as a caption.</span></div>`:''}`:''}
-    <div class="crow">${mode==='reply'&&!tplNeeded?`<span class="tools"><button class="sm ghost" data-act="attach" title="Attach a photo or file (up to 16 MB)"><svg class="icon" viewBox="0 0 24 24"><path d="M21 12.5l-8.5 8.5a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.3-8.3"/></svg> File</button><button class="sm ghost" data-act="rec" title="Record a voice message" ${c.voice_ok?'':'disabled'}><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg> Voice</button></span><select id="qr" aria-label="Quick replies"><option value="">Quick replies…</option>${c.quick_replies.map((q,i)=>`<option value="${i}">${esc(q.title)}</option>`).join('')}</select>`:''}<span class="sp"></span>
+    <div class="crow">${mode==='reply'&&!tplNeeded?`<span class="tools"><button class="sm ghost" data-act="suggest" title="AI suggests an answer from approved knowledge and the customer's account; check it before sending">✦ Suggest a reply</button><button class="sm ghost" data-act="attach" title="Attach a photo or file (up to 16 MB)"><svg class="icon" viewBox="0 0 24 24"><path d="M21 12.5l-8.5 8.5a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.3-8.3"/></svg> File</button><button class="sm ghost" data-act="rec" title="Record a voice message" ${c.voice_ok?'':'disabled'}><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg> Voice</button></span><select id="qr" aria-label="Quick replies"><option value="">Quick replies…</option>${c.quick_replies.map((q,i)=>`<option value="${i}">${esc(q.title)}</option>`).join('')}</select>`:''}<span class="sp"></span>
      <input type="file" id="fileIn" hidden>
      <button id="sendBtn" type="button">${mode==='note'?'Add note':tplNeeded?'Send template':'Send'}</button></div>
     <div class="err" id="err" role="alert"></div>
@@ -121,6 +121,11 @@ document.addEventListener('click',async e=>{
     if(a==='open')act(`/api/inbox/${cur}/status`,{status:'open'},'Reopened.');
     if(a==='unlink')act(`/api/inbox/${cur}/customer`,{customer_id:null});
     if(a==='back'){ROOT().classList.remove('thread')}
+    if(a==='suggest'){const btn=t.closest('button');btn.disabled=true;btn.textContent='Thinking…';const er=$('#err');
+      try{const r=await ccFetch('/api/assist/reply',{method:'POST',body:JSON.stringify({conversation_id:C.id})});const tx=$('#txt');
+        if(tx&&r.suggested_reply){tx.value=r.suggested_reply;tx.focus()}
+        er.className='who';er.innerHTML=`<b>${esc(r._meta.label)}.</b> ${r.sources&&r.sources.length?'From: '+r.sources.map(x=>esc(x.doc)).join(', ')+'. ':''}${(r.warnings||[]).concat(r.safety||[]).map(w=>'⚠ '+esc(w)).join(' ')}${r.recommendations&&r.recommendations.length?' Tip: '+esc(r.recommendations[0]):''}`}
+      catch(err){er.className='err';er.textContent=err.message}btn.disabled=false;btn.textContent='✦ Suggest a reply'}
     if(a==='attach'){$('#fileIn').click()}
     if(a==='unpend'){PEND=null;renderThread(true)}
     if(a==='rec')recStart();

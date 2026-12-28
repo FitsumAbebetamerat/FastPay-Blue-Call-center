@@ -253,6 +253,9 @@ def decide(db: Session, ext: str, raw: str, uniqueid: str = "", channel: str = "
         country = cty[0] if cty else None
         pol, rt = policy(db), rates(db)
         _rule_check(pol, c, number)
+        from .campaigns import dnc_entry          # 8.6: a customer who asked never to be called is not called
+        if dnc_entry(db, number, None):
+            raise Refused("This number is on the do-not-call list: the customer asked not to be called.")
         per_min = rate_for(rt, number)
         inc = int(rt.get("increment_s") or 1)
         zone = tz(db)

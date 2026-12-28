@@ -68,7 +68,7 @@ def _get(db: Session, cid: str, user: User) -> Conversation:
 
 
 @router.get("/inbox")
-def inbox(view: str = Query("mine", pattern="^(mine|unassigned|all|closed)$"), channel: str = Query("", pattern="^(|whatsapp|telegram|email)$"),
+def inbox(view: str = Query("mine", pattern="^(mine|unassigned|all|closed)$"), channel: str = Query("", pattern="^(|whatsapp|telegram|email|sms)$"),
           q: str = Query("", max_length=80), user: User = Depends(require(*INBOX_ROLES)), db: Session = Depends(get_db)):
     st = select(Conversation).where(channels.visible(user))
     if view == "mine":

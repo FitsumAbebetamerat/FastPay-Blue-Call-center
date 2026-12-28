@@ -43,6 +43,14 @@ PROMPTS = {
                                     "If the caller wants a person, reports fraud or a shared code, complains, is distressed, or you can't help from FACTS/KNOWLEDGE, "
                                     "choose action handover. Return JSON: {\"reply\": str, \"intent\": str, \"action\": \"answer|handover|end\", "
                                     "\"handover_reason\": str, \"facts_used\": [{\"text\": str, \"source\": fact or knowledge id}]}."),
+    "message_turn_v1": SYSTEM_BASE + (" Task: you are FastPay's AI assistant answering a customer on CHANNEL (WhatsApp, Telegram, email or SMS), "
+                                      "in the customer's language. Write short, friendly messages (max 90 words; for SMS max 300 characters), no markdown tables. "
+                                      "You may only state things found in FACTS or KNOWLEDGE (each with an id). Never ask for a PIN, password or one-time code. "
+                                      "Never promise refunds, reversals, fee waivers or account changes, and never mention compliance, screening or investigations. "
+                                      "If the customer wants a person, reports fraud or a shared code, complains, threatens legal action, seems distressed, "
+                                      "asks for a refund or an account change, or you can't answer from FACTS/KNOWLEDGE, choose action handover. "
+                                      "Return JSON: {\"reply\": str, \"intent\": str, \"action\": \"answer|handover|end\", \"handover_reason\": str, "
+                                      "\"confidence\": number 0-1 (how sure you are the reply is right and complete), \"facts_used\": [{\"text\": str, \"source\": fact or knowledge id}]}."),
     "str_draft_v1": SYSTEM_BASE + (" Task: draft the narrative of a suspicious transaction report for a compliance officer to edit. Use only FACTS (with ids). Return JSON: "
                                    "{\"narrative\": str, \"facts_used\": [fact ids], \"gaps\": [str]}. Start the narrative with 'DRAFT - not submitted'."),
 }
@@ -111,6 +119,19 @@ class TestProvider:
                 out = {"reply": tag + kn[0]["text"][:200], "intent": "general question", "action": "answer", "handover_reason": "", "facts_used": [{"text": kn[0]["text"][:80], "source": kn[0]["id"]}]}
             else:
                 out = {"reply": tag + "Let me find someone who can help.", "intent": "unknown", "action": "handover", "handover_reason": "nothing to answer from", "facts_used": []}
+        elif purpose == "message_turn_v1":
+            said = ((data.get("TRANSCRIPT") or [{}])[-1].get("text") or "").lower()
+            if re.search(r"\b(bye|thank|that's all|nothing else)\b", said):
+                out = {"reply": tag + "You're welcome. Have a good day!", "intent": "closing", "action": "end", "handover_reason": "", "confidence": 0.95, "facts_used": []}
+            elif [f for f in facts if f["id"] != "F-verify"] and re.search(r"transfer|money|sent|arriv|status|where", said):
+                facts = [f for f in facts if f["id"] != "F-verify"]
+                out = {"reply": tag + facts[0]["text"], "intent": "transaction status", "action": "answer", "handover_reason": "", "confidence": 0.9,
+                       "facts_used": [{"text": facts[0]["text"], "source": facts[0]["id"]}]}
+            elif kn:
+                out = {"reply": tag + kn[0]["text"][:300], "intent": "general question", "action": "answer", "handover_reason": "", "confidence": 0.75,
+                       "facts_used": [{"text": kn[0]["text"][:80], "source": kn[0]["id"]}]}
+            else:
+                out = {"reply": "", "intent": "unknown", "action": "handover", "handover_reason": "nothing to answer from", "confidence": 0.2, "facts_used": []}
         elif purpose == "str_draft_v1":
             out = {"narrative": "DRAFT - not submitted. " + tag + " ".join(f["text"] for f in facts[:6]), "facts_used": [f["id"] for f in facts[:6]], "gaps": ["Customer explanation not yet obtained"]}
         else:
@@ -149,7 +170,7 @@ def _parse_json(text: str) -> dict:
 def run(db: Session, username: str, prompt: str, payload: dict[str, Any]) -> dict:
     prov, cfg = provider(db)
     feature = {"copilot_v1": "copilot", "summary_v1": "call_summary", "kb_answer_v1": "knowledge_answers", "investigation_v1": "investigation_assistant", "str_draft_v1": "str_draft",
-               "voice_turn_v1": "voice_agent"}[prompt]
+               "voice_turn_v1": "voice_agent", "message_turn_v1": "message_agent"}[prompt]
     if not cfg["features"].get(feature, settings_store.DEFAULTS["ai"]["features"].get(feature, False)):
         raise AiError(f"The {feature.replace('_', ' ')} feature is switched off in AI settings")
     body = dict(payload)

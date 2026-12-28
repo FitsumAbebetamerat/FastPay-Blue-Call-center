@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff planning · Fast Blue CC</title>
+<link rel="stylesheet" href="/static/kit.css?v=860">
+<style>
+.chart{width:100%;height:auto;display:block}.chart text{font-size:11px;fill:var(--mute);font-family:inherit}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0 0}.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* the coverage ribbon: one cell per 15 minutes, red where people are missing */
+.ribbon{display:grid;grid-template-columns:repeat(96,minmax(0,1fr));gap:1px;margin:8px 0 4px;border-radius:6px;overflow:hidden}
+.ribbon i{height:26px;background:var(--soft)}.ribbon i.ok{background:color-mix(in srgb,#17b26a 55%,transparent)}.ribbon i.over{background:color-mix(in srgb,#17b26a 28%,transparent)}
+.ribbon i.short1{background:color-mix(in srgb,#f79009 60%,transparent)}.ribbon i.short2{background:color-mix(in srgb,#d92d20 75%,transparent)}
+.hours{display:grid;grid-template-columns:repeat(12,1fr);font-size:11px;color:var(--mute)}
+.wk{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;min-width:880px;table-layout:fixed}.wk th:last-child,.wk td:last-child{width:62px}
+.wk th{font-size:12.5px;font-weight:600;color:var(--mute);text-align:left;padding:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+.wk th.today{color:var(--brand)}.wk td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top;height:58px}
+.wk td.p,.wk th:first-child{width:168px}.wk td.p b{display:block;font-weight:600}.wk td.p span{font-size:12px;color:var(--mute)}
+.cell{width:100%;height:100%;min-height:46px;overflow:hidden;border:1px dashed transparent;border-radius:8px;background:none;color:var(--mute);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:6px 9px;font-weight:500;font-size:12.5px;text-align:left;cursor:pointer}
+.cell:hover{border-color:var(--line);background:var(--soft)}.cell.add{align-items:center;opacity:0}.wk tr:hover .cell.add{opacity:1}
+.cell.shift{background:color-mix(in srgb,var(--c) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--c) 35%,transparent);color:var(--ink)}
+.cell.shift b{font-weight:650;color:var(--c);font-size:12.5px}.cell.leave{background:var(--soft);border:1px solid var(--line);color:var(--mute)}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);color:var(--ink);text-align:left;display:block;min-height:0;font-weight:500}
+.opt b{display:block;color:var(--c,var(--ink));font-size:14px}.opt span{font-size:12.5px;color:var(--mute)}.opt[aria-pressed=true]{border-color:var(--brand);background:var(--tint)}
+.bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;min-width:90px}.bar i{display:block;height:100%;background:var(--good)}
+.bar.warn i{background:#f79009}.bar.bad i{background:var(--danger)}
+.ex{display:flex;flex-wrap:wrap;gap:6px}
+.brk{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end}
+.tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tcard{border:1px solid var(--line);border-left:0;border-radius:12px;padding:14px 16px;background:var(--panel);position:relative;overflow:hidden}
+.tcard .sw{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:8px}
+.tcard .tl{position:relative;height:10px;background:var(--soft);border-radius:99px;margin:10px 0 6px}.tcard .tl i{position:absolute;top:0;bottom:0;background:var(--c);border-radius:99px;opacity:.85}
+.tcard .tl i.b{background:var(--panel);opacity:1;border-radius:0}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>Staff planning</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#forecast">Forecast</a><a href="#schedule">Schedule</a><a href="#adherence">Adherence</a><a href="#types">Shift types</a><a href="#settings">Planning settings</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Supervision and reports</div><h1 id="title">Forecast</h1></div><div class="tools" id="tools"></div></div>
+ <main class="content">
+
+  <section data-view="forecast">
+   <p class="lead">Calls that need a person, every 15 minutes, from the same weekday of the last weeks (recent weeks count more). Erlang C turns them into the agents needed to reach the service level, and shrinkage into the people to schedule. Calls the AI finishes on its own are not counted.</p>
+   <div class="kpis" id="fKpis"></div>
+   <div class="card"><div class="card-head"><div><h2>The day in 15-minute intervals</h2><p class="mute" id="fNote"></p></div></div>
+    <svg class="chart" id="fChart" viewBox="0 0 960 240" role="img" aria-label="Calls and people needed per 15 minutes"></svg>
+    <div class="legend"><span><i style="background:color-mix(in srgb,var(--brand) 30%,transparent)"></i>Calls expected</span><span><i style="background:var(--brand)"></i>People to schedule</span><span><i style="background:#17b26a"></i>People scheduled</span></div>
+   </div>
+   <div class="card"><details><summary><b>Interval table</b> <span class="mute">calls, handle time, agents, service level and occupancy for each 15 minutes</span></summary>
+    <div class="scroll" style="margin-top:12px"><table class="tbl"><thead><tr><th>Time</th><th class="n">Calls</th><th class="n">Handle time</th><th class="n">Workload (Erlangs)</th><th class="n">Agents</th><th class="n">People to schedule</th><th class="n">Service level</th><th class="n">Occupancy</th></tr></thead><tbody id="fRows"></tbody></table></div></details></div>
+  </section>
+
+  <section data-view="schedule">
+   <div class="card"><div class="card-head"><div><h2>Coverage on <span id="covDay"></span></h2><p class="mute">Each block is 15 minutes. Green: enough people; orange: one short; red: two or more short. Select a day in the grid to see it.</p></div>
+    <div class="tools"><button class="ghost sm" id="planBreaks">Place breaks for this day</button></div></div>
+    <div class="ribbon" id="ribbon" role="img" aria-label="Coverage per 15 minutes"></div><div class="hours" id="hours"></div>
+    <p class="mute small" id="covNote" style="margin:8px 0 0"></p></div>
+   <div class="card" style="padding:0"><div class="scroll"><table class="wk" id="week"></table></div></div>
+  </section>
+
+  <section data-view="adherence">
+   <div class="kpis" id="aKpis"></div>
+   <div class="card" id="liveCard"><div class="card-head"><div><h2>Right now</h2><p class="mute">What each person should be doing by the schedule, and what they are doing. Refreshes every 30 seconds.</p></div><span class="chip" id="liveAt"></span></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Person</th><th>Should be</th><th>Is</th><th class="n">For</th><th>Next break</th><th></th></tr></thead><tbody id="liveRows"></tbody></table></div></div>
+   <div class="card"><div class="card-head"><div><h2>Adherence for the day</h2><p class="mute">Minutes in the scheduled state (working, or on the planned break) out of the scheduled minutes. Exceptions use a grace of <span id="grace"></span> minutes.</p></div></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Person</th><th>Shift</th><th>Adherence</th><th class="n">Scheduled</th><th class="n">Worked</th><th>Exceptions</th></tr></thead><tbody id="aRows"></tbody></table></div></div>
+  </section>
+
+  <section data-view="types">
+   <p class="lead">The kinds of shift you plan with: start, length and breaks. Shifts already planned keep their times when a type changes.</p>
+   <div class="tcards" id="tcards"></div>
+  </section>
+
+  <section data-view="settings">
+   <form class="card" id="setF" novalidate><h2>Service targets and assumptions</h2><p class="mute">Used by the forecast, the coverage and the automatic planning.</p>
+    <div class="fgrid" style="margin-top:12px">
+     <label class="f">Service level target<span class="help">% of calls answered within the time below</span><input type="number" name="sl_target_pct" min="50" max="99"></label>
+     <label class="f">Answered within<span class="help">seconds</span><input type="number" name="sl_seconds" min="5" max="600"></label>
+     <label class="f">Highest occupancy<span class="help">% of time on calls; above it people burn out</span><input type="number" name="max_occupancy_pct" min="50" max="98"></label>
+     <label class="f">Shrinkage<span class="help">% of paid time not on the phones: breaks, training, absence</span><input type="number" name="shrinkage_pct" min="0" max="70"></label>
+     <label class="f">Weeks of history<span class="help">same weekday, recent weeks count more</span><input type="number" name="weeks_history" min="1" max="26"></label>
+     <label class="f">Growth<span class="help">% more (or fewer) calls than history, e.g. a campaign</span><input type="number" name="growth_pct" min="-50" max="200"></label>
+     <label class="f">Handle time when there's no history<span class="help">seconds</span><input type="number" name="default_aht_seconds" min="30" max="3600"></label>
+     <label class="f">Grace before an exception<span class="help">minutes late, early or over a break</span><input type="number" name="grace_minutes" min="0" max="30"></label>
+     <label class="f">Adherence target<span class="help">%</span><input type="number" name="adherence_target_pct" min="50" max="100"></label>
+    </div>
+    <div class="savebar"><button type="submit">Save changes</button><button type="button" class="ghost" id="setCancel">Cancel</button><span class="state" id="setState" role="status"></span></div>
+   </form>
+  </section>
+ </main>
+</div></div>
+
+<dialog class="drawer" id="shD"><form method="dialog" id="shF"><div class="dh"><h2 id="shT">Shift</h2><button class="ghost sm" value="cancel" formnovalidate>Close</button></div>
+ <div class="db"><p class="mute" id="shSub" style="margin:0"></p>
+  <div><b class="small">Shift type</b><div class="opts" id="shOpts" style="margin-top:6px"></div></div>
+  <div class="fgrid"><label class="f">Or own times: start<input type="time" name="start"></label><label class="f">End<input type="time" name="end"></label></div>
+  <div><b class="small">Not working</b><div class="opts" style="margin-top:6px"><button type="button" class="opt" data-kind="leave"><b>Leave</b><span>Holiday or sick</span></button><button type="button" class="opt" data-kind="training"><b>Training</b><span>Off the phones</span></button><button type="button" class="opt" data-kind="off"><b>Day off</b><span>Remove the shift</span></button></div></div>
+  <label class="f">Note<input name="note" maxlength="120" placeholder="optional"></label>
+  <div id="shBreaks" class="mute small"></div></div>
+ <div class="df"><button type="button" id="shSave">Save shift</button><span class="msg" id="shMsg" role="status"></span></div></form></dialog>
+
+<dialog class="drawer" id="tD"><form method="dialog" id="tF"><div class="dh"><h2 id="tT">Shift type</h2><button class="ghost sm" value="cancel" formnovalidate>Close</button></div>
+ <div class="db"><div class="fgrid"><label class="f">Name<input name="name" maxlength="40" required></label><label class="f">Colour<input type="color" name="color"></label>
+  <label class="f">Starts<input type="time" name="start" required></label><label class="f">Length<span class="help">hours, breaks included</span><input type="number" name="hours" min="1" max="12" step="0.25"></label></div>
+  <div><b class="small">Breaks</b><p class="mute small" style="margin:2px 0 8px">Minutes after the start of the shift. Breaks can be moved per day with "Place breaks".</p><div id="tBreaks" style="display:flex;flex-direction:column;gap:8px"></div>
+   <button type="button" class="ghost sm" id="tAddBreak" style="margin-top:8px">Add a break</button></div></div>
+ <div class="df"><button type="button" id="tSave">Save shift type</button><button type="button" class="ghost" id="tRetire">Stop using</button><span class="msg" id="tMsg" role="status"></span></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3200)};
+const TITLES={forecast:'Forecast',schedule:'Schedule',adherence:'Adherence',types:'Shift types',settings:'Planning settings'};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const monday=iso=>{const d=new Date(iso+'T12:00:00Z');const k=(d.getUTCDay()+6)%7;return addDays(iso,-k)};
+const fmtDay=iso=>new Date(iso+'T12:00:00Z').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+const mm=m=>m>=1440?`${Math.floor(m/1440)} d ${Math.floor(m%1440/60)} h`:m>=60?`${Math.floor(m/60)} h ${m%60?m%60+' min':''}`.trim():`${m} min`;
+let S={day:today(),week:monday(today()),covDay:today(),queue:''},W=null,T=[];
+let view='forecast';
+
+/* ---------------- toolbar per view */
+const tools=()=>{const t=$('#tools');
+ if(view==='forecast')t.innerHTML=`<label class="f" style="flex-direction:row;align-items:center;gap:8px">Day<input type="date" id="fDay" value="${S.day}"></label><select id="fQ" aria-label="Queue"><option value="">All queues</option></select>`;
+ else if(view==='schedule')t.innerHTML=`<div class="seg"><button id="wPrev" aria-label="Previous week">‹</button><button aria-pressed="true" id="wLabel" style="min-width:170px"></button><button id="wNext" aria-label="Next week">›</button></div><button class="ghost" id="wToday">This week</button><button class="ghost" id="wCopy">Copy last week</button><button id="wFill">Fill the week from the forecast</button>`;
+ else if(view==='adherence')t.innerHTML=`<label class="f" style="flex-direction:row;align-items:center;gap:8px">Day<input type="date" id="aDay" value="${S.day}"></label>`;
+ else if(view==='types')t.innerHTML=`<button id="tNew">New shift type</button>`;
+ else t.innerHTML='';
+ if(view==='forecast')ccFetch('/api/pbx').then(p=>{const s=$('#fQ');if(!s)return;s.innerHTML='<option value="">All queues</option>'+p.config.queues.map(q=>`<option value="${esc(q.name)}" ${q.name===S.queue?'selected':''}>${esc(q.label||q.name)}</option>`).join('')}).catch(()=>{});
+};
+
+/* ---------------- forecast */
+const chart=(rows,sched)=>{const W=960,H=240,L=34,B=22,top=10,ih=H-B-top,iw=W-L-8,n=rows.length,bw=iw/n;
+ const maxC=Math.max(1,...rows.map(r=>r.calls)),maxS=Math.max(1,...rows.map(r=>r.staff),...(sched||[0]));
+ let s='';[0,.5,1].forEach(f=>{const y=top+ih*(1-f);s+=`<line x1="${L}" x2="${W-8}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${Math.round(maxS*f)}</text>`});
+ rows.forEach((r,i)=>{const h=ih*r.calls/maxC;s+=`<rect x="${L+i*bw+.5}" y="${top+ih-h}" width="${Math.max(1,bw-1)}" height="${h}" rx="1.5" fill="color-mix(in srgb,var(--brand) 26%,transparent)"><title>${r.time}: ${r.calls} calls, ${r.staff} people</title></rect>`});
+ const step=(vals,col,w)=>{let d='';vals.forEach((v,i)=>{const y=top+ih*(1-v/maxS),x=L+i*bw;d+=(i?`L${x} ${y}`:`M${x} ${y}`)+`L${x+bw} ${y}`});return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`};
+ s+=step(rows.map(r=>r.staff),'var(--brand)',2.2);if(sched)s+=step(sched,'#17b26a',2);
+ for(let h=0;h<=24;h+=2)s+=`<text x="${L+h*4*bw}" y="${H-6}" text-anchor="middle">${String(h).padStart(2,'0')}</text>`;
+ $('#fChart').innerHTML=s};
+const loadForecast=async()=>{const [f,c]=await Promise.all([ccFetch(`/api/wfm/forecast?day=${S.day}&queue=${encodeURIComponent(S.queue)}`),ccFetch(`/api/wfm/coverage?day=${S.day}`)]);
+ const st=f.settings;$('#fKpis').innerHTML=[['Calls needing a person',f.total_calls,`${f.weeks} weeks of history${st.growth_pct?` · ${st.growth_pct>0?'+':''}${st.growth_pct}%`:''}`],['Busiest time',f.peak.time,`${f.peak.staff} people needed`],
+  ['People-hours to schedule',f.staff_hours,`${f.agent_hours} on the phones + ${st.shrinkage_pct}% shrinkage`],['Average handle time',mm(Math.round(f.aht/60)),`${f.aht} seconds`],
+  ['Answered by the AI alone',f.ai_alone_per_day,'per day, not in the forecast'],['Scheduled vs needed',c.short_hours?`${c.short_hours} h short`:'Covered',c.short_hours?`${c.short_intervals} intervals short`:`${c.over_hours} h spare`]]
+  .map(([a,b,d],i)=>`<div class="kpi ${i===5?(c.short_hours?'bad':'good'):''}"><span>${a}</span><b>${esc(b)}</b><small>${esc(d)}</small></div>`).join('');
+ $('#fNote').textContent=`${fmtDay(f.day)} · target ${st.sl_target_pct}% answered within ${st.sl_seconds} s · occupancy at most ${st.max_occupancy_pct}% · times in ${f.zone}`;
+ chart(f.intervals,S.queue?null:c.intervals.map(r=>r.scheduled));
+ $('#fRows').innerHTML=f.intervals.filter(r=>r.calls>0||r.staff>0).map(r=>`<tr><td>${r.time}</td><td class="n">${r.calls}</td><td class="n">${r.aht}s</td><td class="n">${r.erlangs}</td><td class="n">${r.agents}</td><td class="n"><b>${r.staff}</b></td><td class="n">${r.service_level}%</td><td class="n">${r.occupancy}%</td></tr>`).join('')||'<tr><td colspan="8" class="mute">No calls expected on this day.</td></tr>'};
+
+/* ---------------- schedule */
+const hours=()=>{$('#hours').innerHTML=Array.from({length:12},(_,i)=>`<span>${String(i*2).padStart(2,'0')}:00</span>`).join('')};
+const loadCoverage=async()=>{const c=await ccFetch(`/api/wfm/coverage?day=${S.covDay}`);$('#covDay').textContent=fmtDay(S.covDay);
+ $('#ribbon').innerHTML=c.intervals.map(r=>{const cls=r.required===0&&r.scheduled===0?'':r.gap>=0?(r.gap>1?'over':'ok'):(r.gap===-1?'short1':'short2');return `<i class="${cls}" title="${r.time} · need ${r.required}, scheduled ${r.scheduled}"></i>`}).join('');
+ $('#covNote').textContent=c.short_hours?`${c.short_hours} people-hours short across ${c.short_intervals} intervals; ${c.over_hours} spare. ${c.forecast.total_calls} calls expected.`:`Every interval is covered (${c.over_hours} people-hours spare). ${c.forecast.total_calls} calls expected.`};
+const loadWeek=async()=>{W=await ccFetch(`/api/wfm/week?start=${S.week}`);T=W.templates;const td=today();
+ const lbl=$('#wLabel');if(lbl)lbl.textContent=`${fmtDay(W.days[0])} – ${fmtDay(W.days[6])}`;
+ $('#week').innerHTML=`<thead><tr><th>Person</th>${W.days.map(d=>`<th class="${d===td?'today':''}"><button class="link" data-cov="${d}">${fmtDay(d)}</button></th>`).join('')}<th class="n">Hours</th></tr></thead><tbody>${
+  W.people.map(p=>`<tr><td class="p"><b>${esc(p.name)}</b><span>${esc(p.role==='supervisor'?'Supervisor':'Agent')}${p.languages?' · '+esc(p.languages):''}</span></td>${W.days.map(d=>{const s=p.shifts[d];
+   if(!s)return `<td><button class="cell add" data-u="${p.id}" data-d="${d}" aria-label="Add a shift for ${esc(p.name)} on ${fmtDay(d)}">+ Add</button></td>`;
+   if(s.kind!=='work')return `<td><button class="cell leave" data-u="${p.id}" data-d="${d}">${s.kind==='leave'?'Leave':'Training'}<span>${esc(s.note||'')}</span></button></td>`;
+   return `<td><button class="cell shift" style="--c:${esc(s.color)}" data-u="${p.id}" data-d="${d}"><b>${esc(s.start)}–${esc(s.end)}</b><span>${esc(s.name||'Own times')}${s.breaks.length?` · ${s.breaks.length} break${s.breaks.length>1?'s':''}`:''}</span></button></td>`}).join('')}<td class="n">${p.hours}</td></tr>`).join('')
+  ||`<tr><td colspan="9"><div class="empty"><b>No agents or supervisors yet</b><p>Add people on Staff & access first.</p></div></td></tr>`}</tbody>`;
+ loadCoverage()};
+let edit=null;
+const openShift=(uid,day)=>{const p=W.people.find(x=>x.id==uid),s=p.shifts[day];edit={user_id:+uid,day,template_id:s&&s.template_id,kind:s?s.kind:'work'};
+ $('#shT').textContent=s?'Change shift':'Add a shift';$('#shSub').textContent=`${p.name} · ${fmtDay(day)}`;$('#shMsg').textContent='';
+ const f=$('#shF');f.start.value=s&&!s.template_id&&s.kind==='work'?s.start:'';f.end.value=s&&!s.template_id&&s.kind==='work'?s.end:'';f.note.value=s&&s.note||'';
+ $('#shOpts').innerHTML=T.filter(t=>t.active).map(t=>`<button type="button" class="opt" style="--c:${esc(t.color)}" data-t="${t.id}" aria-pressed="${edit.template_id===t.id}"><b>${esc(t.name)}</b><span>${esc(t.start)}–${esc(t.end)} · ${t.breaks.length} breaks</span></button>`).join('');
+ $$('#shF .opt[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(edit.kind===b.dataset.kind)));
+ $('#shBreaks').innerHTML=s&&s.breaks.length?'Breaks: '+s.breaks.map(b=>`${b.start} ${b.kind} ${b.minutes} min`).join(' · '):'';
+ $('#shD').showModal()};
+document.addEventListener('click',e=>{const c=e.target.closest('.cell');if(c){openShift(c.dataset.u,c.dataset.d);S.covDay=c.dataset.d;loadCoverage();return}
+ const cv=e.target.closest('[data-cov]');if(cv){S.covDay=cv.dataset.cov;loadCoverage();return}
+ const o=e.target.closest('#shOpts .opt');if(o){edit.template_id=+o.dataset.t;edit.kind='work';$$('#shF .opt').forEach(b=>b.setAttribute('aria-pressed',String(b===o)));$('#shF').start.value='';$('#shF').end.value='';return}
+ const k=e.target.closest('#shF .opt[data-kind]');if(k){edit.kind=k.dataset.kind;edit.template_id=null;$$('#shF .opt').forEach(b=>b.setAttribute('aria-pressed',String(b===k)));return}});
+$('#shF').addEventListener('input',e=>{if(e.target.type==='time'){edit.template_id=null;edit.kind='work';$$('#shF .opt').forEach(b=>b.setAttribute('aria-pressed','false'))}});
+$('#shSave').addEventListener('click',async()=>{const f=$('#shF'),body={user_id:edit.user_id,day:edit.day,kind:edit.kind,note:f.note.value,template_id:edit.template_id||null,start:f.start.value||null,end:f.end.value||null};
+ if(edit.kind==='work'&&!body.template_id&&!(body.start&&body.end)){$('#shMsg').textContent='Choose a shift type or enter the times';return}
+ try{await ccFetch('/api/wfm/shifts',{method:'POST',body:JSON.stringify(body)});$('#shD').close();toast(edit.kind==='off'?'Shift removed':'Shift saved');loadWeek()}catch(err){$('#shMsg').textContent=err.message}});
+
+/* ---------------- adherence */
+const STATE={work:'Working',break:'On a break',off:'Off'},STATUS={available:'Available',on_call:'On a call',wrap_up:'Wrap-up',ringing:'Ringing',break:'Paused',offline:'Signed out'};
+let liveT=null;
+const loadLive=async()=>{const r=await ccFetch('/api/wfm/live');$('#liveAt').textContent=`${r.in_adherence}/${r.scheduled_now} in adherence · ${r.at}`;$('#liveAt').className='chip '+(r.alerts?'bad':'good');
+ $('#liveRows').innerHTML=r.people.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.expected==='off'?'<span class="mute">Not scheduled now</span>':STATE[p.expected]}${p.shift&&p.expected!=='off'?` <span class="mute small">${p.shift.start}–${p.shift.end}</span>`:''}</td><td><span class="chip ${p.expected==='off'?'':p.in_adherence?'good':(p.alert?'bad':'warn')}">${esc(STATUS[p.status]||p.status)}${p.reason?' · '+esc(p.reason):''}</span></td><td class="n">${mm(p.minutes)}</td><td>${esc(p.next_break||'–')}</td><td>${p.alert?'<span class="chip bad plain">Out of adherence</span>':''}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">Nobody is scheduled right now.</td></tr>'};
+const loadAdherence=async()=>{const a=await ccFetch(`/api/wfm/adherence?day=${S.day}`);$('#grace').textContent=a.grace_minutes;
+ const ex=a.people.reduce((n,p)=>n+p.exceptions.length,0),low=a.people.filter(p=>p.adherence!=null&&p.adherence<a.target).length;
+ $('#aKpis').innerHTML=[['Team adherence',a.adherence==null?'–':a.adherence+'%',`target ${a.target}%`,a.adherence==null?'':a.adherence>=a.target?'good':'bad'],['People scheduled',a.people.length,fmtDay(a.day),''],['Below target',low,'people','' + (low?'warn':'')],['Exceptions',ex,'late, early, long or unplanned breaks',ex?'warn':'']]
+  .map(([x,y,z,c])=>`<div class="kpi ${c}"><span>${x}</span><b>${esc(y)}</b><small>${esc(z)}</small></div>`).join('');
+ $('#aRows').innerHTML=a.people.map(p=>{const v=p.adherence,cls=v==null?'':v>=a.target?'':v>=a.target-10?'warn':'bad';return `<tr><td><b>${esc(p.name)}</b></td><td>${p.shift.kind==='work'?`${p.shift.start}–${p.shift.end}`:esc(p.shift.kind)}</td>
+  <td><div style="display:flex;gap:10px;align-items:center"><div class="bar ${cls}"><i style="width:${v||0}%"></i></div><b>${v==null?'–':v+'%'}</b></div></td><td class="n">${mm(p.scheduled_minutes)}</td><td class="n">${mm(p.worked_minutes)}</td>
+  <td><div class="ex">${p.exceptions.map(x=>`<span class="chip ${x.kind==='absent'?'bad':'warn'} plain">${esc(x.text)}</span>`).join('')||'<span class="mute small">None</span>'}</div></td></tr>`}).join('')||`<tr><td colspan="6"><div class="empty"><b>Nobody is scheduled on this day</b><p>Plan shifts on the Schedule first.</p><a class="btn" href="#schedule">Open the schedule</a></div></td></tr>`;
+ $('#liveCard').hidden=a.day!==today();if(a.day===today()){loadLive();clearInterval(liveT);liveT=setInterval(()=>{if(view==='adherence'&&!document.hidden)loadLive()},30000)}};
+
+/* ---------------- shift types */
+const tl=t=>{const len=t.minutes;return t.breaks.map(b=>`<i class="b" style="left:${b.after/len*100}%;width:${b.minutes/len*100}%"></i>`).join('')};
+const loadTypes=async()=>{if(!W)W=await ccFetch(`/api/wfm/week?start=${S.week}`);T=W.templates;
+ $('#tcards').innerHTML=T.map(t=>`<div class="tcard" style="--c:${esc(t.color)}${t.active?'':';opacity:.55'}"><div class="card-head" style="margin:0"><div><b><span class="sw"></span>${esc(t.name)}</b><div class="mute small">${esc(t.start)}–${esc(t.end)} · ${mm(t.minutes)} · ${t.breaks.map(b=>`${b.kind} ${b.minutes}′`).join(', ')||'no breaks'}${t.active?'':' · not used for new shifts'}</div></div><button class="ghost sm" data-et="${t.id}">Edit</button></div>
+  <div class="tl"><i style="left:0;width:100%"></i>${tl(t)}</div></div>`).join('')};
+let et=null;
+const brRow=b=>`<div class="brk"><label class="f">After<span class="help">min</span><input type="number" data-b="after" min="15" value="${b.after}"></label><label class="f">Length<span class="help">min</span><input type="number" data-b="minutes" min="5" max="90" value="${b.minutes}"></label>
+ <label class="f">Kind<select data-b="kind"><option value="break" ${b.kind==='break'?'selected':''}>Break</option><option value="lunch" ${b.kind==='lunch'?'selected':''}>Lunch</option></select></label><button type="button" class="ghost sm" data-rm aria-label="Remove break">✕</button></div>`;
+const openType=t=>{et=t||{name:'',start:'09:00',minutes:510,breaks:[{after:120,minutes:15,kind:'break'},{after:240,minutes:30,kind:'lunch'}],color:'#0f766e'};const f=$('#tF');
+ $('#tT').textContent=t?'Change shift type':'New shift type';f.name.value=et.name;f.start.value=et.start;f.hours.value=et.minutes/60;f.color.value=et.color;$('#tBreaks').innerHTML=et.breaks.map(brRow).join('');$('#tMsg').textContent='';$('#tRetire').hidden=!t||!t.active;$('#tD').showModal()};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-et]');if(b)openType(T.find(t=>t.id==b.dataset.et));const r=e.target.closest('[data-rm]');if(r)r.closest('.brk').remove()});
+$('#tAddBreak').addEventListener('click',()=>$('#tBreaks').insertAdjacentHTML('beforeend',brRow({after:180,minutes:15,kind:'break'})));
+$('#tSave').addEventListener('click',async()=>{const f=$('#tF'),v={id:et.id,name:f.name.value,start:f.start.value,minutes:Math.round(+f.hours.value*60),color:f.color.value,
+  breaks:$$('#tBreaks .brk').map(r=>({after:+r.querySelector('[data-b=after]').value,minutes:+r.querySelector('[data-b=minutes]').value,kind:r.querySelector('[data-b=kind]').value}))};
+ try{await ccFetch('/api/wfm/templates',{method:'POST',body:JSON.stringify({value:v})});$('#tD').close();toast('Shift type saved');W=null;loadTypes()}catch(err){$('#tMsg').textContent=err.message}});
+$('#tRetire').addEventListener('click',async()=>{try{await ccFetch('/api/wfm/templates/'+et.id,{method:'DELETE'});$('#tD').close();toast('No longer offered for new shifts');W=null;loadTypes()}catch(err){$('#tMsg').textContent=err.message}});
+
+/* ---------------- settings */
+let SET=null;const fillSet=()=>{const f=$('#setF');Object.entries(SET).forEach(([k,v])=>{if(f[k])f[k].value=v});$('#setState').textContent='';$('#setState').className='state'};
+const loadSettings=async()=>{SET=await ccFetch('/api/wfm/settings');fillSet()};
+$('#setF').addEventListener('input',()=>{$('#setState').textContent='Unsaved changes';$('#setState').className='state dirty'});
+$('#setCancel').addEventListener('click',fillSet);
+$('#setF').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v={};[...f.elements].filter(x=>x.name).forEach(x=>v[x.name]=+x.value);
+ try{SET=await ccFetch('/api/wfm/settings',{method:'POST',body:JSON.stringify({value:v})});fillSet();$('#setState').textContent='Saved';$('#setState').className='state ok'}catch(err){$('#setState').textContent=err.message;$('#setState').className='state bad'}});
+
+/* ---------------- routing between views */
+const show=()=>{view=(location.hash||'#forecast').slice(1);if(!TITLES[view])view='forecast';$$('[data-view]').forEach(s=>s.classList.toggle('on',s.dataset.view===view));
+ $$('#tabs a').forEach(a=>{const on=a.getAttribute('href')==='#'+view;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+ $('#title').textContent=TITLES[view];tools();const run={forecast:loadForecast,schedule:()=>{hours();return loadWeek()},adherence:loadAdherence,types:loadTypes,settings:loadSettings}[view];
+ run().catch(err=>toast(err.message))};
+document.addEventListener('change',e=>{if(e.target.id==='fDay'){S.day=e.target.value;loadForecast()}if(e.target.id==='fQ'){S.queue=e.target.value;loadForecast()}if(e.target.id==='aDay'){S.day=e.target.value;loadAdherence()}});
+document.addEventListener('click',async e=>{const id=e.target.id;
+ if(id==='wPrev'||id==='wNext'){S.week=addDays(S.week,id==='wPrev'?-7:7);S.covDay=S.week;loadWeek()}
+ if(id==='wToday'){S.week=monday(today());S.covDay=today();loadWeek()}
+ if(id==='wFill'){e.target.disabled=true;try{const r=await ccFetch('/api/wfm/fill-week',{method:'POST',body:JSON.stringify({start:S.week})});toast(r.added?`${r.added} shifts added where the forecast needs people`:'The forecast is already covered: nothing added');loadWeek()}catch(err){toast(err.message)}e.target.disabled=false}
+ if(id==='wCopy'){try{const r=await ccFetch('/api/wfm/copy-week',{method:'POST',body:JSON.stringify({start:S.week})});toast(r.added?`${r.added} shifts copied from last week`:'Nothing to copy');loadWeek()}catch(err){toast(err.message)}}
+ if(id==='planBreaks'){try{const r=await ccFetch('/api/wfm/plan-breaks',{method:'POST',body:JSON.stringify({day:S.covDay})});toast(r.moved?`${r.moved} breaks moved to where most people are free`:'Breaks are already in the best places');loadWeek()}catch(err){toast(err.message)}}
+ if(id==='tNew')openType(null)});
+addEventListener('hashchange',show);document.readyState==='loading'?addEventListener('DOMContentLoaded',show):show();})();
+</script>
+</body>
+</html>

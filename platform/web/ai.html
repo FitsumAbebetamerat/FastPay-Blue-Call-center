@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI agent &amp; safety · Fast Blue CC</title>
+<link rel="stylesheet" href="/static/kit.css?v=860">
+<style>
+.stop{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-radius:14px;padding:18px 22px;margin-bottom:18px;border:1px solid var(--line);background:var(--panel)}
+.stop.on{background:var(--bad-bg);border-color:color-mix(in srgb,var(--danger) 45%,transparent)}
+.stop h2{margin:0}.stop p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.stop button.kill{background:var(--danger);border-color:var(--danger);min-height:44px;padding:8px 18px}.stop.on button.kill{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.notice{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:14px 16px;margin-bottom:18px;background:var(--warn-bg);color:var(--ink);border:1px solid color-mix(in srgb,#f79009 40%,transparent)}
+.notice b{color:var(--warn)}
+.tog{display:flex;gap:12px;align-items:flex-start;padding:12px 0;cursor:pointer;border-top:1px solid var(--line)}.tog:first-child{border-top:0}
+.tog input[type=checkbox]{appearance:none;flex:none;width:40px;height:24px;min-height:24px;border-radius:999px;background:color-mix(in srgb,var(--mute) 40%,var(--line));position:relative;cursor:pointer;margin:1px 0 0;transition:background .15s}
+.tog input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+.tog input[type=checkbox]:checked{background:var(--brand)}.tog input[type=checkbox]:checked::after{transform:translateX(16px)}.tog input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
+.tog b{display:block;font-size:14.5px}.tog span{font-size:13px;color:var(--mute)}.tog .chip{margin-left:auto;align-self:center}
+.ledger{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.ledger li{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--soft)}.ledger b{display:block;font-size:14px}.ledger span{font-size:13px;color:var(--mute)}
+.ledger li::before{content:"Always on";display:inline-block;font-size:11.5px;font-weight:700;color:var(--good);background:var(--good-bg);border-radius:99px;padding:1px 8px;margin-bottom:6px}
+.chat{display:flex;flex-direction:column;gap:10px;margin-top:14px}.msg{max-width:78%;padding:10px 13px;border-radius:14px;font-size:14.5px;line-height:1.45;white-space:pre-wrap}
+.msg.c{align-self:flex-start;background:var(--soft);border:1px solid var(--line);border-bottom-left-radius:4px}.msg.a{align-self:flex-end;background:var(--tint);border-bottom-right-radius:4px}
+.msg small{display:block;font-size:12px;color:var(--mute);margin-top:4px}.verdict{font-size:13.5px;margin-top:4px}
+.meter{height:10px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:var(--brand)}
+.url{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 10px;word-break:break-all}
+fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled .savebar{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>AI agent &amp; safety</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#overview">Overview</a><a href="#channels">Where the AI answers</a><a href="#limits">Safety limits</a><a href="#try">Try it</a><a href="#log">Safety log</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Administration</div><h1 id="title">AI agent &amp; safety</h1></div><div class="tools"><a class="btn ghost" href="/settings#integrations-ai">AI key and model</a></div></div>
+ <main class="content"><fieldset id="fs">
+
+  <div class="stop" id="stop"><div><h2 id="stopT">AI is answering customers</h2><p id="stopP">Stop every AI reply to customers at once, on all channels. Customers then reach people as usual.</p></div><button type="button" class="kill" id="killBtn">Stop all AI replies</button></div>
+
+  <section data-view="overview">
+   <div id="provNote"></div>
+   <div class="kpis" id="oKpis"></div>
+   <div class="card"><h2>How the AI agent works</h2><p class="mute">A customer writes on WhatsApp, Telegram, email or by text message, or calls. If nobody has picked the conversation up and the AI is on for that channel, it answers from approved knowledge and, for a customer whose WhatsApp or text number is the one on their account, the status of their latest transfer. The first reply says it's an AI and how to reach a person. Anything outside its limits goes to a person straight away, with the reason as a note in the conversation. As soon as staff write, the AI stops in that conversation.</p>
+    <p class="mute" style="margin:0"><b>Agent assist</b> also uses the AI: suggested answers in the Workspace and Inbox, and a wrap-up summary after each call. Agents always check and send it themselves.</p></div>
+  </section>
+
+  <section data-view="channels">
+   <form class="card" data-save><h2>Channels</h2><p class="mute">The AI answers only where it is switched on. The channel itself is set up in System settings.</p>
+    <div id="chans"></div>
+    <div class="fgrid" style="margin-top:14px"><label class="f">When<select name="when"><option value="always">Always</option><option value="after_hours">Only outside business hours</option></select><span class="help">Business hours: Phone system › Hours &amp; holidays</span></label></div>
+    <label class="f" style="margin-top:14px">First message: tell the customer it's an AI<textarea name="disclosure" rows="2" maxlength="400" required></textarea></label>
+    <label class="f" style="margin-top:12px">When the AI hands over to a person<textarea name="handover_text" rows="2" maxlength="400"></textarea></label>
+    <div style="margin-top:14px"><b class="small">Text messages from customers</b><p class="mute small" style="margin:2px 0 6px">Give this address to your SMS provider as the inbound message (callback) URL, after your public address.</p><div class="url" id="smsUrl"></div></div>
+    <div class="savebar"><button>Save changes</button><button type="button" class="ghost" data-reset>Cancel</button><span class="state" role="status"></span></div></form>
+  </section>
+
+  <section data-view="limits">
+   <div class="card"><h2>Rules that can't be switched off</h2><p class="mute">Checked in code on every AI reply, before it is sent.</p>
+    <ul class="ledger" style="margin-top:10px"><li><b>Never asks for a PIN, password or code</b><span>A reply that does is stopped and the customer goes to a person.</span></li>
+     <li><b>No tipping-off</b><span>Replies that mention screening, compliance, sanctions or investigations are stopped.</span></li>
+     <li><b>Only approved information</b><span>Facts must come from FastPay's systems or approved knowledge; anything else is dropped.</span></li>
+     <li><b>Never moves money or changes accounts</b><span>The AI has no way to send, refund, reverse or change anything.</span></li>
+     <li><b>Account details only for the customer</b><span>Transfer status only when the WhatsApp or text number is the one on the account (calls: after the identity check).</span></li>
+     <li><b>A person on request</b><span>Asking for a person, fraud and a customer in distress always go to a person.</span></li></ul></div>
+   <form class="card" data-save><h2>Hand over to a person when the customer mentions</h2><div id="topics"></div>
+    <h2 style="margin-top:20px">Limits</h2>
+    <div class="fgrid" style="margin-top:10px"><label class="f">AI replies per conversation<span class="help">then a person takes over</span><input type="number" name="max_turns" min="1" max="30"></label>
+     <label class="f">Minimum confidence<span class="help">0 to 1; below it a person answers</span><input type="number" name="min_confidence" min="0" max="1" step="0.05"></label>
+     <label class="f">AI replies per hour<span class="help">in one conversation</span><input type="number" name="max_replies_per_hour" min="1" max="200"></label>
+     <label class="f">Daily AI budget<span class="help">tokens for the whole system; then AI stops until midnight</span><input type="number" name="daily_token_budget" min="1000" step="1000"></label></div>
+    <div class="fgrid" style="margin-top:14px"><label class="f">Sites the AI may link to<span class="help">one per line; any other link stops the reply</span><textarea name="allow_links" rows="3"></textarea></label>
+     <label class="f">Words the AI must never use<span class="help">one per line</span><textarea name="blocked_words" rows="3"></textarea></label></div>
+    <div class="savebar"><button>Save changes</button><button type="button" class="ghost" data-reset>Cancel</button><span class="state" role="status"></span></div></form>
+  </section>
+
+  <section data-view="try">
+   <div class="card"><h2>Try a customer message</h2><p class="mute">See what the AI would do with the rules as saved. Nothing is sent and no customer is involved.</p>
+    <form id="tryF" class="bar" style="display:flex;gap:10px;margin-top:10px"><input name="text" placeholder="e.g. Hi, where is my money? I sent it yesterday" style="flex:1" required><button>Try</button></form>
+    <div class="chat" id="tryOut"></div></div>
+   <div class="card"><h2>Check a reply</h2><p class="mute">Paste a reply to see whether the safety rules would let it through.</p>
+    <form id="chkF" style="display:flex;gap:10px;margin-top:10px"><input name="reply" placeholder="e.g. Please send me the code we texted you" style="flex:1" required><button class="ghost">Check</button></form><p id="chkOut" class="verdict"></p></div>
+  </section>
+
+  <section data-view="log">
+   <div class="card"><div class="card-head"><div><h2>Safety log, last 7 days</h2><p class="mute">Each handover, stopped reply and limit, with the rule that fired. Customer messages are not stored here.</p></div></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Channel</th><th>Rule</th></tr></thead><tbody id="logRows"></tbody></table></div></div>
+  </section>
+ </fieldset></main>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3500)};
+const TITLES={overview:'AI agent & safety',channels:'Where the AI answers',limits:'Safety limits',try:'Try it',log:'Safety log'};
+const CH={voice:['Phone calls','The AI voice agent answers callers who choose it in the phone menu'],whatsapp:['WhatsApp','Messages to your WhatsApp Business number'],telegram:['Telegram','Messages to your Telegram bot'],email:['Email','Emails to the shared mailbox'],sms:['Text messages','Texts to your SMS number']};
+let D=null,view='overview';
+const fill=()=>{const v=D.value;
+ const stop=$('#stop');stop.classList.toggle('on',!!v.kill_switch);$('#stopT').textContent=v.kill_switch?'All AI replies are stopped':'AI is answering customers';
+ $('#stopP').textContent=v.kill_switch?'No AI reply goes to any customer on any channel. Customers reach people as usual.':'Stop every AI reply to customers at once, on all channels. Customers then reach people as usual.';
+ $('#killBtn').textContent=v.kill_switch?'Let the AI answer again':'Stop all AI replies';$('#killBtn').disabled=!D.can_edit;
+ $('#provNote').innerHTML=D.provider.is_ai?'':`<div class="notice"><div><b>The AI is the test stand-in, not real AI.</b> Replies are built from the knowledge base word for word, marked "[Test provider - not AI]". Add an Anthropic key and choose Claude in <a href="/settings#integrations-ai">System settings › Integrations › AI</a>.</div></div>`;
+ const w=D.week,pct=D.today.budget?Math.min(100,Math.round(100*D.today.tokens/D.today.budget)):0;
+ $('#oKpis').innerHTML=[['Conversations with the AI',w.conversations,'last 7 days',''],['Resolved by the AI',w.resolved_by_ai,w.conversations?Math.round(100*w.resolved_by_ai/w.conversations)+'% without a person':'',''],['Handed to a person',w.handed_over,`${w.handovers} handovers logged`,''],
+  ['Replies stopped by the rules',w.blocked,'never reached a customer',w.blocked?'warn':''],['Voice AI turns',w.ai_voice_turns,'last 7 days',''],['Agent assist',w.assist,'suggestions and summaries','']]
+  .map(([a,b,c,k])=>`<div class="kpi ${k}"><span>${a}</span><b>${esc(b)}</b><small>${esc(c)}</small></div>`).join('')+`<div class="kpi"><span>AI budget today</span><b>${pct}%</b><small>${D.today.tokens.toLocaleString()} of ${D.today.budget.toLocaleString()} tokens</small><div class="meter"><i style="width:${pct}%"></i></div></div>`;
+ $('#chans').innerHTML=Object.entries(CH).map(([k,[n,d]])=>`<label class="tog"><input type="checkbox" data-ch="${k}" ${v.channels[k]?'checked':''}><div><b>${n}</b><span>${d}</span></div></label>`).join('');
+ const f1=$('[data-view=channels] form');f1.when.value=v.when;f1.disclosure.value=v.disclosure;f1.handover_text.value=v.handover_text;$('#smsUrl').textContent=location.origin+D.sms_inbound_url;
+ $('#topics').innerHTML=Object.entries(D.topics).map(([k,n])=>{const lock=D.locked_topics.includes(k);return `<label class="tog"><input type="checkbox" data-topic="${k}" ${v.handover_topics.includes(k)||lock?'checked':''} ${lock?'disabled':''}><div><b>${esc(n)}</b>${lock?'<span>Always: can\'t be switched off</span>':''}</div></label>`}).join('');
+ const f2=$('[data-view=limits] form');['max_turns','min_confidence','max_replies_per_hour','daily_token_budget'].forEach(k=>f2[k].value=v[k]);f2.allow_links.value=v.allow_links.join('\n');f2.blocked_words.value=v.blocked_words.join('\n');
+ $$('.savebar .state').forEach(s=>{s.textContent='';s.className='state'});
+ if(!D.can_edit)$$('[data-save]').forEach(f=>{f.querySelectorAll('input,select,textarea,button').forEach(x=>x.disabled=true);f.querySelector('.savebar').hidden=true});
+ $('#logRows').innerHTML=D.events.map(e=>`<tr><td>${esc(ccTime.dt(e.at+'Z'))}</td><td><span class="chip ${e.kind==='blocked'?'bad':e.kind==='limit'?'warn':'brand'}">${esc({blocked:'Reply stopped',handover:'Handed to a person',limit:'Limit reached'}[e.kind]||e.kind)}</span></td><td>${esc(CH[e.channel]?CH[e.channel][0]:e.channel)}</td><td>${esc(e.detail||'')}</td></tr>`).join('')||'<tr><td colspan="4"><div class="empty"><b>Nothing logged</b><p>Handovers and stopped replies will appear here.</p></div></td></tr>'};
+const load=async()=>{D=await ccFetch('/api/ai-safety');fill()};
+const value=()=>{const f1=$('[data-view=channels] form'),f2=$('[data-view=limits] form'),lines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
+ return {channels:Object.fromEntries($$('[data-ch]').map(x=>[x.dataset.ch,x.checked])),when:f1.when.value,disclosure:f1.disclosure.value,handover_text:f1.handover_text.value,
+  handover_topics:$$('[data-topic]').filter(x=>x.checked).map(x=>x.dataset.topic),max_turns:+f2.max_turns.value,min_confidence:+f2.min_confidence.value,max_replies_per_hour:+f2.max_replies_per_hour.value,
+  daily_token_budget:+f2.daily_token_budget.value,allow_links:lines(f2.allow_links.value),blocked_words:lines(f2.blocked_words.value)}};
+const save=async(extra,form)=>{const st=form&&form.querySelector('.state');try{const r=await ccFetch('/api/ai-safety',{method:'POST',body:JSON.stringify({value:{...value(),...extra}})});D.value=r.value;fill();if(st){const s=form.querySelector('.state');s.textContent='Saved';s.className='state ok'}return true}
+ catch(err){if(st){st.textContent=err.message;st.className='state bad'}else toast(err.message);return false}};
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-save]');if(!f)return;e.preventDefault();save({},f)});
+document.addEventListener('input',e=>{const f=e.target.closest('[data-save]');if(!f)return;const s=f.querySelector('.state');s.textContent='Unsaved changes';s.className='state dirty'});
+document.addEventListener('change',e=>{const f=e.target.closest('[data-save]');if(!f)return;const s=f.querySelector('.state');s.textContent='Unsaved changes';s.className='state dirty'});
+document.addEventListener('click',e=>{if(e.target.matches('[data-reset]'))fill()});
+$('#killBtn').addEventListener('click',async()=>{const on=!D.value.kill_switch;if(on&&!confirmStop())return;if(await save({kill_switch:on}))toast(on?'All AI replies stopped':'The AI answers again where it is switched on')});
+const confirmStop=()=>true;   // one click: an emergency stop must not wait for a dialog
+$('#tryF').addEventListener('submit',async e=>{e.preventDefault();const t=e.target.text.value,o=$('#tryOut');o.innerHTML=`<div class="msg c">${esc(t)}<small>Customer</small></div><div class="msg a">…</div>`;
+ try{const r=await ccFetch('/api/ai-safety/try',{method:'POST',body:JSON.stringify({text:t})});let html=`<div class="msg c">${esc(t)}<small>Customer</small></div>`;
+  if(r.handover.length)html+=`<div class="msg a">${esc(D.value.handover_text)}<small>Handed to a person: ${esc(r.handover.join('; '))}</small></div>`;
+  else if(r.ai&&r.ai.error)html+=`<div class="msg a">${esc(D.value.handover_text)}<small>Handed to a person: AI unavailable (${esc(r.ai.error)})</small></div>`;
+  else if(r.ai){const ok=r.ai.action!=='handover'&&r.ai.reply&&!r.ai.problems.length&&!r.ai.below_confidence;
+   html+=ok?`<div class="msg a">${esc(r.ai.reply)}<small>${esc(r.ai.label)} · confidence ${r.ai.confidence}</small></div>`:`<div class="msg a">${esc(D.value.handover_text)}<small>Handed to a person: ${esc(r.ai.problems.join('; ')||(r.ai.below_confidence?`not sure enough (${r.ai.confidence})`:r.ai.reason||'nothing approved to answer from'))}</small></div>`}
+  o.innerHTML=html}catch(err){o.innerHTML=`<p class="verdict" style="color:var(--bad)">${esc(err.message)}</p>`}});
+$('#chkF').addEventListener('submit',async e=>{e.preventDefault();try{const r=await ccFetch('/api/ai-safety/try',{method:'POST',body:JSON.stringify({text:'',reply:e.target.reply.value})});
+ $('#chkOut').innerHTML=r.reply_problems.length?`<span class="chip bad">Stopped</span> ${esc(r.reply_problems.join('; '))}`:'<span class="chip good">Would be sent</span> No rule stops this reply.'}catch(err){$('#chkOut').textContent=err.message}});
+const show=()=>{view=(location.hash||'#overview').slice(1);if(!TITLES[view])view='overview';$$('[data-view]').forEach(s=>s.classList.toggle('on',s.dataset.view===view));
+ $$('#tabs a').forEach(a=>{const on=a.getAttribute('href')==='#'+view;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});$('#title').textContent=TITLES[view];
+ if(!D)load().catch(err=>toast(err.message))};
+addEventListener('hashchange',show);document.readyState==='loading'?addEventListener('DOMContentLoaded',show):show();})();
+</script>
+</body>
+</html>

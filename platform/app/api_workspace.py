@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api")
 ROLES = ("agent", "supervisor", "manager", "admin")
 LEADS = ("supervisor", "manager", "admin")
 OPS = ("manager", "admin")
-CHANNELS = ("whatsapp", "telegram", "email")
+CHANNELS = ("whatsapp", "telegram", "email", "sms")
 
 
 def _ip(r: Request):
@@ -74,8 +74,18 @@ def workspace(user: User = Depends(require(*ROLES)), db: Session = Depends(get_d
             "channels": {"voice": {"enabled": phone.configured(), "waiting": len(waiting), "talking": board["counts"]["talking"],
                                    "longest_wait_s": max([r["waiting_seconds"] or 0 for r in waiting], default=0), "my_call": my_call,
                                    "my_queues": sorted(mine)}, **ch},
+            "campaigns": _my_campaigns(db, user),
             "dispositions": wcfg(db)["dispositions"], "case_types": list(settings_store.get(db, "sla")["category_priority"]),
             "at": datetime.utcnow().isoformat(timespec="seconds") + "Z"}
+
+
+def _my_campaigns(db: Session, user: User) -> dict:
+    """8.6: running outbound campaigns this person may call for, and how many customers wait."""
+    from . import campaigns
+    from .models import CampaignContact
+    ks = campaigns.my_campaigns(db, user) if user.role in phone.PHONE_ROLES else []
+    n = db.scalar(select(func.count()).select_from(CampaignContact).where(CampaignContact.campaign_id.in_([k.id for k in ks]), CampaignContact.status == "pending")) if ks else 0
+    return {"running": len(ks), "waiting": n or 0}
 
 
 @router.get("/workspace/calls")

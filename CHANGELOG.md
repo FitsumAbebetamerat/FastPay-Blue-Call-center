@@ -2,6 +2,36 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.6.0 (28 December 2026): staff planning, outbound campaigns, AI agent on every channel, agent assist, AI safety limits
+
+**Staff planning** (Supervision and reports › Staff planning; supervisors, managers, administrators)
+- **Forecast every 15 minutes:** calls that need a person (answered or abandoned; calls the AI finished alone are left out) from the same weekday of the last 8 weeks, recent weeks weighted more, with each interval's handle time. **Erlang C** gives the agents needed for the service level target (e.g. 80% within 30 s) without passing the highest occupancy; shrinkage gives the people to schedule. Chart of calls, people needed and people scheduled, plus the interval table. Growth % for campaigns and busy days.
+- **Schedules:** shift types (start, length, breaks and lunch), a week grid per person (shift, own times, leave, training, day off), **Fill the week from the forecast** (up to five shifts each, where the forecast needs people most), **Copy last week**, and **Place breaks** (moves each break within an hour to where the most people are free). A coverage ribbon shows every 15 minutes green, orange (one short) or red.
+- **Adherence:** the schedule against what each person actually did (status changes): adherence %, late starts, early finishes, long and unplanned breaks, absences; and **Right now**, refreshed every 30 s. Agents see their own shift and next break in the Workspace.
+
+**Outbound campaigns** (Supervision and reports › Outbound campaigns)
+- Collections, KYC renewals, service follow-ups and marketing; **preview** dialling (agent reads the customer, reason and script, then calls) or **progressive** (the next call starts by itself after wrap-up, one per free agent: no customer ever answers to silence).
+- Before a number reaches an agent it passes, in order: **do-not-call list**, **consent** (marketing only with consent given; any campaign stops after consent is withdrawn), **calling hours in the customer's own time zone** (from their country; always 07:00-21:00, never on holidays), **frequency** (calls per week per number, minimum gap) and **attempts**. The reason is kept on every skipped contact.
+- Lists from CSV (any extra columns go to the agent and the script, e.g. `{amount_due}`) or, for KYC renewals, straight from customers whose documents expire within N days. Optional text message before calling.
+- Outcomes: promise to pay (amount and date), paid, KYC booked, call back at a time, no answer / busy / voicemail (tried again later), wrong number, refused, dispute, **asked not to be called** (on the do-not-call list at once, consent withdrawn). Results per campaign: reached %, promised total, skipped by reason; export to CSV.
+- **Do-not-call list and consent register** with who, when and why. A number on the list for everything is also refused for agents' manual calls (emergency calls are never blocked). Supervisors can't start marketing campaigns; managers can.
+- Agents work campaigns from a new **Campaigns** tab in the Workspace.
+
+**AI agent on WhatsApp, Telegram, email and text messages**
+- When a conversation nobody has picked up gets a message, the AI answers from approved knowledge and, for a customer whose WhatsApp or text number is the one on their account, the approved status of their latest transfer. The first reply says it's an AI and how to reach a person. As soon as staff write, the AI stops in that conversation.
+- **Text messages (SMS) are now a conversation channel** in the Inbox and Workspace, in and out (inbound address for the SMS provider shown on the AI page; each tenant has its own).
+
+**AI safety limits** (Administration › AI agent & safety)
+- **Emergency stop** for every AI reply on all channels, and an on/off per channel (calls, WhatsApp, Telegram, email, SMS); optionally only outside business hours.
+- Always on, checked in code on every reply: never asks for a PIN, password or code; no tipping-off (screening, compliance, investigations); only approved information; never moves money or changes accounts; account details only for the account holder; a person on request, for fraud and for customers in distress.
+- Settable: hand over for complaints, legal threats, refunds, account changes; replies per conversation; minimum confidence; replies per hour; a daily AI budget; allowed link sites; banned words. **Try it** shows what the AI would do with a message and whether a reply would pass. **Safety log** of every handover, stopped reply and limit (no customer text stored). The same rules now apply to the AI voice agent.
+
+**Agent assist:** **Suggest a reply** in the Inbox (from approved knowledge and the customer's account, with sources and warnings; the agent edits and sends), **Suggest answers** for the current call in the Workspace, and **Draft the summary** for the wrap-up (fills the note and outcome to check).
+
+**Also:** Inbox and Workspace layouts now follow the room the phone sidebar leaves (no squeezed message column); new Admin control centre tiles. Database migration 0014. Tests: 245 passed on PostgreSQL with row-level security, 244 on SQLite.
+
+**Needs from FastPay:** an Anthropic key for real AI (until then the test stand-in, clearly marked, is used), an SMS account for text messages, and the customer & KYC API (8.5).
+
 ## 8.5.0 (28 December 2026): caller check before the agent answers, nobody left without an answer, Integrations page
 
 **Caller check (green, amber, red) before the agent answers.** When a call rings, the agent's phone sidebar shows the customer's title and first name ("Mr Abebe"), why they are calling (from the phone menu or the AI, with the transfer reference) and six checks: the number matches one FastPay customer, KYC valid, account active, no screening hold, risk acceptable, caller verified in this call.

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outbound campaigns · Fast Blue CC</title>
+<link rel="stylesheet" href="/static/kit.css?v=860">
+<style>
+.camps{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.camp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;color:var(--ink);font-weight:400}
+.camp:hover{border-color:var(--brand)}.camp h3{margin:0;font-size:16px}.camp .meta{font-size:13px;color:var(--mute)}
+.prog{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;display:flex}.prog i{display:block;height:100%}.prog .d{background:var(--brand)}.prog .s{background:color-mix(in srgb,var(--mute) 45%,transparent)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12.5px;color:var(--mute)}.nums b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);color:var(--ink);text-align:left;display:block;min-height:0;font-weight:500}
+.opt b{display:block;font-size:14px}.opt span{font-size:12.5px;color:var(--mute);font-weight:400}.opt[aria-pressed=true]{border-color:var(--brand);background:var(--tint)}
+.days{display:flex;flex-wrap:wrap;gap:6px}.days label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13.5px;cursor:pointer}
+.days label:has(input:checked){border-color:var(--brand);background:var(--tint)}
+.checks{counter-reset:c;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.checks li{counter-increment:c;display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start}.checks li::before{content:counter(c);width:26px;height:26px;border-radius:50%;background:var(--tint);color:var(--brand);font-weight:700;display:grid;place-items:center;font-size:13px}
+.checks b{display:block}.checks span{font-size:13.5px;color:var(--mute)}
+.agents{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:2px 10px;font-size:13.5px}
+.agents label{display:flex;gap:6px;align-items:center;padding:3px 0}
+.hint{font-size:12.5px;color:var(--mute)}.hint code{background:var(--soft);padding:1px 5px;border-radius:4px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;font-size:13.5px;color:var(--mute)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">Fast Blue CC</div><small>Outbound campaigns</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#list">Campaigns</a><a href="#dnc">Do-not-call list</a><a href="#consent">Consent</a><a href="#rules">Calling rules</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Supervision and reports</div><h1 id="title">Campaigns</h1></div><div class="tools" id="tools"></div></div>
+ <main class="content">
+
+  <section data-view="list">
+   <p class="lead">Calls FastPay makes to customers: collections, KYC renewals and service follow-ups. Agents call from their browser phone; every number passes the do-not-call, consent, calling-hours and frequency checks first.</p>
+   <div class="kpis" id="lKpis"></div>
+   <div class="camps" id="camps"></div>
+  </section>
+
+  <section data-view="campaign">
+   <div class="card"><div class="card-head"><div><h2 id="cName"></h2><p class="mute" id="cMeta"></p></div><div class="bar" id="cActions"></div></div><div class="kpis" id="cKpis" style="margin:0"></div></div>
+   <div class="card"><div class="card-head"><div><h2>Who to call</h2><p class="mute">Import a CSV file with a <code>phone</code> or <code>customer_id</code> column; any other columns (amount_due, currency, due_date, reference …) are shown to the agent and can be used in the script.</p></div></div>
+    <div class="bar"><label class="btn ghost" for="csvFile">Import CSV</label><input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+     <span id="kycAdd"><button class="ghost" id="kycBtn">Add customers whose KYC expires within</button> <input type="number" id="kycDays" value="30" min="1" max="180" style="width:80px" aria-label="days"> days</span>
+     <button class="ghost" id="smsBtn">Send the text message</button><a class="btn ghost" id="expBtn">Export results (CSV)</a><span class="mute small" id="impMsg" role="status"></span></div></div>
+   <div class="card"><div class="filters"><div class="seg" id="stF"><button data-s="" aria-pressed="true">All</button><button data-s="pending">To call</button><button data-s="calling">On a call</button><button data-s="done">Done</button><button data-s="skipped">Skipped</button></div>
+     <input type="search" id="q" placeholder="Search name, number or customer ID" style="flex:1;max-width:340px"></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Customer</th><th>Number</th><th>Status</th><th>Outcome</th><th class="n">Attempts</th><th>Next try</th><th>Agent</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="pager" id="pager"></div></div>
+  </section>
+
+  <section data-view="dnc">
+   <div class="card"><h2>Add a number</h2><p class="mute">The customer asked not to be called. "Everything" also blocks agents' manual calls to the number (emergency calls are never blocked).</p>
+    <form class="fgrid" id="dncF" style="margin-top:10px;align-items:end"><label class="f">Number<input name="number" placeholder="+251 91 123 4567" required></label>
+     <label class="f">For<select name="scope"><option value="all">Everything</option><option value="marketing">Marketing only</option><option value="collections">Collections only</option></select></label>
+     <label class="f">Why<select name="source"><option value="customer_request">Customer asked</option><option value="regulator">Regulator list</option><option value="agent">Agent decision</option></select></label>
+     <label class="f">Note<input name="reason" maxlength="120" placeholder="optional"></label><div><button>Add to the list</button></div></form></div>
+   <div class="card"><div class="filters"><input type="search" id="dq" placeholder="Search a number" style="max-width:300px"><span class="mute small" id="dncCount"></span></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Number</th><th>For</th><th>Why</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody id="dncRows"></tbody></table></div></div>
+  </section>
+
+  <section data-view="consent">
+   <div class="card"><h2>Record consent</h2><p class="mute">Marketing calls need consent given. Any campaign stops for a customer who withdrew it. Each change is kept with who recorded it and how.</p>
+    <form class="fgrid" id="conF" style="margin-top:10px;align-items:end"><label class="f">Customer ID<input name="customer_id" placeholder="C-100123"></label><label class="f">or number<input name="number" placeholder="+251…"></label>
+     <label class="f">For<select name="purpose"><option value="marketing">Marketing</option><option value="collections">Collections</option><option value="kyc_renewal">KYC renewals</option><option value="service">Service</option><option value="any">All calls</option></select></label>
+     <label class="f">Channel<select name="channel"><option value="voice">Calls</option><option value="sms">Text messages</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="any">All channels</option></select></label>
+     <label class="f">Consent<select name="status"><option value="granted">Given</option><option value="withdrawn">Withdrawn</option></select></label>
+     <label class="f">How<input name="source" placeholder="e.g. app sign-up, recorded call" maxlength="40"></label><div><button>Record</button></div></form></div>
+   <div class="card"><div class="filters"><input id="cq" placeholder="Customer ID or number" style="max-width:300px"><button class="ghost" id="cSearch">Show history</button></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>Customer</th><th>Number</th><th>For</th><th>Channel</th><th>Consent</th><th>How</th><th>By</th></tr></thead><tbody id="conRows"><tr><td colspan="8" class="mute">Search a customer to see their consent history.</td></tr></tbody></table></div></div>
+  </section>
+
+  <section data-view="rules">
+   <div class="card"><h2>Before every call</h2><p class="mute">A number is offered to an agent only when it passes all of these, in this order. The reason is kept on the contact when it doesn't.</p>
+    <ol class="checks" style="margin-top:12px"><li><div><b>Do-not-call list</b><span>For everything, or for this kind of campaign.</span></div></li><li><div><b>Consent</b><span>Marketing needs consent given; any campaign stops when the customer withdrew it.</span></div></li>
+     <li><div><b>Calling hours</b><span>Inside the campaign's hours and days, in the customer's own time zone (from their country), never on a public holiday. Always between 07:00 and 21:00.</span></div></li>
+     <li><div><b>Frequency</b><span>At most the number of campaign calls a week below, with the minimum gap between two calls.</span></div></li><li><div><b>Attempts</b><span>At most the campaign's attempts per customer.</span></div></li></ol></div>
+   <form class="card" id="rulesF"><h2>For all campaigns</h2><div class="fgrid" style="margin-top:10px"><label class="f">Calls a week per number<span class="help">across all campaigns</span><input type="number" name="frequency_cap_per_week" min="1" max="14"></label>
+    <label class="f">Minimum gap<span class="help">hours between two calls to a number</span><input type="number" name="min_gap_hours" min="0" max="72"></label>
+    <label class="f" style="justify-content:end"><span style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="quiet_holidays"> No calls on public holidays</span></label></div>
+    <div class="savebar"><button>Save changes</button><span class="state" id="rulesState" role="status"></span></div></form>
+  </section>
+ </main>
+</div></div>
+
+<dialog class="drawer" id="kD"><form method="dialog" id="kF"><div class="dh"><h2 id="kT">New campaign</h2><button class="ghost sm" value="cancel" formnovalidate>Close</button></div>
+ <div class="db">
+  <label class="f">Name<input name="name" maxlength="80" required placeholder="e.g. January collections – 30 days overdue"></label>
+  <div><b class="small">Kind</b><div class="opts" id="kPurpose" style="margin-top:6px"></div></div>
+  <div><b class="small">Dialling</b><div class="opts" style="margin-top:6px"><button type="button" class="opt" data-mode="preview"><b>Preview</b><span>The agent reads the customer's details, then presses Call</span></button><button type="button" class="opt" data-mode="progressive"><b>Progressive</b><span>The next call starts by itself after wrap-up; never a silent call</span></button></div></div>
+  <div class="fgrid"><label class="f">Call from<input type="time" name="h0"></label><label class="f">until<input type="time" name="h1"></label></div>
+  <div><b class="small">Days</b><div class="days" id="kDays" style="margin-top:6px"></div></div>
+  <div class="fgrid"><label class="f">Attempts per customer<input type="number" name="max_attempts" min="1" max="10"></label><label class="f">Try again after<span class="help">minutes</span><input type="number" name="retry_minutes" min="15" max="4320"></label>
+   <label class="f">Wrap-up before the next call<span class="help">seconds (progressive)</span><input type="number" name="wrap_seconds" min="5" max="120"></label><label class="f">Ends on<input type="date" name="ends_on"></label></div>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="require_consent"> Call only customers who gave consent</label>
+  <label class="f">Script for the agent<textarea name="script" rows="5"></textarea><span class="hint">Placeholders: <code>{first_name}</code> <code>{agent}</code> and any column of the list, e.g. <code>{amount_due}</code> <code>{due_date}</code> <code>{kyc_expiry}</code>.</span></label>
+  <label class="f">Text message before calling<span class="help">optional; sent with "Send the text message", up to 300 characters</span><textarea name="sms_text" rows="2" maxlength="300"></textarea></label>
+  <div><b class="small">Agents</b><p class="hint" style="margin:2px 0 6px">None ticked: every agent can take calls from this campaign.</p><div class="agents" id="kAgents"></div></div>
+ </div>
+ <div class="df"><button type="button" id="kSave">Save campaign</button><span class="msg" id="kMsg" role="status"></span></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(()=>{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3500)};
+const role=(window.CC&&CC.user.role)||'';const canManage=['supervisor','manager','admin'].includes(role);
+const TITLES={list:'Campaigns',campaign:'Campaign',dnc:'Do-not-call list',consent:'Consent',rules:'Calling rules'};
+const ST={draft:['Draft',''],running:['Running','good'],paused:['Paused','warn'],finished:['Finished','']};
+const DESC={collections:'Overdue balances: agree a payment date',kyc_renewal:'Documents expiring: keep customers sending',service:'Follow up a request or a case',marketing:'Offers: only with consent'};
+const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+let D=null,cur=null,page=1,filt='',view='list';
+const loadList=async()=>{D=await ccFetch('/api/campaigns');const cs=D.campaigns,run=cs.filter(c=>c.status==='running');
+ const waiting=cs.reduce((n,c)=>n+(c.stats.status.pending||0),0),prom=cs.reduce((n,c)=>n+c.stats.promised,0);
+ $('#lKpis').innerHTML=[['Running',run.length,`${cs.length} campaigns in all`],['Customers to call',waiting,'waiting in running and paused campaigns'],['Promised to pay',prom.toLocaleString(undefined,{maximumFractionDigits:0}),'from collections calls'],['Do-not-call list',D.dnc_count,'numbers never called by campaigns']]
+  .map(([a,b,c])=>`<div class="kpi"><span>${a}</span><b>${esc(b)}</b><small>${esc(c)}</small></div>`).join('');
+ $('#camps').innerHTML=cs.map(c=>{const s=c.stats,t=s.total||1,done=(s.status.done||0)/t*100,sk=(s.status.skipped||0)/t*100;return `<button class="camp" data-open="${c.id}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start;width:100%"><div><h3>${esc(c.name)}</h3><div class="meta">${esc(c.purpose_label)} · ${c.mode==='progressive'?'Progressive':'Preview'} · ${(c.settings.hours||[]).join('–')}</div></div><span class="chip ${ST[c.status][1]}">${ST[c.status][0]}</span></div>
+  <div class="prog" title="${Math.round(done)}% done, ${Math.round(sk)}% skipped by the checks"><i class="d" style="width:${done}%"></i><i class="s" style="width:${sk}%"></i></div>
+  <div class="nums"><div><b>${s.total}</b>customers</div><div><b>${s.contact_rate==null?'–':s.contact_rate+'%'}</b>reached</div><div><b>${c.purpose==='collections'?s.promised.toLocaleString(undefined,{maximumFractionDigits:0}):(s.status.pending||0)}</b>${c.purpose==='collections'?'promised':'to call'}</div></div></button>`}).join('')
+  ||`<div class="empty" style="grid-column:1/-1"><b>No campaigns yet</b><p>Start with KYC renewals: the list builds itself from customers whose documents expire soon.</p>${canManage?'<button id="newEmpty">New campaign</button>':''}</div>`};
+const loadCampaign=async()=>{const r=await ccFetch(`/api/campaigns/${cur}/contacts?page=${page}&status=${filt}&q=${encodeURIComponent($('#q').value||'')}`);const c=r.campaign,s=c.stats;
+ $('#title').textContent=c.name;$('#cName').innerHTML=`${esc(c.name)} <span class="chip ${ST[c.status][1]}">${ST[c.status][0]}</span>`;
+ $('#cMeta').textContent=`${c.purpose_label} · ${c.mode==='progressive'?'Progressive':'Preview'} dialling · ${(c.settings.hours||[]).join('–')} customer's time · ${(c.settings.days||[]).map(d=>DAYN[d]).join(' ')} · up to ${c.settings.max_attempts} attempts${c.settings.require_consent?' · consent required':''}`;
+ $('#cActions').innerHTML=canManage?[c.status!=='running'&&c.status!=='finished'?'<button data-st="running">Start</button>':'',c.status==='running'?'<button class="ghost" data-st="paused">Pause</button>':'',c.status!=='finished'?'<button class="ghost" data-st="finished">Finish</button>':'','<button class="ghost" id="editC">Edit</button>'].join(''):'';
+ $('#cKpis').innerHTML=[['Customers',s.total,''],['To call',s.status.pending||0,''],['Done',s.status.done||0,`${s.done_pct}% handled`],['Skipped by the checks',s.status.skipped||0,Object.entries(s.skipped).map(([k,v])=>`${k}: ${v}`).join(' · ').slice(0,80)],['Reached',s.contact_rate==null?'–':s.contact_rate+'%','of calls answered by the customer'],
+  c.purpose==='collections'?['Promised',s.promised.toLocaleString(),`${s.promises} promises to pay`]:['Outcomes',Object.keys(s.outcomes).length,Object.entries(s.outcomes).slice(0,3).map(([k,v])=>`${k} ${v}`).join(' · ')]]
+  .map(([a,b,d])=>`<div class="kpi"><span>${esc(a)}</span><b>${esc(b)}</b><small>${esc(d)}</small></div>`).join('');
+ $('#kycAdd').hidden=c.purpose!=='kyc_renewal';$('#smsBtn').hidden=!c.settings.sms_text;$('#expBtn').href=`/api/campaigns/${c.id}/export.csv`;$$('#csvFile,#kycBtn,#smsBtn').forEach(x=>x.disabled=!canManage);
+ $('#rows').innerHTML=r.rows.map(x=>`<tr><td><b>${esc(x.name||'–')}</b><div class="mute small">${esc(x.customer_id||'')}</div></td><td>${esc(x.phone)}</td><td><span class="chip ${{pending:'brand',calling:'warn',done:'good',skipped:''}[x.status]||''}">${esc({pending:'To call',calling:'On a call',done:'Done',skipped:'Skipped'}[x.status]||x.status)}</span>${x.reason?`<div class="mute small">${esc(x.reason)}</div>`:''}</td>
+  <td>${esc(x.outcome||'')}${x.promise?`<div class="mute small">${esc(x.promise.amount)} by ${esc(x.promise.date)}</div>`:''}</td><td class="n">${x.attempts}</td><td>${x.next_at?esc(ccTime.dt(x.next_at+'Z')):''}</td><td>${esc(x.agent)}</td><td class="mute small">${esc(Object.entries(x.data).map(([k,v])=>`${k}: ${v}`).join(' · ').slice(0,120))}</td></tr>`).join('')
+  ||`<tr><td colspan="8"><div class="empty"><b>No customers here yet</b><p>Import a CSV file${c.purpose==='kyc_renewal'?' or add customers whose KYC expires soon':''}.</p></div></td></tr>`;
+ const pages=Math.max(1,Math.ceil(r.total/50));$('#pager').innerHTML=`${r.total} customers · page ${page} of ${pages} <button class="ghost sm" id="pPrev" ${page<=1?'disabled':''}>Previous</button><button class="ghost sm" id="pNext" ${page>=pages?'disabled':''}>Next</button>`;
+ window._c=c};
+
+/* ---------------- campaign editor */
+let ed=null;
+const openEditor=c=>{ed=c?JSON.parse(JSON.stringify(c)):{name:'',purpose:'kyc_renewal',mode:'preview',settings:{hours:['09:00','19:00'],days:[0,1,2,3,4],max_attempts:4,retry_minutes:180,wrap_seconds:20,require_consent:false,script:D.scripts.kyc_renewal,sms_text:'',agents:[]}};
+ const f=$('#kF'),s=ed.settings;$('#kT').textContent=c?'Change campaign':'New campaign';f.name.value=ed.name;f.h0.value=s.hours[0];f.h1.value=s.hours[1];f.max_attempts.value=s.max_attempts;f.retry_minutes.value=s.retry_minutes;f.wrap_seconds.value=s.wrap_seconds;
+ f.ends_on.value=s.ends_on||'';f.require_consent.checked=!!s.require_consent;f.script.value=s.script||'';f.sms_text.value=s.sms_text||'';$('#kMsg').textContent='';
+ $('#kPurpose').innerHTML=Object.entries(D.purposes).map(([k,v])=>`<button type="button" class="opt" data-p="${k}" aria-pressed="${ed.purpose===k}" ${c&&c.status!=='draft'&&ed.purpose!==k?'disabled':''}><b>${esc(v)}</b><span>${esc(DESC[k])}</span></button>`).join('');
+ $$('#kF [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===ed.mode)));
+ $('#kDays').innerHTML=DAYN.map((d,i)=>`<label><input type="checkbox" value="${i}" ${s.days.includes(i)?'checked':''}>${d}</label>`).join('');
+ $('#kAgents').innerHTML=D.agents.map(a=>`<label><input type="checkbox" value="${a.id}" ${(s.agents||[]).includes(a.id)?'checked':''}>${esc(a.name)}</label>`).join('');
+ consentLock();$('#kD').showModal()};
+const consentLock=()=>{const cb=$('#kF').require_consent;if(ed.purpose==='marketing'){cb.checked=true;cb.disabled=true}else cb.disabled=false};
+document.addEventListener('click',e=>{const p=e.target.closest('#kPurpose .opt');if(p){const old=ed.purpose;ed.purpose=p.dataset.p;$$('#kPurpose .opt').forEach(b=>b.setAttribute('aria-pressed',String(b===p)));
+  const sc=$('#kF').script;if(!sc.value.trim()||sc.value===D.scripts[old])sc.value=D.scripts[ed.purpose]||'';consentLock()}
+ const m=e.target.closest('#kF [data-mode]');if(m){ed.mode=m.dataset.mode;$$('#kF [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===m)))}});
+$('#kSave').addEventListener('click',async()=>{const f=$('#kF');const v={id:ed.id,name:f.name.value,purpose:ed.purpose,mode:ed.mode,settings:{hours:[f.h0.value,f.h1.value],days:$$('#kDays input:checked').map(x=>+x.value),
+  max_attempts:+f.max_attempts.value,retry_minutes:+f.retry_minutes.value,wrap_seconds:+f.wrap_seconds.value,ends_on:f.ends_on.value||null,require_consent:f.require_consent.checked,script:f.script.value,sms_text:f.sms_text.value,agents:$$('#kAgents input:checked').map(x=>+x.value)}};
+ try{const r=await ccFetch('/api/campaigns',{method:'POST',body:JSON.stringify({value:v})});$('#kD').close();toast('Campaign saved');D=await ccFetch('/api/campaigns');location.hash='#c-'+r.id;if(cur==r.id)loadCampaign()}catch(err){$('#kMsg').textContent=err.message}});
+
+/* ---------------- lists: do-not-call and consent */
+const loadDnc=async()=>{const r=await ccFetch('/api/dnc?q='+encodeURIComponent($('#dq').value||''));$('#dncCount').textContent=`${r.length} shown`;const rm=['manager','admin','compliance'].includes(role);
+ $('#dncRows').innerHTML=r.map(x=>`<tr><td><b>${esc(x.number)}</b></td><td>${esc({all:'Everything',marketing:'Marketing',collections:'Collections'}[x.scope])}</td><td>${esc({customer_request:'Customer asked',regulator:'Regulator',agent:'Agent',import:'Import'}[x.source]||x.source)}</td><td>${esc(x.reason||'')}</td><td>${esc(ccTime.dt(x.at+'Z'))}<div class="mute small">${esc(x.by||'')}</div></td><td>${rm?`<button class="ghost sm" data-undnc="${x.id}">Remove</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty"><b>The list is empty</b><p>Numbers added here are never called by a campaign.</p></div></td></tr>'};
+$('#dncF').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{await ccFetch('/api/dnc',{method:'POST',body:JSON.stringify(d)});e.target.reset();toast('Added to the do-not-call list');loadDnc()}catch(err){toast(err.message)}});
+$('#conF').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{await ccFetch('/api/consents',{method:'POST',body:JSON.stringify(d)});toast('Consent recorded');$('#cq').value=d.customer_id||d.number;loadCon()}catch(err){toast(err.message)}});
+const loadCon=async()=>{const q=$('#cq').value.trim();if(!q)return;const r=await ccFetch('/api/consents?'+(/^C-/i.test(q)?'customer_id=':'number=')+encodeURIComponent(q));
+ $('#conRows').innerHTML=r.map(x=>`<tr><td>${esc(ccTime.dt(x.at+'Z'))}</td><td>${esc(x.customer_id||'')}</td><td>${esc(x.number)}</td><td>${esc(x.purpose)}</td><td>${esc(x.channel)}</td><td><span class="chip ${x.status==='granted'?'good':'bad'}">${x.status==='granted'?'Given':'Withdrawn'}</span></td><td>${esc(x.source||'')}</td><td>${esc(x.by||'')}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">Nothing recorded for this customer.</td></tr>'};
+const loadRules=async()=>{if(!D)D=await ccFetch('/api/campaigns');const f=$('#rulesF'),s=D.settings;f.frequency_cap_per_week.value=s.frequency_cap_per_week;f.min_gap_hours.value=s.min_gap_hours;f.quiet_holidays.checked=s.quiet_holidays;$('#rulesState').textContent=''};
+$('#rulesF').addEventListener('input',()=>{$('#rulesState').textContent='Unsaved changes';$('#rulesState').className='state dirty'});
+$('#rulesF').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;try{D.settings=await ccFetch('/api/campaigns-settings',{method:'POST',body:JSON.stringify({value:{frequency_cap_per_week:+f.frequency_cap_per_week.value,min_gap_hours:+f.min_gap_hours.value,quiet_holidays:f.quiet_holidays.checked}})});$('#rulesState').textContent='Saved';$('#rulesState').className='state ok'}catch(err){$('#rulesState').textContent=err.message;$('#rulesState').className='state bad'}});
+
+/* ---------------- actions */
+document.addEventListener('click',async e=>{const t=e.target;const o=t.closest('[data-open]');if(o){location.hash='#c-'+o.dataset.open;return}
+ if(t.id==='newC'||t.id==='newEmpty'){if(!D)D=await ccFetch('/api/campaigns');openEditor(null)}
+ if(t.id==='editC'){openEditor(window._c)}
+ const st=t.closest('[data-st]');if(st){try{await ccFetch(`/api/campaigns/${cur}/status`,{method:'POST',body:JSON.stringify({status:st.dataset.st})});toast({running:'Campaign started: agents see it in their Workspace',paused:'Campaign paused',finished:'Campaign finished'}[st.dataset.st]);loadCampaign()}catch(err){toast(err.message)}}
+ const sf=t.closest('#stF button');if(sf){filt=sf.dataset.s;page=1;$$('#stF button').forEach(b=>b.setAttribute('aria-pressed',String(b===sf)));loadCampaign()}
+ if(t.id==='pPrev'){page--;loadCampaign()}if(t.id==='pNext'){page++;loadCampaign()}
+ if(t.id==='kycBtn'){try{const r=await ccFetch(`/api/campaigns/${cur}/contacts/kyc`,{method:'POST',body:JSON.stringify({days:+$('#kycDays').value})});$('#impMsg').textContent=`${r.added} added · ${r.duplicates} already on the list`;loadCampaign()}catch(err){toast(err.message)}}
+ if(t.id==='smsBtn'){try{const r=await ccFetch(`/api/campaigns/${cur}/texts`,{method:'POST'});toast(`${r.sent} text messages sent · ${r.skipped} skipped by the checks`)}catch(err){toast(err.message)}}
+ const un=t.closest('[data-undnc]');if(un){try{await ccFetch('/api/dnc/'+un.dataset.undnc,{method:'DELETE'});toast('Removed from the list');loadDnc()}catch(err){toast(err.message)}}
+ if(t.id==='cSearch')loadCon()});
+$('#csvFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append('file',f);$('#impMsg').textContent='Importing…';
+ try{const r=await fetch(`/api/campaigns/${cur}/contacts/import`,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}});const j=await r.json();if(!r.ok)throw new Error(j.error||j.message||'Import failed');
+  $('#impMsg').textContent=`${j.added} added · ${j.duplicates} duplicates · ${j.invalid} without a valid number`;loadCampaign()}catch(err){$('#impMsg').textContent=err.message}e.target.value=''});
+let qt;$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>{page=1;loadCampaign()},300)});$('#dq').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(loadDnc,300)});
+
+const show=()=>{const h=(location.hash||'#list').slice(1);if(h.startsWith('c-')){view='campaign';cur=+h.slice(2);page=1;filt='';$$('#stF button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===0)))}else view=TITLES[h]&&h!=='campaign'?h:'list';
+ $$('[data-view]').forEach(s=>s.classList.toggle('on',s.dataset.view===view));$$('#tabs a').forEach(a=>{const on=a.getAttribute('href')==='#'+(view==='campaign'?'list':view);a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+ $('#title').textContent=TITLES[view];$('#tools').innerHTML=view==='list'&&canManage?'<button id="newC">New campaign</button>':view==='campaign'?'<a class="btn ghost" href="#list">All campaigns</a>':'';scrollTo(0,0);
+ ({list:loadList,campaign:async()=>{if(!D)D=await ccFetch('/api/campaigns');return loadCampaign()},dnc:loadDnc,consent:async()=>{},rules:loadRules})[view]().catch(err=>toast(err.message))};
+addEventListener('hashchange',show);document.readyState==='loading'?addEventListener('DOMContentLoaded',show):show();})();
+</script>
+</body>
+</html>

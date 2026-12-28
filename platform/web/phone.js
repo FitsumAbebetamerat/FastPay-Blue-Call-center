@@ -65,6 +65,7 @@
   const api = window.ccPhone = {
     state: () => ({mode: cfg && cfg.mode, registered: regState === 'ok', inCall: !!sess, call: callInfo, extension: cfg && cfg.extension}),
     call: (target, label) => dial(target, label),
+    hangup: () => { if (sess) try { sess.terminate(); } catch (e) {} },
     // Voice check for the current call: packets both ways, loss and delay (also used to warn the agent about one-way audio)
     stats: async () => {
       const c = sess && sess.connection; if (!c) return null;
