@@ -33,7 +33,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import settings_store
+from . import problems, settings_store
 from .models import EmailOutbox
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
@@ -425,9 +425,13 @@ def process(db: Session, now: datetime | None = None, limit: int = 50) -> dict:
             _send(db, c, m)
             m.status, m.sent_at, m.last_error = "sent", datetime.utcnow(), None
             sent += 1
+            problems.resolve_any(db, ("EMAIL-AUTH", "EMAIL-UNREACHABLE"))
         except Exception as e:  # noqa: BLE001 - every failure is recorded on the message
             why, retry = _plain_error(e)
             m.last_error = why
+            code = problems.http_code("email", None, f"{type(e).__name__} {e} {why}")
+            if code != "EMAIL-REJECTED":                 # 8.6.1: the server, not one message: a system issue for the administrators
+                problems.record(db, code, f"{c['host']}:{c['port']} ({c['security']}): {why}")
             if retry and m.attempts < MAX_ATTEMPTS:
                 m.next_attempt_at = now + timedelta(minutes=BACKOFF_MIN[m.attempts - 1])
             else:

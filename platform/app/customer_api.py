@@ -27,8 +27,10 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import integrations
+from . import integrations, problems
 from .models import Customer
+
+KYC_CODES = ("KYC-API-UNREACHABLE", "KYC-API-AUTH", "KYC-API-TIMEOUT", "KYC-API-BAD-ANSWER")
 
 _cache: dict[str, tuple[float, dict | None]] = {}
 _token: dict[str, tuple[float, str]] = {}
@@ -152,15 +154,22 @@ def lookup(db: Session, phone: str | None, use_cache: bool = True) -> dict | Non
     if c.get("enabled") and c.get("base_url"):
         try:
             out = _remote(db, c, d)
+            problems.resolve_any(db, KYC_CODES)
         except (httpx.HTTPError, ValueError, KeyError, ssl.SSLError, OSError) as e:
             err = str(e)[:160]
+            st = problems.status_of(e)
+            neterr = isinstance(e, (httpx.TransportError, ssl.SSLError, OSError))
+            code = problems.http_code("customer_api", st, str(e), e if neterr else None) if not isinstance(e, (ValueError, KeyError)) else "KYC-API-BAD-ANSWER"
+            if "token endpoint" in str(e):
+                code = "KYC-API-AUTH"
+            prob = problems.record(db, code, f"{type(e).__name__}: {err} (address {c.get('base_url')}, sign-in {c.get('auth') or 'none'})")
     if (out is None and err is not None) or not (c.get("enabled") and c.get("base_url")):
         if c.get("fallback_local", True) or not c.get("enabled"):
             out = _local(db, d)
             if out is not None and err:
-                out["note"] = "FastPay's customer system didn't answer: platform records used"
+                out["note"] = f"{prob['title']}: this caller's details come from Fast Blue CC's own records and may be out of date. Check identity fully. (ref {prob['ref']})"
         elif err:
-            out = {"_error": err}
+            out = {"_error": prob["message"], "problem": prob}
     if out and not out.get("first_name") and out.get("full_name"):
         out["first_name"] = str(out["full_name"]).split()[0]
     if out and out.get("date_of_birth") and isinstance(out["date_of_birth"], date):

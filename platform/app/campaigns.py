@@ -95,6 +95,7 @@ def add_dnc(db: Session, number: str, scope: str, reason: str, source: str, by: 
                   expires_at=datetime.utcnow() + timedelta(days=days) if days else None)
     db.add(e)
     db.flush()
+    _cust_event(db, None, d, "do_not_call", f"don't call ({scope})", by)
     return e
 
 
@@ -122,7 +123,18 @@ def set_consent(db: Session, customer_id: str | None, number: str | None, purpos
                 source=(source or "")[:40] or None, by=by)
     db.add(c)
     db.flush()
+    _cust_event(db, customer_id, digits(number), "consent", f"{purpose} {status}", by)
     return c
+
+
+def _cust_event(db: Session, customer_id: str | None, d: str, field: str, new: str, by: str) -> None:
+    """8.6.1: contact preferences on the customer's timeline (so the next agent respects them)."""
+    from . import updates
+    if not customer_id and d and len(d) >= 9:
+        cu = db.scalar(select(Customer).where(Customer.phone.like(f"%{d[-9:]}")).limit(1))
+        customer_id = cu.id if cu else None
+    if customer_id:
+        updates.customer_change(db, customer_id, field, None, new, by)
 
 
 # ------------------------------------------------------------------ campaign settings

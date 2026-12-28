@@ -42,7 +42,7 @@ import httpx
 from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session
 
-from . import mailer, settings_store
+from . import mailer, problems, settings_store
 from .models import ChannelMessage, Conversation, Customer
 
 log = logging.getLogger("cc_channels")
@@ -73,6 +73,9 @@ def tg_base() -> str:
 
 class Invalid(ValueError):
     pass
+
+
+CH_CODE = {"whatsapp": "WA-SEND", "telegram": "TG-SEND"}
 
 
 class SendError(Exception):
@@ -433,12 +436,17 @@ def attempt(db: Session, c: dict, conv: Conversation, m: ChannelMessage, now: da
     try:
         m.external_id = {"whatsapp": _wa_send, "telegram": _tg_send, "email": _em_send, "sms": _sms_send}[conv.channel](db, c, conv, m)
         m.status, m.sent_at, m.error, m.next_attempt_at = "sent", datetime.utcnow(), None, None
+        if conv.channel in CH_CODE:
+            problems.resolve_any(db, (CH_CODE[conv.channel],))
     except SendError as e:
         m.error = e.why[:300]
         if e.retry and m.attempts < MAX_ATTEMPTS:
             m.next_attempt_at = now + timedelta(minutes=BACKOFF_MIN[m.attempts - 1])
         else:
             m.status, m.next_attempt_at = "failed", None
+        w = e.why.lower()                                # 8.6.1: the channel itself is broken (not one customer): tell the administrators
+        if conv.channel in CH_CODE and ("token" in w or "isn't set" in w or "access" in w or (e.retry and m.status == "failed")):
+            problems.record(db, CH_CODE[conv.channel], e.why[:300])
     except Exception as e:  # noqa: BLE001 - recorded on the message
         log.exception("channel send failed")
         m.error = str(e)[:300]

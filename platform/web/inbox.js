@@ -72,6 +72,7 @@ function renderSide(){
   const cu=c.customer;
   s.innerHTML=`<div class="card"><h2>Customer</h2>${cu?`<dl><dt>Name</dt><dd>${esc(cu.name)}</dd><dt>ID</dt><dd>${esc(cu.id)}</dd><dt>Phone</dt><dd>${esc(cu.phone)}</dd><dt>Country</dt><dd>${esc(cu.country)}</dd><dt>Language</dt><dd>${esc(cu.language)}</dd>
     <dt>KYC</dt><dd>${esc(cu.kyc)}</dd><dt>Account</dt><dd>${esc(cu.account)}</dd><dt>Risk</dt><dd><span class="pill r-${esc(cu.risk)}">${esc(cu.risk)}</span></dd></dl>
+    <div id="cev" class="cev"></div>
     <div class="crow" style="margin-top:10px"><button class="sm ghost" data-act="unlink">Unlink</button></div>`
    :`<p class="who" style="margin:0 0 8px">${c.channel==='whatsapp'?'No customer has this phone number.':'Not linked to a customer yet.'} Find the customer by ID or phone number:</p>
     <div class="crow"><input id="cq" placeholder="Customer ID or phone"><button class="sm" data-act="find">Find</button></div><div class="res" id="cres"></div>`}
@@ -79,8 +80,14 @@ function renderSide(){
   <div class="card"><h2>Case</h2>${c.case?`<p style="margin:0"><b>${esc(c.case.id)}</b> · ${esc(c.case.category)} · ${esc(c.case.priority)} · ${esc(c.case.status)}</p>`
    :CC.user.role==='admin'?'<p class="who" style="margin:0">Agents and supervisors create cases.</p>':`<form id="caseF" style="display:flex;flex-direction:column;gap:8px"><select name="category" required><option value="" disabled selected>Case type…</option>${c.case_types.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
     <textarea name="description" rows="3" required minlength="5" placeholder="What the customer needs"></textarea><button class="sm" type="submit">Create case</button></form>`}</div>
-  ${c.earlier.length?`<div class="card earl"><h2>Earlier conversations</h2>${c.earlier.map(e=>`<a href="#" data-open="${e.id}"><span>${CH[e.channel][1]}${e.subject?' · '+esc(e.subject):''}</span><span class="who">${esc(ccTime.date(e.at))} · ${esc(STATUS[e.status])}</span></a>`).join('')}</div>`:''}`;
+  ${c.earlier.length?`<div class="card earl"><h2>Earlier conversations</h2>${c.earlier.map(e=>`<a href="#" data-open="${e.id}"><span>${CH[e.channel][1]}${e.subject?' · '+esc(e.subject):''}</span><span class="who">${esc(ccTime.date(e.at))} · ${esc(STATUS[e.status])}</span></a>`).join('')}</div>`:''}`;  if(cu&&cu.id)custChanges(cu.id);
 }
+// 8.6.1: what changed on the customer's account lately, and what it means for this conversation
+async function custChanges(id){const box=$('#cev');if(!box)return;
+  try{const ev=await ccFetch('/api/customers/'+encodeURIComponent(id)+'/events');if($('#cev')!==box||!ev.length)return;
+   box.innerHTML=`<h3>Recent changes</h3>${ev.slice(0,5).map(e=>`<div class="ce${e.recent?' new':''}"><b>${esc(e.title)}</b> <span class="who">${esc(ccTime.date(e.at))}</span>
+     <div class="who">${esc(e.field)}: ${esc(e.before??'—')} › ${esc(e.after??'—')}</div>${e.todo&&e.todo!=='No action needed.'?`<div>What to do: ${esc(e.todo)}</div>`:''}</div>`).join('')}`;
+  }catch(e){}}
 
 async function openConv(id,quiet){
   if(id!==cur){mode='reply';PEND=null;recReset()}
@@ -135,7 +142,7 @@ document.addEventListener('click',async e=>{
     if(a==='call'){try{const r=await ccFetch(`/api/inbox/${cur}/call`,{method:'POST'});if(!window.ccPhone){toast('Your browser phone isn\'t loaded on this page. Open My phone.');return}
       await window.ccPhone.call(r.dial,'WhatsApp · '+r.label);toast('Calling '+r.label+' on WhatsApp from your browser phone…')}catch(err){toast(err.message)}}
     if(a==='askcall'){act(`/api/inbox/${cur}/call-permission`,{},'Asked the customer to allow WhatsApp calls.')}
-    if(a==='cust'){$('#side').classList.toggle('show')}
+    if(a==='cust'){const sd=$('#side');sd.classList.toggle('show');sd.style.right=sd.classList.contains('show')?getComputedStyle(document.body).paddingRight:''}   // beside the phone panel, not under it
     if(a==='find'){const q=$('#cq').value.trim();if(q.length<2)return;try{const r=await ccFetch('/api/customers?q='+encodeURIComponent(q));$('#cres').innerHTML=r.length?r.map(x=>`<button class="sm ghost" data-act="link" data-id="${esc(x.id)}">${esc(x.id)} · ${esc(x.name)} · ${esc(x.phone)}</button>`).join(''):'<span class="who">No match.</span>'}catch(err){$('#cres').textContent=err.message}}
     if(a==='link')act(`/api/inbox/${cur}/customer`,{customer_id:t.dataset.id},'Linked to '+t.dataset.id);
   }

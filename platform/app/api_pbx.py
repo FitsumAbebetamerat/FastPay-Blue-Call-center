@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import pbx, phone, regional, settings_store
+from . import problems, pbx, phone, regional, settings_store
 from .api_v2 import telephony_auth
 from .db import get_db
 from .models import AuditLog, Call, User
@@ -278,11 +278,16 @@ def pbx_status(value: dict = Body(...), db: Session = Depends(get_db)):
           "meta_ranges": int(value.get("meta_ranges") or 0) if str(value.get("meta_ranges") or "0").isdigit() else 0}
     prev = settings_store.get(db, "pbx_status")
     settings_store.put(db, "pbx_status", st, "pbx")
+    problems.resolve(db, "PHONE-SILENT")
     from . import mailer
     for t in tk.stored(db):
         if not t["enabled"]:
             continue
         before, now_ = tk.status_for(t, prev)["level"], tk.status_for(t, st)["level"]
+        if now_ == "bad":                                # 8.6.1: kept as a system issue until it works again, with what to check
+            problems.record(db, "SIP-DOWN", f"{t['name']} ({t['host']}:{t['port']} {t['transport']}): {tk.status_for(t, st)['text']}", key=t["name"])
+        elif now_ == "good":
+            problems.resolve(db, "SIP-DOWN", key=t["name"])
         if now_ == "bad" and before != "bad":
             mailer.alert(db, f"SIP trunk {t['name']} is down", "high", tk.status_for(t, st)["text"] + ". Calls use the next trunk in the failover order, if there is one.",
                          "/pbx#trunks", ref=f"trunk:{t['id']}")

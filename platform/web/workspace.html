@@ -73,6 +73,7 @@ table.t select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
 body{container-type:inline-size}@container (max-width:1280px){#vInbox,#vVoice{grid-template-columns:300px minmax(0,1fr)}#vInbox .side,#vVoice .vside{display:none}#vCamp{grid-template-columns:250px minmax(0,1fr)}}
 @media(max-width:900px){body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);height:auto}aside{height:auto}.shell{height:auto}.top{padding-right:18px}
  #vInbox,#vVoice{grid-template-columns:minmax(0,1fr);height:calc(100vh - 120px)}#vInbox.thread .list-col{display:none}#vInbox:not(.thread) .mid{display:none}}
+.cev .ce{border-left:0;border-top:1px solid var(--line);padding:8px 0;font-size:13.5px;display:flex;flex-direction:column;gap:2px}.cev .ce.new b{color:var(--warn-ink)}.cev .todo{color:var(--ink);font-weight:500}
 </style>
 </head>
 <body>
@@ -215,11 +216,19 @@ function drawSide(){
   const b=$('#vSide');if(!b)return;const c=vSideCust;
   b.innerHTML=`<div class="card"><h2>Customer</h2>${c?`<dl><dt>Name</dt><dd>${esc(c.name)}</dd><dt>ID</dt><dd>${esc(c.id)}</dd><dt>Phone</dt><dd>${esc(c.phone)}</dd><dt>Country</dt><dd>${esc(c.country)}</dd><dt>KYC</dt><dd>${esc(c.kyc)}</dd><dt>Account</dt><dd>${esc(c.account)}</dd><dt>Risk</dt><dd><span class="pill r-${esc(c.risk)}">${esc(c.risk)}</span></dd></dl>
    ${c.payouts&&c.payouts.length?`<h2 style="margin-top:10px">Recent payouts</h2><table class="t"><tbody>${c.payouts.map(p=>`<tr><td>${esc(ccTime.short(p.at))}</td><td><b>${esc(p.ref)}</b><br><span class="lim">${esc(p.channel)} · ${esc(p.provider)}</span></td><td class="n">${(+p.amount_usd).toLocaleString(undefined,{minimumFractionDigits:2})} USD</td><td>${esc(p.status)}</td></tr>`).join('')}</tbody></table>`:'<p class="lim">No payouts on record.</p>'}
+   <div id="custEv" class="cev" aria-live="polite"></div>
    <div class="row" style="margin-top:8px"><button class="sm ghost" data-w="clearCust">Clear</button></div>`
    :`<form id="custF" class="row"><input id="custQ" placeholder="Customer ID or phone" style="flex:1"><button class="sm">Find</button></form><div class="res" id="custRes"></div>`}</div>
    <div class="card"><h2>Transfer / payout lookup</h2><form id="lkF" class="row"><input id="lkRef" placeholder="Transfer reference" style="flex:1" pattern="[A-Za-z0-9]{1,30}" required><button class="sm">Check</button></form><div id="lkOut" style="margin-top:8px;font-size:13.5px"></div></div>
-   <div class="card"><h2>Ask the knowledge base</h2><form id="kbF" style="display:flex;flex-direction:column;gap:6px"><textarea id="kbQ" rows="2" placeholder="Question" required minlength="3"></textarea><button class="sm">Ask</button></form><div id="kbOut" style="margin-top:8px;font-size:13.5px"></div></div>`;
+   <div class="card"><h2>Ask the knowledge base</h2><form id="kbF" style="display:flex;flex-direction:column;gap:6px"><textarea id="kbQ" rows="2" placeholder="Question" required minlength="3"></textarea><button class="sm">Ask</button></form><div id="kbOut" style="margin-top:8px;font-size:13.5px"></div></div>`;  if(c&&c.id)custEvents(c.id);
 }
+/* 8.6.1: what changed on this customer's account lately, and what it means for this call */
+async function custEvents(id){const box=$('#custEv');if(!box)return;
+  try{const ev=await ccFetch('/api/customers/'+encodeURIComponent(id)+'/events');if($('#custEv')!==box)return;
+   if(!ev.length){box.innerHTML='';return}
+   box.innerHTML=`<h2 style="margin-top:10px">Recent changes</h2>${ev.slice(0,6).map(e=>`<div class="ce ${e.recent?'new':''}"><div><b>${esc(e.title)}</b> <span class="lim">${esc(ccTime.short(e.at))}${e.by&&e.by!=='system'?' · '+esc(e.by):''}</span></div>
+     <div class="lim">${esc(e.field)}: ${esc(e.before??'—')} › <b>${esc(e.after??'—')}</b></div>${e.what?`<div>${esc(e.what)}</div>`:''}${e.todo&&e.todo!=='No action needed.'?`<div class="todo">What to do: ${esc(e.todo)}</div>`:''}</div>`).join('')}`;
+  }catch(e){box.innerHTML=''}}
 
 /* ---------------- team (supervisors and managers) */
 function drawTeam(){

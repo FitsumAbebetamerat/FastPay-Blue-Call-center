@@ -134,6 +134,7 @@ def current_user(request: Request, db: Session = Depends(get_db), s: Settings = 
         raise HTTPException(428, {"change_password": "Change your temporary password first.", "password_expired": "Your password has expired. Choose a new one.",
                                   "mfa_setup": "Set up two-step sign-in first."}[b])
     request.state.session = data
+    db.info["user"] = user.full_name or user.username   # 8.6.1: who changed a customer's status (customer timeline)
     return user
 
 
@@ -148,13 +149,15 @@ def same_origin(request: Request) -> bool:
 def require(*roles: str):
     def dep(user: User = Depends(current_user)) -> User:
         if user.role not in roles:
-            raise HTTPException(403, "Your role can't use this")
+            raise HTTPException(403, f"Your role ({user.role}) can't do this: it needs {' or '.join(r for r in roles)}. Ask an administrator if your work needs it.")
         return user
     return dep
 
 
 def audit(db: Session, user: User | None, action: str, target: str | None = None, detail: str | None = None, ip: str | None = None):
     db.add(AuditLog(username=user.username if user else "anonymous", role=user.role if user else "-", action=action, target=target, detail=detail, ip=ip))
+    from . import updates                               # 8.6.1: changes that affect other people become updates for them
+    updates.on_audit(db, user, action, target, detail)
 
 
 # ---------- masking ----------

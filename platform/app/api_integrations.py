@@ -134,7 +134,7 @@ def _check_policy(section: str, v: dict, old: dict) -> dict:
 def test(section: str, request: Request, body: dict = Body(default={}), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     """Try the saved settings for real and say plainly what happened. Nothing personal is shown or logged."""
     t0 = time.monotonic()
-    ok, text = False, ""
+    ok, text, pre = False, "", None
     try:
         if section == "fastpay_connect":
             r = httpx.get(get_settings().adapter_url.rstrip("/") + "/v1/health", timeout=6)
@@ -152,6 +152,9 @@ def test(section: str, request: Request, body: dict = Body(default={}), user: Us
                 ok, text = True, "Connected: no customer with this number"
             elif res.get("_error"):
                 text = "Not connected: " + str(res["_error"])[:200]
+                pre = res.get("problem")
+            elif res.get("note"):
+                text = "Not connected: " + res["note"][:240]
             elif res.get("_multiple"):
                 ok, text = True, f"Connected: {res['_multiple']} customers share this number"
             else:
@@ -206,9 +209,24 @@ def test(section: str, request: Request, body: dict = Body(default={}), user: Us
         raise
     except httpx.HTTPError as e:
         text = f"Could not connect: {type(e).__name__}"
+        neterr = e
+    else:
+        neterr = None
+    # 8.6.1: a failed test says what it means, the likely causes and what to do next
+    from . import problems
+    prob = None
+    if not ok and text:
+        sysname = {"fastpay_connect": "fastpay_connect", "customer_api": "customer_api", "sms": "sms", "ai": "ai", "speech": "speech"}[section]
+        if section == "sms" and "switched off" in text.lower() or "isn't set up" in text.lower() or "no speech service" in text.lower() or "test stand-in" in text.lower():
+            prob = None
+        else:
+            code = problems.http_code(sysname, problems.status_of(Exception(text)), text, neterr)
+            prob = pre or problems.explain(code, text)
+    elif ok:
+        problems.resolve_any(db, [c for c, v in problems.C.items() if v[0] == section], by=user.full_name or user.username)
     audit(db, user, "integration_tested", section, ("ok" if ok else "failed") + ": " + text[:300], _ip(request))
     db.commit()
-    return {"ok": ok, "text": text, "ms": int((time.monotonic() - t0) * 1000)}
+    return {"ok": ok, "text": text, "ms": int((time.monotonic() - t0) * 1000), "problem": prob}
 
 
 @router.get("/integrations/sms/log")

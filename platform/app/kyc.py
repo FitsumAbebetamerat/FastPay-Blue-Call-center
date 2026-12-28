@@ -198,6 +198,12 @@ def run_lifecycle(db: Session, today: date | None = None) -> dict:
         if not recent:
             open_review(db, c, "edd", today + timedelta(days=30))
             edd += 1
+    if expired or due:                                  # 8.6.1: one plain summary for the leads instead of silence
+        from . import updates
+        parts = ([f"{expired} customer(s) now have expired KYC and can't send money until they renew"] if expired else []) + \
+                ([f"{due} customer(s) are due for a periodic KYC review"] if due else [])
+        updates.summary(db, "KYC changes today", "; ".join(parts) + ". Agents see it in the caller check and the customer's Recent changes. "
+                        "A KYC renewal campaign can call them (Outbound campaigns › Add from KYC).", roles=("supervisor", "manager", "admin", "compliance"), link="/campaigns")
     return {"documents_expired": expired, "periodic_reviews_opened": due, "edd_reviews_opened": edd}
 
 

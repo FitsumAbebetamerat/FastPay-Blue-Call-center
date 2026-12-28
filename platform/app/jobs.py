@@ -99,6 +99,9 @@ def _run_one(db, name: str):
             if not out.get("alerts"):
                 db.commit()
                 return out
+        elif name == "health":                    # 8.6.1: silent phone server, AI stopped or out of budget -> system issues
+            from . import problems
+            out = problems.check_health(db)
         elif name == "email_cleanup":
             from . import mailer
             out = {"attachments_removed": mailer.purge(db)}
@@ -115,7 +118,7 @@ def _run_one(db, name: str):
         return out
 
 
-SCHEDULE = [("spend", timedelta(seconds=15)), ("callbacks", timedelta(seconds=30)), ("ai_messages", timedelta(seconds=10)), ("campaigns", timedelta(minutes=5)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("spend", timedelta(seconds=15)), ("health", timedelta(minutes=1)), ("callbacks", timedelta(seconds=30)), ("ai_messages", timedelta(seconds=10)), ("campaigns", timedelta(minutes=5)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 

@@ -2,6 +2,26 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.6.1 — Problems explained, and Updates for everyone (28 Dec 2026)
+
+**Every problem says what happened and what to do.** When a connected system, a customer's status or a process fails, the person on screen gets a card with: what happened, which system, the likely causes, what to do step by step, who fixes it, and a reference to quote. It works on every page.
+- 34 problems are explained: Fastpay Connect (can't reach, sign-in refused, slow, transfer not found), FastPay's customer & KYC system (can't reach, sign-in refused, too slow, unreadable answer), text messages (sign-in, no credit, number can't receive, not sent), AI (no key, rate limit, not answering, budget used up, emergency stop), speech, email server (sign-in, can't reach, message refused), WhatsApp, Telegram, the email inbox, phone carriers (SIP trunk down or registration refused), a silent phone server, refused outside calls, a busy database, customers with expired KYC or a restricted account, and unexpected errors.
+- Everyday errors are clearer too: "Your role (agent) can't do this: it needs admin or manager. Ask an administrator if your work needs it." Form mistakes name the field and the limit ("Amount is too large (at most 5000)").
+- Unexpected errors never show a bare "Internal Server Error": the person gets a reference, and Admin › System issues has the technical detail for IT.
+- When FastPay's customer system is down, the caller check says so on the call, with a reference, and tells the agent to check identity fully.
+- Integration tests (System settings › Integrations › Test) now list the likely causes and what to do when a test fails. A test that falls back to Fast Blue CC's own records is reported as "Not connected".
+
+**Admin › System issues.** Problems with connected systems are kept as issues: one per problem, with how many times it happened, first and last time, what to do and the technical reason. They close by themselves when the system works again (or press "Mark as fixed"). The control centre shows the count of open issues. No customer data is kept in an issue: phone numbers and email addresses are removed from the technical detail. A catalogue of every explained problem is on the same page.
+
+**Updates (bell in the side menu, every page).** Each person sees what changed for them, with what it means and what to do:
+- Connected systems: the people who must act are told when a system stops working, and again when it works.
+- Customers: the agent on a call, in a conversation or calling back a customer is told at once when that customer's KYC, account or contact preferences change ("Account restricted: the customer you're helping (C-100231). No transfers or changes are possible. Follow the restricted-account script."). The nightly KYC run sends supervisors and managers a summary. Screening changes go to compliance only (no tipping-off).
+- Changes others made: your shift changed; you were added to or removed from a queue; a supervisor paused your calls; a conversation was given to you; a campaign started or paused; a new approved procedure; the AI emergency stop; settings, integrations, phone menu, calling rules and staff changes for supervisors, managers and administrators.
+- Tabs: All, Customers, Systems, Changes, Alerts. Important new updates also pop up briefly.
+- Workspace and Inbox customer panels show the customer's **Recent changes** (KYC, account, risk, consent, do not call) with what to do.
+
+**Under the hood.** New tables system_issues, customer_events and notice_reads; notices gain category, audience, person, link and details (migration 0015, PostgreSQL row-level security). A health job each minute watches the phone server, the AI emergency stop and the AI budget.
+
 ## 8.6.0 (28 December 2026): staff planning, outbound campaigns, AI agent on every channel, agent assist, AI safety limits
 
 **Staff planning** (Supervision and reports › Staff planning; supervisors, managers, administrators)

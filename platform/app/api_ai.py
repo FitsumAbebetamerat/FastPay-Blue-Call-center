@@ -140,7 +140,7 @@ def assist_reply(conversation_id: str = Body(..., embed=True), user: User = Depe
         out = ai.run(db, user.username, "copilot_v1", {"TRANSCRIPT": tr, "FACTS": _customer_facts(db, conv.customer_id), "KNOWLEDGE": kn})
     except ai.AiError as e:
         db.commit()
-        raise HTTPException(503, f"AI unavailable: {e}")
+        raise ai.http_error(e)
     out["safety"] = ai_safety.check_reply(db, out.get("suggested_reply") or "")
     out["sources"] = [{"id": k["id"], "doc": k["doc"]} for k in kn]
     db.commit()
@@ -168,7 +168,7 @@ def assist_call(uniqueid: str = Body(..., embed=True), user: User = Depends(STAF
         out = ai.run(db, user.username, "copilot_v1", {"TRANSCRIPT": tr, "FACTS": _customer_facts(db, cid), "KNOWLEDGE": kn})
     except ai.AiError as e:
         db.commit()
-        raise HTTPException(503, f"AI unavailable: {e}")
+        raise ai.http_error(e)
     out["sources"] = [{"id": k["id"], "doc": k["doc"]} for k in kn]
     out["intent"] = out.get("intent") or intent
     db.commit()
@@ -201,6 +201,6 @@ def assist_summary(uniqueid: str = Body("", embed=True), conversation_id: str = 
         out = ai.run(db, user.username, "summary_v1", {"TRANSCRIPT": tr[-60:]})
     except ai.AiError as e:
         db.commit()
-        raise HTTPException(503, f"AI unavailable: {e}")
+        raise ai.http_error(e)
     db.commit()
     return out

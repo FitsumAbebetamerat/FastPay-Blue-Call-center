@@ -51,7 +51,12 @@ async def overview(user: User = Depends(require("admin")), db: Session = Depends
     seen = st.get("at")
     pbx_live = bool(seen) and (datetime.utcnow() - datetime.fromisoformat(str(seen)[:19])).total_seconds() < 300 if seen else False
     zone = regional.tz(db)
+    from .models import SystemIssue
+    iss = list(db.scalars(select(SystemIssue).where(SystemIssue.status == "open")))
+    crit = sum(1 for i in iss if i.severity == "critical")
     checks = [
+        _chk("good" if not iss else ("bad" if crit else "warn"), "No open system issues" if not iss else
+             f"{len(iss)} open system issue(s){f', {crit} critical' if crit else ''}: see what to do", "/admin#issues"),
         _chk("good" if pbx_live else "bad", "Phone server connected" if pbx_live else "Phone server hasn't reported in the last 5 minutes", "/pbx#start"),
         _chk("good" if tl and "bad" not in tstat else ("warn" if tl else "bad"),
              f"{len(tl)} SIP carrier(s): {sum(1 for x in tstat if x == 'good')} working" if tl else "No SIP carrier yet: calls can't reach customers", "/pbx#trunks"),

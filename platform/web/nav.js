@@ -5,7 +5,7 @@
   const ROLE = {agent:'Agent', supervisor:'Supervisor', manager:'Manager', compliance:'Compliance officer', admin:'Administrator', office:'Office'};
   window.ccFetch = (url, opt = {}) => fetch(url, {...opt, credentials:'same-origin', headers:{'X-Requested-With':'cc-web', ...(opt.body ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})}})
     .then(async r => { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('signed out'); }
-      const j = await r.json().catch(() => ({})); if (!r.ok) { if (opt.method && opt.method !== 'GET') document.dispatchEvent(new CustomEvent('cc-save-failed', {detail: {url, error: j.error || j.message}})); throw Object.assign(new Error(j.error || j.message || ('Error ' + r.status)), {status:r.status}); }
+      const j = await r.json().catch(() => ({})); if (!r.ok) { if (opt.method && opt.method !== 'GET') document.dispatchEvent(new CustomEvent('cc-save-failed', {detail: {url, error: j.error || j.message}})); const msg = j.problem && window.ccProblemText ? window.ccProblemText(j.problem) : (j.error || j.message || ('Error ' + r.status)); throw Object.assign(new Error(typeof msg === 'string' ? msg : JSON.stringify(msg)), {status:r.status, problem:j.problem}); }
       if (opt.method && opt.method !== 'GET') document.dispatchEvent(new CustomEvent('cc-saved', {detail: {url}}));
       return j; });
   const css = `.ccnav{border-bottom:1px solid var(--line,#e2e6ec);padding:0 10px 14px;margin-bottom:4px;font-size:13px}
@@ -31,6 +31,7 @@
     }
     box.innerHTML = `<div class="who"><span style="display:flex;gap:10px;align-items:center"><span class="av">${esc(initials)}</span><span><b>${esc(C.user.name)}</b><span>${esc(ROLE[C.user.role] || C.user.role)}</span></span></span><button type="button" class="ghost menu" aria-expanded="false">Menu</button></div>` +
       `<div class="links">${links}<div class="ccgrp"><a href="/account" class="${C.current === '/account' ? 'on' : ''}">My account</a><a href="/logout" class="out">Sign out</a></div></div>`;
+    if (window.ccUpdates) { const sp = document.createElement('span'); sp.style.cssText = 'display:flex;gap:8px;align-items:center;margin-left:auto'; box.querySelector('.who').append(sp); sp.append(box.querySelector('.menu')); window.ccUpdates.mount(sp); }
     box.querySelector('.menu').addEventListener('click', e => { const o = box.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o)); });
     const brand = document.querySelector('aside .brandbox');
     if (brand) brand.after(box); else document.body.prepend(box);

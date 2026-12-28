@@ -198,7 +198,7 @@ def test_customer_api_down_falls_back_to_local_records():
     customer_api.clear_cache()
     with dbm._Session() as db:
         c = customer_api.lookup(db, PHONE, use_cache=False)
-        assert c and c.get("source") == "platform" and c.get("first_name") == "Abebe" and "didn't answer" in c.get("note", "")
+        assert c and c.get("source") == "platform" and c.get("first_name") == "Abebe" and "can't be reached" in c.get("note", "") and "ref " in c["note"]
         assert caller_check.evaluate(db, PHONE, {"verified": True})["light"] in ("green", "amber")
     t = s.post("/api/integrations/customer_api/test", json={"phone": PHONE})
     assert t.status_code == 200 and "Abebe" not in t.text and "1988" not in t.text      # nothing personal in the test result

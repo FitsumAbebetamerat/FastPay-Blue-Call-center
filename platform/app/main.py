@@ -25,6 +25,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi import BackgroundTasks, Body, Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy import case, func, select, text
@@ -36,6 +38,7 @@ from .db import Base, get_db
 from .models import TENANT, Call, Case, Customer, ServiceRequest, TransferSnapshot, User
 from .reports import FACE, FINAL, REPORTS, pct, to_csv
 from . import access
+from . import problems, updates
 from . import telephony
 from . import tenants
 from . import regional, settings_store
@@ -134,9 +137,11 @@ app.include_router(api_integrations)
 from .api_wfm import router as api_wfm  # noqa: E402  (8.6)
 from .api_campaigns import router as api_campaigns  # noqa: E402
 from .api_ai import router as api_ai  # noqa: E402
+from .api_updates import router as api_updates  # noqa: E402
 app.include_router(api_wfm)
 app.include_router(api_campaigns)
 app.include_router(api_ai)
+app.include_router(api_updates)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -176,7 +181,38 @@ async def http_errors(request: Request, exc: HTTPException):
         return RedirectResponse("/account", 303) if wants_html else JSONResponse({"error": exc.detail, "fix": "/account"}, 428)
     if wants_html and exc.status_code == 403:
         return HTMLResponse(page_shell("No access", f"<h1>You don't have access to this page</h1><p>{exc.detail}</p><p><a href='/'>Go to your home page</a></p>"), 403)
-    return JSONResponse({"error": exc.detail}, exc.status_code)
+    d = exc.detail
+    if isinstance(d, dict) and d.get("title") and d.get("code"):        # 8.6.1: an explained problem (app/problems.py)
+        if wants_html:
+            body = (f"<h1>{html_escape(d['title'])}</h1><p>{html_escape(d['what'])}</p><h2>What to do</h2><ol>" + "".join(f"<li>{html_escape(f)}</li>" for f in d["fixes"]) +
+                    "</ol>" + (f"<p>Reference: <b>{html_escape(d['ref'])}</b></p>" if d.get("ref") else "") + "<p><a href='/'>Go to your home page</a></p>")
+            return HTMLResponse(page_shell(d["title"], body), exc.status_code)
+        return JSONResponse({"error": d["message"], "problem": d}, exc.status_code)
+    return JSONResponse({"error": d, "problem": problems.plain(exc.status_code, d, request.url.path)}, exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def field_errors(request: Request, exc: RequestValidationError):
+    p = problems.validation(exc.errors())
+    return JSONResponse({"error": p["message"], "problem": p, "detail": jsonable_encoder(exc.errors())}, 422)
+
+
+@app.exception_handler(Exception)
+async def unexpected_errors(request: Request, exc: Exception):
+    """8.6.1: an unexpected error is recorded with a reference (Admin › System issues) and explained, never a bare 'Internal Server Error'."""
+    log.exception("unexpected error on %s %s", request.method, request.url.path)
+    p = problems.explain("PLATFORM-ERROR")
+    try:
+        with dbm.system_session() as db:
+            host_tenant(db, request)
+            code = "PLATFORM-BUSY" if "database is locked" in str(exc) or "could not serialize" in str(exc) else "PLATFORM-ERROR"
+            p = problems.record(db, code, f"{type(exc).__name__} on {request.method} {request.url.path}: {str(exc)[:300]}", key=request.url.path[:80])
+            db.commit()
+    except Exception:  # noqa: BLE001
+        log.exception("could not record the unexpected error")
+    if "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/"):
+        return HTMLResponse(page_shell(p["title"], f"<h1>{p['title']}</h1><p>{p['what']}</p><p>Reference: <b>{p.get('ref') or '-'}</b></p><p><a href='/'>Go to your home page</a></p>"), 500)
+    return JSONResponse({"error": p["message"], "problem": p}, 500)
 
 
 # ------------------------------------------------------------------ health
@@ -239,7 +275,7 @@ def login_page(request: Request, s: Settings = Depends(get_settings), db: Sessio
     html = regional.apply((WEB / "login.html").read_text(), db, "Sign in")
     demo = "" if s.is_production or not s.seed_demo_data else '<p class="demo">Demo sign-ins: <b>agent</b>, <b>supervisor</b>, <b>manager</b>, <b>compliance</b>, <b>admin</b>. Password: ask your administrator (set by CC_DEMO_PASSWORD).</p>'
     html = html.replace("</head>", f"<script>window.CC=Object.assign(window.CC||{{}},{{lang:'{lang}',dir:'{i18n.LANGUAGES[lang]['dir']}'}});</script>"
-                                   "<script src='/static/i18n.js'></script><link rel='stylesheet' href='/static/ui.css?v=850'></head>", 1)
+                                   "<script src='/static/i18n.js'></script><link rel='stylesheet' href='/static/ui.css?v=861'></head>", 1)
     return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", html_escape(regional.brand(db)["short"])))
 
 
@@ -373,8 +409,8 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
         lang = i18n.lang_of(db, user)
         boot |= {"lang": lang, "dir": i18n.LANGUAGES[lang]["dir"]}
         html = regional.apply(html, db, PAGE_LABELS[path])
-        inject = ("<link rel='stylesheet' href='/static/ui.css?v=850'>" + regional.boot_script(db, boot)
-                  + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
+        inject = ("<link rel='stylesheet' href='/static/ui.css?v=861'>" + regional.boot_script(db, boot)
+                  + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/updates.js?v=861'></script><script src='/static/nav.js?v=861' defer></script>"
                   + "<script src='/static/i18n.js'></script>")
     if path in PHONE_PAGES and user.role in PHONE_ROLES:   # Fast Blue CC phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
@@ -561,7 +597,7 @@ def nav_js():
 
 
 PHONE_PAGES = {"/workspace", "/inbox", "/agent", "/supervisor", "/switchboard", "/manager", "/compliance", "/phone", "/pbx"}
-STATIC_JS = {"phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js", "ui.css", "kit.css"}
+STATIC_JS = {"updates.js", "phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js", "ui.css", "kit.css"}
 
 
 @app.get("/static/i18n/{lang}.json", include_in_schema=False)
@@ -851,9 +887,27 @@ async def fastpay_proxy(path: str, request: Request, user: User = Depends(curren
     try:
         async with httpx.AsyncClient(timeout=s.adapter_timeout_seconds) as client:
             r = await client.request(request.method, f"{s.adapter_url.rstrip('/')}/{path}", params=request.query_params, content=body, headers=headers)
-    except httpx.HTTPError:
-        return JSONResponse({"code": "ADAPTER_UNREACHABLE", "message": "The FastPay adapter isn't answering. Tell IT."}, 503)
+    except httpx.HTTPError as e:
+        p = problems.record(db, "FPC-UNREACHABLE", f"{type(e).__name__}: {str(e)[:200]} ({s.adapter_url})")
+        db.commit()
+        return JSONResponse({"code": "ADAPTER_UNREACHABLE", "message": p["message"], "error": p["message"], "problem": p}, 503)
     if request.method == "POST":
         audit(db, user, "fastpay_request", path[:80], f"status {r.status_code}")
-        db.commit()
-    return Response(r.content, r.status_code, media_type=r.headers.get("content-type", "application/json"))
+    out = r.content
+    if r.status_code >= 400:                            # 8.6.1: FastPay's error, explained for the agent
+        try:
+            j = r.json()
+        except ValueError:
+            j = {}
+        up = {"FASTPAY_AUTH_FAILED": "FPC-AUTH", "FASTPAY_UNAVAILABLE": "FPC-UNAVAILABLE", "NOT_FOUND": "FPC-NOT-FOUND", "NOT_PROVIDED_BY_FASTPAY_CONNECT": "FPC-NOT-PROVIDED"}
+        code = up.get(j.get("code")) if isinstance(j, dict) else None
+        if code:
+            detail = f"{j.get('code')}: {j.get('message', '')} (FastPay request {j.get('requestId') or '-'}, upstream {j.get('upstream') or '-'})"
+            p = problems.record(db, code, detail) if code in ("FPC-AUTH", "FPC-UNAVAILABLE") else problems.explain(code, detail)
+            out = json.dumps({**j, "error": p["message"], "problem": {**p, "fastpay_request": j.get("requestId")}}).encode()
+    elif path.startswith("v1/"):
+        problems.resolve(db, "FPC-UNREACHABLE")
+        problems.resolve(db, "FPC-AUTH")
+        problems.resolve(db, "FPC-UNAVAILABLE")
+    db.commit()
+    return Response(out, r.status_code, media_type=r.headers.get("content-type", "application/json"))

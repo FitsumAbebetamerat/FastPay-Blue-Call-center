@@ -78,3 +78,6 @@ button.callbtn{background:var(--wa);border-color:var(--wa)}
 [hidden]{display:none!important}
 @media(min-width:1281px){.compose{padding-right:84px}}   /* keep Send clear of the browser phone's corner card */
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+
+/* 8.6.1 recent changes on the customer's account */
+.cev h3{font-size:13px;margin:12px 0 4px;color:var(--mute)}.cev .ce{border-top:1px solid var(--line);padding:7px 0;font-size:13px;display:flex;flex-direction:column;gap:2px}.cev .ce.new b{color:var(--warn-ink)}

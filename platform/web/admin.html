@@ -111,6 +111,12 @@ pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;paddin
 .ovhead{display:flex;justify-content:space-between;align-items:start;gap:12px}.okc{color:light-dark(#067647,#47cd89)}
 .hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px;margin:12px 0 18px}
 .hc{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-decoration:none;color:var(--ink);font-size:14px}
+.iss{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;background:var(--panel)}.iss header{display:flex;gap:12px;align-items:flex-start}.iss header>div{flex:1}
+.iss h3{margin:0;font-size:16px}.iss header p{margin:2px 0 0;font-size:13px}.iss h4{margin:8px 0 4px;font-size:13px;color:var(--mute)}.iss ol,.iss ul{margin:0;padding-left:20px}.iss li{margin:2px 0}
+.iss .sv{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;background:var(--warn-bg);color:var(--warn-ink)}.iss.critical .sv{background:var(--bad-bg);color:var(--bad-ink)}.iss.info .sv{background:var(--hover);color:var(--mute)}
+.iss.critical.open{border-color:color-mix(in srgb,#d92d20 45%,var(--line))}.iss.resolved{opacity:.75}.iss pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin:6px 0 0}
+.isempty{border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center}.isempty p{margin:6px 0 0}details.cat{margin-top:18px}details.cat table{margin-top:8px}
+.seg{display:flex;gap:4px}.seg .on{background:var(--tint,#e8effd);color:var(--brand)}
 .hc:hover{border-color:var(--brand)}.hc .dot{width:10px;height:10px;border-radius:50%;flex:none;background:#12b76a}.hc.warn .dot{background:#f79009}.hc.bad .dot{background:#d92d20}
 .hc.bad{background:color-mix(in srgb,#d92d20 6%,var(--panel))}.hc span:nth-child(2){flex:1}.hc .go{color:var(--brand);font-size:13px;font-weight:600}
 .ovk{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:8px}.ovk div{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -149,7 +155,7 @@ h3.ovg{margin:22px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:
 <div class="toast" id="toast" role="status"></div>
 <script>
 {
-const TABS=[['overview','Control centre'],['calling','Calling policy & spend'],['modules','Modules'],['priorities','Priorities & SLA'],['calendar','Working calendar'],['phases','Phases & days'],['reviews','KYC review periods'],['approvals','Human approvals'],['routing','Call routing'],['apisetup','API setup'],['log','Change log & export']];
+const TABS=[['overview','Control centre'],['issues','System issues'],['calling','Calling policy & spend'],['modules','Modules'],['priorities','Priorities & SLA'],['calendar','Working calendar'],['phases','Phases & days'],['reviews','KYC review periods'],['approvals','Human approvals'],['routing','Call routing'],['apisetup','API setup'],['log','Change log & export']];
 const PR=['P1','P2','P3','P4'];
 const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DEF=()=>({
@@ -349,6 +355,12 @@ const AREAS=[
  ['Reports',[['Call centre activity','Queues, agents, hours, call log, spend, messaging, cases: Excel, PDF, email, share link','/activity'],['All reports & schedules','Every report, scheduled emails','/manager']]],
  ['System',[['Time zone, currency & branding','Clock (GMT offset), currency, language, product name, logo, colours','/settings#general'],['Languages','Interface, email and voice languages','/settings#languages'],
    ['Fastpay Connect API','Connect the contact center to FastPay','/settings#integrations-fastpay_connect'],['Service levels & calendar','Priorities, SLA clock, working days','#priorities'],['Call routing & AI','When the AI answers and when a person does','#routing'],['Change log & export','Configuration history, JSON export','#log']]]];
+let IS=null;
+const isLoad=async(view)=>{view=view||IS?.view||'open';try{const r=await ccFetch('/api/system-issues?status='+view);IS={...r,view};if(tab==='issues')render()}catch(e){const m=$('#main');if(m&&tab==='issues')m.innerHTML=`<p class="warn">${esc(e.message)}</p>`}};
+document.addEventListener('click',async e=>{if(tab!=='issues')return;const v=e.target.closest('[data-isv]');if(v){IS=null;isLoad(v.dataset.isv);return}
+ const b=e.target.closest('[data-resolve]');if(b){const id=b.closest('[data-id]').dataset.id;b.disabled=true;try{await ccFetch(`/api/system-issues/${id}/resolve`,{method:'POST',body:'{}'});isLoad()}catch(err){b.disabled=false;toast(err.message)}}});
+document.addEventListener('toggle',async e=>{if(!e.target.matches?.('details.cat')||!e.target.open)return;const el=$('#isCat');if(el.dataset.done)return;
+ const c=await ccFetch('/api/system-issues/catalogue');el.dataset.done=1;el.innerHTML=`<table><thead><tr><th>Code</th><th>System</th><th>Problem</th><th>What to do first</th><th>Who</th></tr></thead><tbody>${c.map(p=>`<tr><td>${esc(p.code)}</td><td>${esc(p.system_name)}</td><td><b>${esc(p.title)}</b><br><span class="mute">${esc(p.what)}</span></td><td>${esc(p.fixes[0]||'')}</td><td>${esc(p.who)}</td></tr>`).join('')}</tbody></table>`},true);
 const ovLoad=async()=>{try{OV=await ccFetch('/api/admin/overview');if(tab==='overview')render()}catch(e){const m=$('#main');if(m&&tab==='overview')m.innerHTML=`<p class="warn">${esc(e.message)}</p>`}};
 const ovView=()=>{if(!OV){ovLoad();return '<p class="mute">Loading the control centre…</p>'}const o=OV,L=o.live,C2=o.counts,bad=o.checks.filter(c=>c.state!=='good').length;
  return `<div class="ovhead"><div><h2>System health</h2><p class="mute">${esc(o.product)} ${esc(o.version)} · ${esc(o.zone==='UTC'?'GMT':o.zone)} · ${esc(o.currency)} · ${bad?`<b class="warn">${bad} item(s) need attention</b>`:'<b class="okc">Everything looks good</b>'}</p></div><button class="ghost" id="ovRefresh">Refresh</button></div>
@@ -358,6 +370,16 @@ const ovView=()=>{if(!OV){ovLoad();return '<p class="mute">Loading the control c
  <h3 class="ovg">Latest changes</h3><div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>On</th></tr></thead><tbody>${o.recent.map(a=>`<tr><td>${esc(window.ccTime?ccTime.dt(a.at):a.at)}</td><td>${esc(a.who)}</td><td>${esc(a.action.replace(/_/g,' '))}</td><td>${esc(a.target)}</td></tr>`).join('')||'<tr><td colspan="4" class="mute">Nothing yet.</td></tr>'}</tbody></table></div>`};
 const V={
  overview:ovView,
+ issues:()=>{if(!IS){isLoad();return '<p class="mute">Loading system issues…</p>'}const L=IS.items;
+  const card=i=>`<article class="iss ${esc(i.severity)} ${i.status}" data-id="${i.id}"><header><span class="sv">${i.severity==='critical'?'Critical':i.severity==='warning'?'Warning':'Info'}</span><div><h3>${esc(i.title)}${i.key?` <span class="mute">· ${esc(i.key)}</span>`:''}</h3>
+   <p class="mute">${esc(i.system_name)} · first ${esc(ccTime.dt(i.first_seen))} · last ${esc(ccTime.dt(i.last_seen))} · ${i.count} time${i.count===1?'':'s'} · ref <b>${esc(i.ref)}</b>${i.status==='resolved'?` · resolved ${esc(ccTime.dt(i.resolved_at))} by ${esc(i.resolved_by)}`:''}</p></div>
+   ${i.status==='open'?'<button class="ghost" data-resolve>Mark as fixed</button>':''}</header>
+   <p>${esc(i.what)}</p><div class="grid2"><div><h4>What to do</h4><ol>${i.fixes.map(f=>`<li>${esc(f)}</li>`).join('')}</ol><p class="mute">Who fixes it: <b>${esc(i.who)}</b></p></div><div><h4>Likely causes</h4><ul>${i.causes.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div></div>
+   ${i.detail?`<details><summary>Technical details (for IT)</summary><pre>${esc(i.detail)}</pre></details>`:''}</article>`;
+  return `<div class="ovhead"><div><h2>System issues</h2><p class="mute">Problems with connected systems, kept until they work again. Each says what happened, what to do and who should do it. They close by themselves when the system works again; mark one as fixed if you solved it another way.</p></div>
+   <div class="seg" role="group" aria-label="Show">${[['open','Open'],['resolved','Resolved'],['all','All']].map(([k,l])=>`<button type="button" class="ghost ${IS.view===k?'on':''}" data-isv="${k}" aria-pressed="${IS.view===k}">${l}${k==='open'?` (${IS.open})`:''}</button>`).join('')}</div></div>
+   ${L.length?L.map(card).join(''):`<div class="isempty"><b>${IS.view==='open'?'No open issues':'Nothing here'}</b><p class="mute">${IS.view==='open'?'Every connected system answered normally. When one fails, it appears here with what to do, and the people who must act are told in Updates.':'Issues from the last weeks appear here.'}</p></div>`}
+   <details class="cat"><summary>Every problem Fast Blue CC can explain (${IS.catalogue})</summary><div id="isCat" class="mute">Open to load…</div></details>`},
 modules(){const iss=issues();return `<h2>Modules</h2><p class="mute">Switch modules on or off for this deployment, then set each one's priority and delivery phase. Modules marked “core” stay on because security, audit and access control depend on them.</p>
  ${iss.length?`<div class="alert">${iss.map(i=>`<div class="warn">${esc(i)}</div>`).join('')}</div>`:''}
  <table class="stack"><thead><tr><th>On</th><th>Module</th><th>Priority</th><th>Phase</th><th>Depends on</th><th>Owner</th></tr></thead><tbody>

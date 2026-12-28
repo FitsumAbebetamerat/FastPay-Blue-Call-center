@@ -640,6 +640,57 @@ class Notice(Tenanted, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     acknowledged_by: Mapped[str | None] = mapped_column(String(80))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # 8.6.1: updates for everyone (Updates in the side menu): who it's for, what kind, where to go, what to do
+    category: Mapped[str | None] = mapped_column(String(12))            # alert (8.4.7 kinds) | system | customer | change
+    audience: Mapped[str | None] = mapped_column(String(80))            # roles, comma separated; None = supervisors, managers, administrators
+    user_id: Mapped[int | None] = mapped_column(Integer, index=True)    # for one person only
+    link: Mapped[str | None] = mapped_column(String(200))
+    details: Mapped[dict | None] = mapped_column(JSON)                  # {"fixes": [...], "causes": [...], "before": …, "after": …, "ref": …}
+
+
+class NoticeRead(Tenanted, Base):
+    __tablename__ = "notice_reads"
+    __table_args__ = (Index("ix_notice_read", "user_id", "notice_id", unique=True),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    user_id: Mapped[int] = mapped_column(Integer)
+    notice_id: Mapped[int] = mapped_column(Integer)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SystemIssue(Tenanted, Base):
+    """8.6.1: a problem with a connected system, kept until the system works again (Admin › System issues). No customer data."""
+    __tablename__ = "system_issues"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    code: Mapped[str] = mapped_column(String(30), index=True)
+    key: Mapped[str] = mapped_column(String(80), default="")            # e.g. the carrier's name
+    system: Mapped[str] = mapped_column(String(20))
+    severity: Mapped[str] = mapped_column(String(10))
+    ref: Mapped[str] = mapped_column(String(8), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)   # open | resolved
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    detail: Mapped[str | None] = mapped_column(Text)                    # the technical reason, for IT
+    context: Mapped[dict | None] = mapped_column(JSON)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolved_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class CustomerEvent(Tenanted, Base):
+    """8.6.1: what changed on a customer's account and when (KYC, account, risk, consent, do-not-call), shown to staff with
+    what it means for the next call. Screening changes are visible to compliance only (no tipping-off)."""
+    __tablename__ = "customer_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    customer_id: Mapped[str] = mapped_column(String(20), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    field: Mapped[str] = mapped_column(String(30))
+    old: Mapped[str | None] = mapped_column(String(60))
+    new: Mapped[str | None] = mapped_column(String(60))
+    by: Mapped[str | None] = mapped_column(String(80))
+    audience: Mapped[str] = mapped_column(String(12), default="staff")  # staff | compliance
 
 
 class AgentChat(Tenanted, Base):

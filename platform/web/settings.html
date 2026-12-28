@@ -137,6 +137,7 @@ details.adv>summary::before{content:"▸ ";display:inline-block;transition:trans
 .itile .chip{align-self:flex-start}.igrid h3{grid-column:1/-1;margin:10px 0 -4px;font-size:14px;color:var(--mute);font-weight:600}
 @media(max-width:900px){.navgrp{display:contents}#tabs .navgrp a.sub{padding:8px 12px;flex:none}#tabs .navgrp a.sub i{margin-left:8px}.savebar{margin:8px -16px -16px;padding:12px 16px}}
 .smslog{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.smslog th,.smslog td{text-align:left;padding:7px 8px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}.smslog td small{display:block;color:var(--mute)}
+.result .why{margin-top:8px;font-weight:400;color:var(--ink)}.result .why p{margin:2px 0 6px}.result .why h4{margin:6px 0 2px;font-size:12.5px;color:var(--mute)}.result .why ol,.result .why ul{margin:0;padding-left:20px}
 </style>
 <style>
 .form2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;margin:14px 0}
@@ -656,7 +657,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('[data-int]');if
 document.addEventListener('click',e=>{const b=e.target.closest('[data-itest]');if(!b)return;const f=b.closest('[data-int]'),k=f.dataset.int,inp=f.querySelector('[data-tin]'),out=f.querySelector('[data-ires]'),body={};
  if(dirty[k]){out.className='result bad';out.textContent='Save your changes first: the test uses the saved settings.';return}
  if(inp)body[P[k].test.field]=inp.value;b.disabled=true;const t=b.textContent;b.textContent='Testing…';out.className='result';out.textContent='';
- ccFetch(`/api/integrations/${k}/test`,{method:'POST',body:JSON.stringify(body)}).then(r=>{out.className='result '+(r.ok?'ok':'bad');out.textContent=`${r.ok?'Working':'Not working'}: ${r.text} (${r.ms} ms)`;if(k==='sms')logLoad()})
+ ccFetch(`/api/integrations/${k}/test`,{method:'POST',body:JSON.stringify(body)}).then(r=>{out.className='result '+(r.ok?'ok':'bad');out.textContent=`${r.ok?'Working':'Not working'}: ${r.text} (${r.ms} ms)`;if(r.problem){const p=r.problem,ul=a=>a.map(x=>`<li>${esc(x)}</li>`).join('');out.insertAdjacentHTML('beforeend',`<div class="why"><b>${esc(p.title)}</b><p>${esc(p.what)}</p><h4>What to do</h4><ol>${ul(p.fixes)}</ol><h4>Likely causes</h4><ul>${ul(p.causes)}</ul></div>`)}if(k==='sms')logLoad()})
   .catch(err=>{out.className='result bad';out.textContent=err.message}).finally(()=>{b.disabled=false;b.textContent=t})});
 document.addEventListener('cc-cancel',e=>{const f=e.detail.save.closest('[data-int]');if(!f)return;e.preventDefault();const k=f.dataset.int;renderPage(k);const nf=document.querySelector(`#integrations-${k} form`);state(nf,'Changes discarded')});
 addEventListener('beforeunload',e=>{if(Object.values(dirty).some(Boolean)){e.preventDefault();e.returnValue=''}});

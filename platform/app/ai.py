@@ -18,8 +18,10 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
-from . import settings_store
+from . import problems, settings_store
 from .models import AiCallLog
+
+AI_CODES = ("AI-KEY", "AI-LIMIT", "AI-UNAVAILABLE")
 
 SYSTEM_BASE = ("You assist staff of a regulated money-transfer company. Use ONLY the information given in the input. "
                "Never invent transaction statuses, fees, exchange rates, names or policy. Never ask customers for PINs, passwords or one-time codes. "
@@ -57,7 +59,14 @@ PROMPTS = {
 
 
 class AiError(Exception):
-    pass
+    problem: dict | None = None
+
+
+def http_error(e: Exception):
+    """The answer for the person on screen: the explained problem when there is one."""
+    from fastapi import HTTPException
+    p = getattr(e, "problem", None)
+    return HTTPException(503, p) if p else HTTPException(503, f"AI isn't available for this: {e}")
 
 
 # ------------------------------------------------------------------ providers
@@ -188,7 +197,11 @@ def run(db: Session, username: str, prompt: str, payload: dict[str, Any]) -> dic
         log.latency_ms = int((time.monotonic() - t0) * 1000)
         db.add(log)
         db.flush()
-        raise AiError(str(e))
+        err = AiError(str(e))
+        if "JSON" not in str(e):                         # 8.6.1: a provider problem is explained and kept as a system issue
+            err.problem = problems.record(db, problems.http_code("ai", problems.status_of(e), str(e)), f"{prov.name}: {str(e)[:300]}")
+        raise err
+    problems.resolve_any(db, AI_CODES)
     # ---- grounding checks
     allowed = {f["id"] for f in payload.get("FACTS", [])} | {k["id"] for k in payload.get("KNOWLEDGE", [])} | {k["id"] for k in payload.get("EXCERPTS", [])}
     dropped = 0

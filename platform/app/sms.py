@@ -10,8 +10,10 @@ import re
 import httpx
 from sqlalchemy.orm import Session
 
-from . import integrations
+from . import integrations, problems
 from .models import SmsMessage
+
+SMS_CODES = ("SMS-AUTH", "SMS-BALANCE", "SMS-FAILED")
 
 E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
@@ -95,7 +97,12 @@ def send(db: Session, to: str, text: str, purpose: str, secret_text: bool = Fals
     try:
         log.provider_id = _send(c, integrations.secret(db, "sms", "api_key"), to, text[:459])[:80]
         log.status = "sent"
+        problems.resolve_any(db, SMS_CODES)
         return True
     except (SmsError, httpx.HTTPError, ValueError, KeyError) as e:
-        log.status, log.error = "failed", (str(e) if not secret_text else type(e).__name__)[:200]
+        raw = str(e) if not secret_text else type(e).__name__
+        code = problems.http_code("sms", problems.status_of(e), str(e))
+        if code != "SMS-NUMBER":                       # one bad number is not a system problem
+            problems.record(db, code, f"{c.get('provider')}: {raw[:300]}")
+        log.status, log.error = "failed", f"{problems.C[code][2]}: {raw}"[:200]
         return False

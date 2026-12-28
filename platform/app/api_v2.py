@@ -655,7 +655,7 @@ def _ai(db, user, prompt, payload):
         out = ai.run(db, user.username, prompt, payload)
     except ai.AiError as e:
         db.commit()
-        raise HTTPException(503, f"AI unavailable: {e}")
+        raise ai.http_error(e)
     db.commit()
     return out
 

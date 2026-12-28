@@ -22,7 +22,7 @@ from xml.sax.saxutils import escape
 import httpx
 from sqlalchemy.orm import Session
 
-from . import settings_store
+from . import problems, settings_store
 
 
 class SpeechNotConnected(Exception):
@@ -94,6 +94,7 @@ def stt(db: Session, audio_wav: bytes, language: str, client: httpx.Client | Non
         j = r.json()
         return {"text": str(j.get("text", "")), "confidence": float(j.get("confidence", 0)), "provider": "http", "status": "Success"}
     except (httpx.HTTPError, ValueError) as e:
+        problems.record(db, problems.http_code("speech", problems.status_of(e)), f"speech-to-text {language}: {type(e).__name__} {str(e)[:200]}")
         raise SpeechNotConnected(f"Speech-to-text for {language} failed: {type(e).__name__}")
     finally:
         if own:
@@ -122,6 +123,7 @@ def tts(db: Session, text: str, language: str, client: httpx.Client | None = Non
         r.raise_for_status()
         return {"audio": r.content, "format": "wav-8k-pcm16", "provider": p}
     except httpx.HTTPError as e:
+        problems.record(db, problems.http_code("speech", problems.status_of(e)), f"text-to-speech {language}: {type(e).__name__} {str(e)[:200]}")
         raise SpeechNotConnected(f"Text-to-speech for {language} failed: {type(e).__name__}")
     finally:
         if own:

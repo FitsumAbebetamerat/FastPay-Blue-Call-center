@@ -140,7 +140,8 @@ def emergency_alert(body: dict = Body(...), db: Session = Depends(get_db)):
 # ------------------------------------------------------------------ notices (Workspace)
 @router.get("/workspace/notices")
 def notices(user: User = Depends(require(*LEADS)), db: Session = Depends(get_db)):
-    rows = db.scalars(select(Notice).where(Notice.created_at >= datetime.utcnow() - timedelta(days=2)).order_by(Notice.id.desc()).limit(50))
+    rows = db.scalars(select(Notice).where(Notice.created_at >= datetime.utcnow() - timedelta(days=2),
+                                     (Notice.category.is_(None)) | (Notice.category == "alert")).order_by(Notice.id.desc()).limit(50))
     return {"notices": [{"id": n.id, "kind": n.kind, "severity": n.severity, "title": n.title, "body": n.body,
                          "at": n.created_at.isoformat() + "Z", "acknowledged_by": n.acknowledged_by} for n in rows]}
 
