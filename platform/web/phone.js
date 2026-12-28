@@ -53,7 +53,7 @@
 
   let cfg = null, ua = null, sess = null, regState = 'off', callInfo = null, popData = null, started = 0, timer = null, open = false, muted = false, held = false,
       ringTone = null, error = '', view = 'main', transferTo = '', mine = null, dialVal = '', parkSlot = '1';
-  open = store.get('open') !== '0';
+  open = store.get('open') === null ? !matchMedia('(max-width: 900px)').matches : store.get('open') !== '0';   // 8.5: folded at first on phones
   let chat = {unread: 0, messages: []}, chatSeen = 0, chatDraft = '', ackRed = false;                                  // the phone sidebar stays as the person left it
   const audio = new Audio(); audio.autoplay = true;
   // The phone lives in its own shadow DOM: page styles can't reach it and its styles can't leak into the page.
@@ -329,7 +329,7 @@
   const loadChat = () => ccFetch('/api/chat/mine', {headers: {'X-CC-Background': '1'}}).then(d => {
       const last = d.messages.length ? d.messages[d.messages.length - 1].id : 0;
       const fresh = d.unread && last !== chatSeen; chat = d;
-      if (fresh) { chatSeen = last; if (!open) { open = true; store.set('open', '1'); } }
+      if (fresh) { chatSeen = last; if (!open && !matchMedia('(max-width: 900px)').matches) { open = true; store.set('open', '1'); } }
       if (!document.activeElement || document.activeElement !== host) render(); }).catch(() => {});
   const loadMine = () => ccFetch('/api/phone/mine', {headers: {'X-CC-Background': '1'}}).then(d => { mine = d; render(); }).catch(() => {});
   const saveMine = a => {

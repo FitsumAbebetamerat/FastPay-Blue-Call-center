@@ -5,21 +5,43 @@
   const ROLE = {agent:'Agent', supervisor:'Supervisor', manager:'Manager', compliance:'Compliance officer', admin:'Administrator', office:'Office'};
   window.ccFetch = (url, opt = {}) => fetch(url, {...opt, credentials:'same-origin', headers:{'X-Requested-With':'cc-web', ...(opt.body ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})}})
     .then(async r => { if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('signed out'); }
-      const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || j.message || ('Error ' + r.status)), {status:r.status}); return j; });
+      const j = await r.json().catch(() => ({})); if (!r.ok) { if (opt.method && opt.method !== 'GET') document.dispatchEvent(new CustomEvent('cc-save-failed', {detail: {url, error: j.error || j.message}})); throw Object.assign(new Error(j.error || j.message || ('Error ' + r.status)), {status:r.status}); }
+      if (opt.method && opt.method !== 'GET') document.dispatchEvent(new CustomEvent('cc-saved', {detail: {url}}));
+      return j; });
   const css = `.ccnav{border-bottom:1px solid var(--line,#e2e6ec);padding:0 10px 14px;margin-bottom:4px;font-size:13px}
 .ccnav .who{display:flex;gap:10px;align-items:center;margin-bottom:10px}.ccnav .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--tint,#e8effd);color:var(--brand,#1d4ed8);font-weight:700;flex:none}
 .ccnav .who b{display:block;font-size:14px;color:var(--ink,#111827)}.ccnav .who span{color:var(--mute,#5d6573)}
-.ccnav a{display:block;padding:6px 8px;border-radius:6px;color:var(--ink,#111827);text-decoration:none}.ccnav a:hover{background:var(--soft,#f6f8fa)}.ccnav a.on{color:var(--brand,#1d4ed8);font-weight:600;background:var(--tint,#e8effd)}
-.ccnav a.out{color:var(--mute,#5d6573)}.ccnav .mycases{margin-top:10px}.ccnav .mycases b{font-size:12px;color:var(--mute)}.ccnav .mc{display:flex;justify-content:space-between;gap:6px;padding:3px 0}.ccnav .od{color:var(--danger,#d92d20)}`;
+.ccnav .mycases{margin-top:10px}.ccnav .mycases b{font-size:12px;color:var(--mute)}.ccnav .mc{display:flex;justify-content:space-between;gap:6px;padding:3px 0}.ccnav .od{color:var(--danger,#d92d20)}`;
   const go = () => {
     const st = document.createElement('style'); st.textContent = css; document.head.append(st);
     const box = document.createElement('div'); box.className = 'ccnav';
     const initials = C.user.name.split(' ').map(p => p[0]).slice(0, 2).join('');
-    box.innerHTML = `<div class="who"><span class="av">${esc(initials)}</span><span><b>${esc(C.user.name)}</b><span>${esc(ROLE[C.user.role] || C.user.role)}</span></span></div>` +
-      (C.links.length > 1 ? C.links.map(l => `<a href="${l.href}" class="${l.href === C.current ? 'on' : ''}">${esc(l.label)}</a>`).join('') : '') +
-      `<a href="/account" class="${C.current === '/account' ? 'on' : ''}">My account</a><a href="/logout" class="out">Sign out</a>`;
+    // 8.5: the pages grouped by what they are for; the sections of the page you are on open under it
+    const GROUPS = [['My work', ['/workspace', '/agent', '/inbox', '/knowledge', '/phone']], ['Supervision and reports', ['/switchboard', '/wallboard', '/supervisor', '/activity', '/manager']],
+      ['Compliance', ['/compliance']], ['Administration', ['/admin', '/staff', '/pbx', '/ivr', '/settings']]];
+    const byHref = Object.fromEntries(C.links.map(l => [l.href, l])), used = new Set();
+    const grpOf = (GROUPS.find(([, hs]) => hs.includes(C.current)) || [C.current === '/account' ? 'My account' : ''])[0];
+    const crumb = document.querySelector('.topbar .crumb'); if (crumb && grpOf && C.current !== '/admin') crumb.textContent = grpOf;   // the same words as the side menu
+    const link = l => `<a href="${l.href}" class="${l.href === C.current ? 'on' : ''}" ${l.href === C.current ? 'aria-current="page"' : ''} data-href="${l.href}">${esc(l.label)}</a>`;
+    let links = '';
+    if (C.links.length > 1) {
+      GROUPS.forEach(([g, hrefs]) => { const ls = hrefs.filter(h => byHref[h]); if (!ls.length) return; ls.forEach(h => used.add(h));
+        links += `<div class="ccgrp" role="group" aria-label="${esc(g)}"><span>${esc(g)}</span>${ls.map(h => link(byHref[h])).join('')}</div>`; });
+      const rest = C.links.filter(l => !used.has(l.href)); if (rest.length) links += `<div class="ccgrp">${rest.map(link).join('')}</div>`;
+    }
+    box.innerHTML = `<div class="who"><span style="display:flex;gap:10px;align-items:center"><span class="av">${esc(initials)}</span><span><b>${esc(C.user.name)}</b><span>${esc(ROLE[C.user.role] || C.user.role)}</span></span></span><button type="button" class="ghost menu" aria-expanded="false">Menu</button></div>` +
+      `<div class="links">${links}<div class="ccgrp"><a href="/account" class="${C.current === '/account' ? 'on' : ''}">My account</a><a href="/logout" class="out">Sign out</a></div></div>`;
+    box.querySelector('.menu').addEventListener('click', e => { const o = box.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o)); });
     const brand = document.querySelector('aside .brandbox');
     if (brand) brand.after(box); else document.body.prepend(box);
+    // the page's own section menu goes under its entry (wide screens); on phones it stays a row of tabs above the page
+    const tabs = document.querySelector('aside nav#tabs'), here = box.querySelector(`a[data-href="${C.current}"]`);
+    if (tabs && here) {
+      const home = document.createComment('tabs'); tabs.before(home);
+      const place = () => { if (matchMedia('(min-width: 901px)').matches) { here.after(tabs); tabs.classList.add('ccsub'); } else { home.after(tabs); tabs.classList.remove('ccsub'); const on = tabs.querySelector('.on,[aria-current]'); if (on) tabs.scrollLeft = on.offsetLeft - tabs.clientWidth / 2 + on.clientWidth / 2; } };
+      place(); matchMedia('(min-width: 901px)').addEventListener('change', place);
+    }
+    const addTool = el => { const l = box.querySelector('.links'); l.insertBefore(el, l.lastElementChild); };
     const who = document.getElementById('who'); if (who && !who.value) { who.value = C.user.name + ' (' + (ROLE[C.user.role] || C.user.role) + ')'; who.dispatchEvent(new Event('change')); }
     const an = document.getElementById('agentName'); if (an) an.value = C.user.name;
 
@@ -30,7 +52,7 @@
         <details style="margin-top:6px"><summary><b>Request refund or hold</b></summary><form id="tcReq"><select name="type" style="width:100%;margin-top:6px"><option value="refund">Refund</option><option value="reversal">Reversal</option><option value="cancel">Cancel</option><option value="hold">Hold (fraud)</option></select>
         <input name="transfer_ref" placeholder="Transfer reference" required style="width:100%;margin-top:6px"><input name="amount_usd" type="number" step="0.01" min="0.01" placeholder="Amount (USD)" required style="width:100%;margin-top:6px"><input name="reason" placeholder="Reason" required minlength="5" style="width:100%;margin-top:6px"><button style="margin-top:6px;width:100%">Send for approval</button><div class="tcOut"></div></form></details>
         <details style="margin-top:6px"><summary><b>Ask the knowledge base</b></summary><form id="tcKb"><textarea name="question" rows="2" placeholder="Question" required minlength="3" style="width:100%;margin-top:6px"></textarea><button style="margin-top:6px;width:100%">Ask</button><div class="tcOut"></div></form></details>`;
-      box.insertBefore(t, box.querySelector('.out'));
+      addTool(t);
       const out = (f, html) => { f.querySelector('.tcOut').innerHTML = html; };
       t.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
         try {
@@ -46,12 +68,12 @@
         try { const d = await ccFetch('/api/fastpay/v1/transactions/' + encodeURIComponent(ref));
           out.innerHTML = `<div><b>${esc(d.customerFacingStatus.replace('_', ' '))}</b>${d.isFinal ? '' : ' · not final'}</div><div>Say: “${esc(d.approvedMessage)}”</div>` + (d.receiveAmount ? `<div style="color:var(--mute)">${esc(d.receiveAmount.amount)} ${esc(d.receiveAmount.currency)} · ${esc(d.paymentMethod || '')} ${esc(d.beneficiaryAccountMasked || '')}</div>` : '');
         } catch (err) { out.innerHTML = `<span class="od">${esc(err.status === 404 ? 'No transfer with that reference.' : err.message)}</span>`; } });
-      box.insertBefore(lk, box.querySelector('.out'));
+      addTool(lk);
     }
     if (C.current === '/agent') ccFetch('/api/agent/cases').then(cs => {
       const d = document.createElement('div'); d.className = 'mycases';
       d.innerHTML = `<b>My open cases (${cs.length})</b>` + cs.slice(0, 6).map(c => `<div class="mc"><span>${esc(c.id)} · ${esc(c.priority)}</span><span class="${c.overdue ? 'od' : ''}">${c.overdue ? 'overdue' : esc(ccTime.dt(c.due).slice(5, 10))}</span></div>`).join('');
-      box.insertBefore(d, box.querySelector('.out'));
+      addTool(d);
     }).catch(() => {});
   };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', go) : go();
@@ -72,12 +94,30 @@
       x.addEventListener('click', () => {
         const ev = new CustomEvent('cc-cancel', {cancelable: true, detail: {save: b}});
         if (!document.dispatchEvent(ev)) return;                 // the page restored its own copy
+        dirtyBoxes.clear();
         try { sessionStorage.setItem('cc.cancelY', String(scrollY)); } catch (e) {}
         location.reload();
       });
       b.insertAdjacentElement('afterend', x);
     });
   };
+  // 8.5: every settings card says when it has unsaved changes, confirms "Saved", and the browser warns before leaving
+  const dirtyBoxes = new Set(); let saving = null;
+  const boxOf = el => { if (!el || el.closest('[data-int],.ccph,.ccnav,[data-nocancel],[role=search]') || el.type === 'search') return null;
+    let n = el.parentElement; while (n && n !== document.body) { if (n.querySelector(':scope [data-cc-save]')) return n; if (n.matches('form,section,.card')) break; n = n.parentElement; }
+    return n && n !== document.body && n.querySelector('[data-cc-save]') ? n : null; };
+  const mark = (box, text, cls) => { const sv = box.querySelector('[data-cc-save]'); if (!sv) return; let m = box.querySelector(':scope .cc-state');
+    if (!m) { m = document.createElement('span'); m.className = 'cc-state'; m.setAttribute('role', 'status'); sv.parentElement.append(m); }
+    m.textContent = text; m.className = 'cc-state ' + (cls || ''); };
+  const onEdit = e => { if (!e.isTrusted || !CANCEL_PAGES.includes(C.current)) return; const t = e.target; if (!t.matches || !t.matches('input,select,textarea')) return;
+    const box = boxOf(t); if (!box) return; dirtyBoxes.add(box); mark(box, 'Unsaved changes', 'dirty'); };
+  document.addEventListener('input', onEdit, true); document.addEventListener('change', onEdit, true);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cc-save]'); if (!b) return; const box = boxOf(b) || b.closest('form,section,.card'); if (box) { saving = box; setTimeout(() => { if (saving === box) saving = null; }, 8000); } }, true);
+  document.addEventListener('submit', e => { const b = e.target.querySelector('[data-cc-save]'); if (b) { saving = boxOf(b) || e.target; setTimeout(() => { saving = null; }, 8000); } }, true);
+  document.addEventListener('cc-saved', () => { const box = saving; if (!box) return; saving = null; dirtyBoxes.delete(box); if (box.isConnected) { mark(box, 'Saved', 'ok'); setTimeout(() => { const m = box.querySelector('.cc-state.ok'); if (m) m.textContent = ''; }, 4000); } });
+  document.addEventListener('cc-save-failed', e => { const box = saving; if (!box) return; saving = null; if (box.isConnected) mark(box, 'Not saved: ' + (e.detail.error || 'try again'), 'bad'); });
+  document.addEventListener('cc-cancel', e => { const box = boxOf(e.detail.save) || e.detail.save.closest('form,section,.card'); if (box) { dirtyBoxes.delete(box); const m = box.querySelector('.cc-state'); if (m) m.textContent = ''; } });
+  addEventListener('beforeunload', e => { if ([...dirtyBoxes].some(b => b.isConnected)) { e.preventDefault(); e.returnValue = ''; } });
   const watchCancel = () => { addCancel(); new MutationObserver(() => addCancel()).observe(document.body, {childList: true, subtree: true}); };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', watchCancel) : watchCancel();
 })();

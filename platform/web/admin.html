@@ -137,7 +137,7 @@ h3.ovg{margin:22px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:
 </aside>
 <div>
   <div class="topbar">
-    <div><div class="crumb">Administration › Platform configuration</div><h1>AI Remittance Intelligence Platform</h1></div>
+    <div><div class="crumb">Administration</div><h1>Admin control centre</h1></div>
     <div class="who"><span class="tag draft">Draft configuration</span><label class="f">Changes made by<input type="text" id="who" placeholder="Your name and role"></label></div>
   </div>
   <div class="content">
@@ -575,7 +575,7 @@ document.addEventListener('change',e=>{if(tab!=='calling'||!CP)return;if(e.targe
 
 const render=()=>{
  const draft=!['overview','calling','apisetup'].includes(tab);$('.topbar .who').style.display=draft?'':'none';$('#stats').style.display=draft?'':'none';
- $('.topbar h1').textContent=tab==='overview'?'Admin control centre':'AI Remittance Intelligence Platform';$('.topbar .crumb').textContent=tab==='overview'?'Administration':'Administration › Platform configuration';
+ const tl=(TABS.find(([k])=>k===tab)||[,''])[1];$('.topbar h1').textContent=tab==='overview'?'Admin control centre':String(tl).replace(/<[^>]*>/g,'');$('.topbar .crumb').textContent=tab==='overview'?'Administration':'Administration › Admin & API setup';
  $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===tab?'on':''}" ${k===tab?'aria-current="page"':''}>${n}</a>`).join('');
  $('#main').innerHTML=V[tab]();$('#main').querySelectorAll('table').forEach(t=>{const w=document.createElement('div');w.className='scroll';t.before(w);w.append(t)});stats();
  if(tab==='priorities'){$('#cCat').onchange=calc;$('#cAt').onchange=calc;calc()}
@@ -611,7 +611,7 @@ $('#main').addEventListener('input',e=>{if(e.target.id==='secretOnce'){secretMem
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h)){tab=h;render()}});
 const ld=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Remittance Intelligence Platform</small>`:`<div class="wm">Fast Blue CC</div><small>Remittance Intelligence Platform</small>`};
+const drawLogo=()=>{const src=ld('rap-logo');$('#logo').innerHTML=src?`<img src="${esc(src)}" alt="Company logo"><small>Admin &amp; API setup</small>`:`<div class="wm">Fast Blue CC</div><small>Admin &amp; API setup</small>`};
 const setBrand=v=>{document.documentElement.style.setProperty('--brand',v);$('#brand').value=v};
 setBrand(ld('rap-brand')||'#1d4ed8');drawLogo();
 $('#brand').addEventListener('input',e=>{setBrand(e.target.value)});

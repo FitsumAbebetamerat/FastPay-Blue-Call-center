@@ -233,7 +233,7 @@ def login_page(request: Request, s: Settings = Depends(get_settings), db: Sessio
     html = regional.apply((WEB / "login.html").read_text(), db, "Sign in")
     demo = "" if s.is_production or not s.seed_demo_data else '<p class="demo">Demo sign-ins: <b>agent</b>, <b>supervisor</b>, <b>manager</b>, <b>compliance</b>, <b>admin</b>. Password: ask your administrator (set by CC_DEMO_PASSWORD).</p>'
     html = html.replace("</head>", f"<script>window.CC=Object.assign(window.CC||{{}},{{lang:'{lang}',dir:'{i18n.LANGUAGES[lang]['dir']}'}});</script>"
-                                   "<script src='/static/i18n.js'></script></head>", 1)
+                                   "<script src='/static/i18n.js'></script><link rel='stylesheet' href='/static/ui.css?v=850'></head>", 1)
     return HTMLResponse(html.replace("<!--DEMO-->", demo).replace("{{COMPANY}}", html_escape(regional.brand(db)["short"])))
 
 
@@ -366,7 +366,8 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
         lang = i18n.lang_of(db, user)
         boot |= {"lang": lang, "dir": i18n.LANGUAGES[lang]["dir"]}
         html = regional.apply(html, db, PAGE_LABELS[path])
-        inject = (regional.boot_script(db, boot) + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
+        inject = ("<link rel='stylesheet' href='/static/ui.css?v=850'>" + regional.boot_script(db, boot)
+                  + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/nav.js' defer></script>"
                   + "<script src='/static/i18n.js'></script>")
     if path in PHONE_PAGES and user.role in PHONE_ROLES:   # Fast Blue CC phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
@@ -538,7 +539,7 @@ def nav_js():
 
 
 PHONE_PAGES = {"/workspace", "/inbox", "/agent", "/supervisor", "/switchboard", "/manager", "/compliance", "/phone", "/pbx"}
-STATIC_JS = {"phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js"}
+STATIC_JS = {"phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js", "ui.css"}
 
 
 @app.get("/static/i18n/{lang}.json", include_in_schema=False)

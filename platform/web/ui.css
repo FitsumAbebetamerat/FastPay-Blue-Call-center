@@ -1,0 +1,94 @@
+/* Fast Blue CC 8.5: one interface for every page.
+   Loaded after each page's own styles, so the same controls look and behave the same everywhere. It changes how things
+   look (type, controls, buttons, tables, status chips, the side menu), never what a page shows or where it puts it. */
+:root{--r-s:8px;--r-m:12px;--focus-ring:0 0 0 3px color-mix(in srgb,var(--brand,#1d4ed8) 30%,transparent);
+  --ok-ink:light-dark(#067647,#47cd89);--ok-bg:light-dark(#ecfdf3,#0c2a1c);--warn-ink:light-dark(#b54708,#fdb022);--warn-bg:light-dark(#fffaeb,#2e2108);
+  --bad-ink:light-dark(#b42318,#f97066);--bad-bg:light-dark(#fef3f2,#33100e);--hover:light-dark(#eef1f5,#20242d)}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-feature-settings:"cv11","ss01"}
+h1{letter-spacing:-.015em}h2{letter-spacing:-.01em}
+::selection{background:color-mix(in srgb,var(--brand,#1d4ed8) 22%,transparent)}
+
+/* ---------------------------------------------------------------- form controls */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=submit]):not([type=button]),select,textarea{
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s);min-height:40px;padding:8px 11px;
+  font-family:inherit;font-size:14.5px;line-height:1.35;box-sizing:border-box;max-width:100%;transition:border-color .12s,box-shadow .12s}
+textarea{min-height:0;line-height:1.5;resize:vertical}
+select{appearance:none;-webkit-appearance:none;padding-right:32px!important;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a93a2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):hover,select:hover,textarea:hover{border-color:color-mix(in srgb,var(--ink) 22%,var(--line))}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):focus,select:focus,textarea:focus{outline:none;border-color:var(--brand,#1d4ed8);box-shadow:var(--focus-ring)}
+input:disabled,select:disabled,textarea:disabled{opacity:.6;cursor:not-allowed;background:var(--soft,var(--bg))}
+input[readonly]{background:var(--soft,var(--bg))}
+::placeholder{color:color-mix(in srgb,var(--mute) 78%,transparent);opacity:1}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand,#1d4ed8);width:16px;height:16px;min-height:16px;cursor:pointer}
+input[type=file]{font-size:13.5px;color:var(--mute)}
+input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:var(--r-s);padding:7px 12px;margin-right:10px;cursor:pointer}
+input[type=color]{border:1px solid var(--line);border-radius:var(--r-s);padding:3px;background:var(--panel);cursor:pointer}
+input[type=number]{font-variant-numeric:tabular-nums}
+
+/* "… switched on" checkboxes become switches (System settings, Phone system, Channels) */
+label.sw input[type=checkbox],.switch input[type=checkbox],label.tg input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px;height:22px;min-height:22px;border-radius:999px;
+  background:color-mix(in srgb,var(--mute) 40%,var(--line));position:relative;margin:0 8px 0 0;vertical-align:-6px;transition:background .15s;flex:none}
+label.sw input[type=checkbox]::after,.switch input[type=checkbox]::after,label.tg input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+label.sw input[type=checkbox]:checked,.switch input[type=checkbox]:checked,label.tg input[type=checkbox]:checked{background:var(--brand,#1d4ed8)}
+label.sw input[type=checkbox]:checked::after,.switch input[type=checkbox]:checked::after,label.tg input[type=checkbox]:checked::after{transform:translateX(16px)}
+
+/* ---------------------------------------------------------------- buttons */
+button,.btn,a.btn{font-family:inherit;border-radius:var(--r-s);text-decoration:none;transition:background-color .12s,border-color .12s,box-shadow .12s,filter .12s;-webkit-tap-highlight-color:transparent}
+a.btn{text-decoration:none!important}
+button:focus-visible,.btn:focus-visible,a:focus-visible,summary:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+button:not(.ghost):not(.link):not(:disabled):hover,a.btn:not(.ghost):hover{filter:brightness(1.08)}
+button.ghost:not(:disabled):hover,.btn.ghost:hover{background:var(--hover);border-color:color-mix(in srgb,var(--ink) 18%,var(--line))}
+button:disabled,.btn[aria-disabled=true]{opacity:.5;cursor:not-allowed;filter:none}
+button:active:not(:disabled){transform:translateY(.5px)}
+
+/* ---------------------------------------------------------------- tables */
+table{font-variant-numeric:tabular-nums}
+table th{font-weight:600;color:var(--mute);font-size:12.5px;letter-spacing:.01em}
+.app table:not(.maptbl):not(.smslog) tbody tr:hover>td{background:color-mix(in srgb,var(--hover) 60%,transparent)}
+
+/* ---------------------------------------------------------------- status chips, tags, notes */
+.pill,.tag,.chip{border-radius:999px}
+.msgline.ok,.ok-text{color:var(--ok-ink)}.msgline.bad{color:var(--bad-ink)}
+details>summary{cursor:pointer}
+hr{border:0;border-top:1px solid var(--line)}
+code,kbd,.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* ---------------------------------------------------------------- side menu: where you are, and the sections of this page */
+.ccnav{padding:0 4px 14px;font-size:14px}
+.ccnav .who{padding:2px 6px 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.ccnav .ccgrp{margin:10px 0 2px}.ccnav .ccgrp>span{display:block;padding:4px 8px;font-size:12px;font-weight:600;color:var(--mute)}
+.ccnav a{display:flex;align-items:center;min-height:34px;padding:6px 10px;border-radius:var(--r-s);color:var(--ink);text-decoration:none;font-weight:450}
+.ccnav a:hover{background:var(--hover)}
+.ccnav a.on{background:var(--tint,#e8effd);color:var(--brand,#1d4ed8);font-weight:650}
+.ccnav .ccsub,.ccnav nav#tabs.ccsub{display:flex;flex-direction:column;gap:1px;margin:2px 0 6px 14px;padding:0 0 0 8px;border-left:2px solid var(--line);flex:none;overflow:visible}
+.ccnav .ccsub a,.ccnav nav#tabs.ccsub a{min-height:32px;padding:5px 10px;font-size:13.5px;font-weight:450;color:var(--mute);background:none;border-radius:6px}
+.ccnav .ccsub a:hover,.ccnav nav#tabs.ccsub a:hover{color:var(--ink);background:var(--hover)}
+.ccnav .ccsub a.on,.ccnav nav#tabs.ccsub a.on,.ccnav nav#tabs.ccsub a[aria-current=page],.ccnav nav#tabs.ccsub a[aria-selected=true]{color:var(--brand,#1d4ed8);font-weight:650;background:var(--tint,#e8effd)}
+.ccnav nav#tabs.ccsub .navgrp{margin:0}.ccnav nav#tabs.ccsub .navgrp a.sub{padding-left:22px}
+.ccnav nav#tabs.ccsub button{justify-content:flex-start;background:none;color:var(--mute);border:0;min-height:32px;padding:5px 10px;font-weight:450;font-size:13.5px;text-align:left;width:100%}
+.ccnav nav#tabs.ccsub button.on,.ccnav nav#tabs.ccsub button[aria-selected=true],.ccnav nav#tabs.ccsub button[aria-current]{color:var(--brand,#1d4ed8);font-weight:650;background:var(--tint,#e8effd)}
+.ccnav a.out{color:var(--mute);margin-top:6px}
+.ccnav .menu{display:none}
+@media(max-width:900px){
+  .ccnav{padding:0}.ccnav .who{border:0;padding-bottom:6px;margin:0;display:flex;justify-content:space-between}
+  .ccnav .menu{display:inline-flex;min-height:36px;padding:6px 12px;font-size:13.5px}
+  .ccnav .links{display:none}.ccnav.open .links{display:block}
+}
+
+/* ---------------------------------------------------------------- page header and content rhythm */
+.topbar h1{font-size:24px;font-weight:700}
+.crumb{font-size:12.5px}
+.card h2{font-size:17px;font-weight:650}
+.note,.hint,.lim{line-height:1.5}
+
+/* ---------------------------------------------------------------- scrollbars, motion */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mute) 45%,transparent) transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media print{.ccnav,aside,.topbar .btn,.no-print{display:none!important}}
+
+/* unsaved / saved next to every Save button (added by nav.js) */
+.cc-state{display:inline-flex;align-items:center;margin-left:12px;font-size:13.5px;font-weight:600;color:var(--mute);vertical-align:middle}
+.cc-state.dirty{color:var(--warn-ink)}.cc-state.dirty::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+.cc-state.ok{color:var(--ok-ink)}.cc-state.bad{color:var(--bad-ink)}
