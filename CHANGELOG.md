@@ -2,6 +2,34 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.5.0 (28 December 2026): caller check before the agent answers, nobody left without an answer, Integrations page
+
+**Caller check (green, amber, red) before the agent answers.** When a call rings, the agent's phone sidebar shows the customer's title and first name ("Mr Abebe"), why they are calling (from the phone menu or the AI, with the transfer reference) and six checks: the number matches one FastPay customer, KYC valid, account active, no screening hold, risk acceptable, caller verified in this call.
+- **Green:** every check passed. **Amber:** something to do first (not verified yet, KYC review due, shared number, FastPay's customer system not answering). **Red:** stop — KYC expired or rejected, account blocked or closed, an open sanctions match, critical risk, or the caller failed the identity check. The warning is shown before answering and **Answer stays disabled until the agent ticks "I have read the warning"** (can be switched off). A politically exposed person (PEP) or high risk is amber, not red.
+- The full name is shown only after the caller is verified; the date of birth is never shown. Warnings are for staff only: callers are never told about screening (no tipping-off).
+- Tested live: a verified customer rang the agent's browser phone green; a customer with rejected KYC and a disabled account rang red with Answer disabled until confirmed.
+
+**Identity check before a person.** Known callers who press 0 for an agent are now asked to prove who they are first: a one-time code sent by text message to their registered number (stops callers who fake a customer's number), or their date of birth. Settings: System settings › Integrations › Caller check rules (off, date of birth, code, code or date of birth). Published phone menus are upgraded automatically at start-up.
+
+**Customer & KYC API.** The caller check asks FastPay's customer system (System settings › Integrations › Customer & KYC check): HTTPS only (TLS 1.2+), OAuth 2.0 client credentials or an API key, optional request signing (HMAC) and mutual TLS, a private CA, field mapping for FastPay's answer, a short in-memory cache. When it is off or doesn't answer, this system's own customer records are used. **FastPay must provide this API**: Fastpay Connect has no customer or KYC endpoint.
+
+**Nobody left without an answer.**
+- **Call-backs:** a caller who hangs up after waiting (10 s or more, settable) goes on the call-back list in their turn and gets a text: "Sorry we missed your call. We will call you back within 15 minutes." Agents work the list in the Workspace (Call back, Done, No answer: tried again later, up to 3 attempts). Tested live.
+- **Keep my place:** while waiting, callers hear "Press 1 at any time to be called back without losing your place"; pressing 1 puts them on the list and they can hang up.
+- **Waiting-line text:** when a caller joins a queue they get a text with their place in line and the expected wait.
+- **Supervisor alerts:** a notice when a caller has waited more than 2 minutes, and when call-backs are overdue (repeated every 10 minutes at most).
+- "Call-backs due" on the Switchboard, the Wallboard and the Admin control centre; a Call-backs section in the activity report with time to call back and "Customers left without an answer".
+
+**System settings › Integrations.** Every outside connection on one page, each with a status and a **Test** button: Customer & KYC check, Caller check rules, Text messages (Africa's Talking, Twilio, Infobip or any HTTP gateway), Call-backs, Fastpay Connect, AI (Claude key and model) and Speech (Azure or a speech bridge), with links to Phone carriers (SIP), Email (SMTP) and WhatsApp/Telegram. Keys, secrets and certificates are sealed in the database, never sent back to a browser (only "stored" or "not set"), and every change and test is audited. Leave a secret empty to keep it; tick "clear" to remove it. The adapter picks up Fastpay Connect changes within seconds without a restart. Values in app.env still work until the page is saved. New Admin control centre tiles and health checks for all of these. Text message log with masked numbers; one-time codes are never stored.
+
+**Activity report fixes.** The PDF leaves out the call log (it made a one-day PDF 183 pages; Excel and CSV keep it; tick "Call log in the PDF" to include it). Pause reasons read properly ("Lunch ×2", "No reason given"). Wrap-up codes show their names. Outside calls show the person's name and the carrier's name instead of the username and the phone channel. Agents' own status changes are no longer listed as supervisor actions. A note explains that service level counts calls answered by a person. Staff test calls (from an extension or a listed test number) are left out unless "Include staff test calls" is ticked. Demo calls now have service lines; demo customers have titles.
+
+**Knowledge search in every language.** Questions in Amharic, Tigrinya, Arabic and other scripts now find knowledge articles (before, only a-z and 0-9 counted). Arabic diacritics and letter forms are normalised.
+
+**Upgrade notes.** Database migration 0013 (customer title, call-backs, text message log, test-call flag). The update adds `CC_INTEGRATIONS_DIR` and `FASTPAY_CONFIG_FILE` to app.env and creates the folder (readable by root only). Tests: 233 passed on PostgreSQL with row-level security, 232 on SQLite.
+
+**Not done yet.** Text messages and the code by SMS need an SMS account (off by default: until then the date of birth is used). The AI needs an Anthropic key and speech an Azure key or a bridge; both are entered on the Integrations page. WhatsApp waiting notices come later. The new phone-menu prompts use the generated voice until recordings are uploaded.
+
 ## 8.4.8 (24 December 2026): phone sidebar, hold fixed, natural voices
 
 **Hold and resume fixed.** In the browser phone, Resume didn't take the call off hold: the button flipped its own state back, so the second click sent "hold" again and the caller stayed silent. The phone now asks the call itself whether it is on hold. Tested live: no audio on hold, audio back straight after Resume.

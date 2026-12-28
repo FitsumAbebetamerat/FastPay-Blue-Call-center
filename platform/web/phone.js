@@ -40,13 +40,21 @@
 .ccph .tag{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--soft,#f6f8fa);border:1px solid var(--line,#e2e6ec)}.ccph .tag.red{color:light-dark(#d92d20,#f97066)}.ccph .tag.green{color:light-dark(#067647,#47cd89)}
 .ccph .sw{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13.5px}
 .ccph .sw input[type=checkbox]{width:40px;min-height:22px;height:22px;accent-color:var(--brand,#1d4ed8)}
+.ccph .chk{border-radius:10px;padding:10px 12px;margin:8px 0;border:1px solid var(--line,#e2e6ec);background:var(--soft,#f6f8fa)}
+.ccph .chk b{display:block;font-size:16px}.ccph .chk .st{display:block;font-size:12.5px;font-weight:600;margin-top:1px}
+.ccph .chk.green{border-color:#12b76a;background:light-dark(#ecfdf3,#0c2a1c)}.ccph .chk.green .st{color:light-dark(#067647,#47cd89)}
+.ccph .chk.amber{border-color:#f79009;background:light-dark(#fffaeb,#2e2108)}.ccph .chk.amber .st{color:light-dark(#b54708,#fdb022)}
+.ccph .chk.red{border-color:#d92d20;background:light-dark(#fef3f2,#33100e)}.ccph .chk.red .st{color:light-dark(#b42318,#f97066)}
+.ccph .chk ul{list-style:none;margin:6px 0 0;padding:0;font-size:12px}.ccph .chk li{display:flex;gap:6px;padding:1px 0}.ccph .chk li i{font-style:normal;width:12px;flex:none}
+.ccph .chk .al{margin:6px 0 0;font-size:12.5px;font-weight:600;color:light-dark(#b42318,#f97066)}
+.ccph .ack{display:flex;gap:6px;align-items:center;font-size:12.5px;margin-top:6px;color:var(--ink,#111827)}.ccph .ack input{width:16px;min-height:16px;height:16px}
 .ccph .recent{list-style:none;margin:0;padding:0;font-size:12.5px}.ccph .recent li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#e2e6ec)}
 @media (max-width:900px){.ccph.open{width:min(340px,100vw)}}`;
 
   let cfg = null, ua = null, sess = null, regState = 'off', callInfo = null, popData = null, started = 0, timer = null, open = false, muted = false, held = false,
       ringTone = null, error = '', view = 'main', transferTo = '', mine = null, dialVal = '', parkSlot = '1';
   open = store.get('open') !== '0';
-  let chat = {unread: 0, messages: []}, chatSeen = 0, chatDraft = '';                                  // the phone sidebar stays as the person left it
+  let chat = {unread: 0, messages: []}, chatSeen = 0, chatDraft = '', ackRed = false;                                  // the phone sidebar stays as the person left it
   const audio = new Audio(); audio.autoplay = true;
   // The phone lives in its own shadow DOM: page styles can't reach it and its styles can't leak into the page.
   const host = document.createElement('div'); host.id = 'ccphone';
@@ -109,7 +117,7 @@
 
   const onSession = (s, originator, req) => {
     if (sess && s !== sess) { s.terminate({status_code: 486, reason_phrase: 'Busy Here'}); return; }
-    sess = s; muted = false; held = false; view = 'main'; popData = null;
+    sess = s; muted = false; held = false; view = 'main'; popData = null; ackRed = false;
     const callId = headerOf(req, 'X-CC-Call');
     const auto = headerOf(req, 'X-CC-Auto') === '1';
     const who = originator === 'remote' ? (s.remote_identity.display_name || s.remote_identity.uri.user) : (callInfo && callInfo.label) || s.remote_identity.uri.user;
@@ -174,12 +182,24 @@
     if (regState === 'connecting') return ['warn', 'Phone connecting…', `ext ${cfg.extension}`];
     return ['bad', 'Phone offline', `ext ${cfg.extension}`];
   };
+  const STATUS = {green: 'Verified customer: go ahead', amber: 'Check before you help', red: 'Stop: read the warning before answering', grey: ''};
+  const checkHtml = ck => {
+    if (!ck || !ck.light) return '';
+    const mark = x => x === true ? '✓' : x === false ? '✗' : '•';
+    return `<div class="chk ${ck.light}" role="status"><b>${esc(ck.greet || ck.headline || '')}</b><span class="st">${esc(STATUS[ck.light] || ck.headline || '')}</span>`
+      + (ck.reason ? `<div class="meta" style="margin-top:4px">Calling about: <b style="display:inline;font-size:12.5px">${esc(ck.reason)}</b>${ck.ref ? ' · ' + esc(ck.ref) : ''}</div>` : '')
+      + (ck.summary ? `<div class="meta" style="margin-top:2px">AI: ${esc(ck.summary)}</div>` : '')
+      + (ck.alerts || []).map(a => `<p class="al">${esc(a)}</p>`).join('')
+      + (ck.checks && ck.checks.length ? `<ul>${ck.checks.map(c => `<li><i>${mark(c.ok)}</i><span>${esc(c.label)}${c.note ? ': ' + esc(c.note) : ''}</span></li>`).join('')}</ul>` : '')
+      + (ck.note ? `<div class="meta">${esc(ck.note)}</div>` : '') + '</div>';
+  };
+  const mustAck = () => popData && popData.check && popData.check.light === 'red' && popData.check.require_confirm && !ackRed;
   const popHtml = () => {
-    const p = popData; if (!p) return callInfo && callInfo.id ? '<p class="meta">Looking up the caller…</p>' : '';
+    const p = popData; if (!p) return callInfo && callInfo.id ? '<p class="meta">Checking the caller…</p>' : '';
     const rows = [['Reason', p.intent], ['Language', p.language], ['Queue', p.queue], ['Customer', p.customer ? `${p.customer.name} · ${p.customer.id}` : (p.caller ? `Unknown · ${p.caller}` : 'Unknown')],
       ['Identity', p.verified ? '<span class="tag green">Verified in IVR</span>' : '<span class="tag">Not verified yet</span>'], ['Waited', p.waiting_seconds != null ? mmss(p.waiting_seconds) : null]]
       .filter(r => r[1]);
-    return `<dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${k === 'Identity' ? v : esc(v)}</dd>`).join('')}</dl>` + (p.priority >= 10 ? '<p><span class="tag red">Fraud priority</span></p>' : '');
+    return checkHtml(p.check) + `<dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${k === 'Identity' ? v : esc(v)}</dd>`).join('')}</dl>` + (p.priority >= 10 ? '<p><span class="tag red">Fraud priority</span></p>' : '');
   };
   const LET = {'2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ', '0': '+'};
   const keys = () => `<div class="keys">${'123456789*0#'.split('').map(k => `<button data-k="${k}" aria-label="${k}">${k}<small>${LET[k] || '&nbsp;'}</small></button>`).join('')}</div>`;
@@ -191,7 +211,8 @@
 
   const callCard = () => {
     if (sess && callInfo.state === 'ringing') return `<section><div class="card ring" role="alertdialog" aria-label="Incoming call"><h3>Incoming call</h3><p class="meta">${esc(callInfo.label)}</p>${popHtml()}
-      <div class="row"><button class="go big" data-a="answer" style="flex:1">Answer</button><button class="big" data-a="decline">Decline</button></div></div></section>`;
+      ${popData && popData.check && popData.check.light === 'red' && popData.check.require_confirm ? `<label class="ack"><input type="checkbox" id="ccAck" ${ackRed ? 'checked' : ''}> I have read the warning</label>` : ''}
+      <div class="row"><button class="go big" data-a="answer" style="flex:1" ${mustAck() ? 'disabled title="Read the warning first"' : ''}>Answer</button><button class="big" data-a="decline">Decline</button></div></div></section>`;
     if (sess) {
       const talking = callInfo.state === 'talking';
       return `<section><div class="card ${held ? 'held' : ''}"><h3><span>${talking ? (held ? 'On hold' : 'On a call') : 'Calling…'}</span><span class="t">${started && talking ? mmss(Math.round((Date.now() - started) / 1000)) : ''}</span></h3>
@@ -272,7 +293,7 @@
       else { dialVal += b.dataset.k; render(); const i = root.querySelector('#ccDial'); if (i) i.focus(); } return; }
     const a = b.dataset.a;
     if (a === 'toggle') { open = !open; store.set('open', open ? '1' : '0'); return render(); }
-    if (a === 'answer') return answer();
+    if (a === 'answer') { if (mustAck()) return; return answer(); }
     if (a === 'decline') return decline();
     if (a === 'hangup') return hangup();
     if (a === 'mute') { muted = !muted; muted ? sess.mute({audio: true}) : sess.unmute({audio: true}); return render(); }
@@ -317,6 +338,7 @@
     ccFetch('/api/phone/mine', {method: 'POST', body: JSON.stringify({value: v})}).then(r => { mine.settings = r.settings; error = ''; render(); })
       .catch(err => { error = err.message; render(); });
   };
+  root.addEventListener('change', e => { if (e.target.id === 'ccAck') { ackRed = e.target.checked; render(); } });
   root.addEventListener('change', e => {
     if (e.target.id === 'ccMic') store.set('mic', e.target.value);
     if (e.target.id === 'ccSpk') { store.set('speaker', e.target.value); setSink(); }

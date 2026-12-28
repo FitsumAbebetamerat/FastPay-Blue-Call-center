@@ -104,14 +104,14 @@ def test_activity_report_run_export_share():
     r = s.get("/api/reports/activity?from=2026-01-01&to=2026-12-31")
     assert r.status_code == 200
     j = r.json()
-    assert {x["id"] for x in j["sections"]} == {"queues", "agents", "hourly", "daily", "calls", "outbound", "messaging", "cases", "supervision"}
+    assert {x["id"] for x in j["sections"]} == {"queues", "agents", "callbacks", "hourly", "daily", "calls", "outbound", "messaging", "cases", "supervision"}
     assert "Calls offered" in j["summary"]
     for f, magic in (("xlsx", b"PK"), ("pdf", b"%PDF"), ("csv", b"\xef\xbb\xbf"), ("json", b"{")):
         x = s.get(f"/api/reports/activity/export?format={f}&from=2026-12-01&to=2026-12-31&sections=queues,agents,hourly")
         assert x.status_code == 200 and x.content.startswith(magic), f
     from openpyxl import load_workbook
     wb = load_workbook(io.BytesIO(s.get("/api/reports/activity/export?format=xlsx&from=2026-12-01&to=2026-12-31").content))
-    assert len(wb.sheetnames) == 9
+    assert len(wb.sheetnames) == 10
     assert s.get("/api/reports/activity?from=2025-01-01&to=2026-12-31").status_code == 422     # over a year
     sh = s.post("/api/reports/activity/share", json={"params": {"from": "2026-12-20", "to": "2026-12-24", "queues": ["CS-English"]}, "days": 3}).json()
     tok = sh["path"].split("r=")[1]

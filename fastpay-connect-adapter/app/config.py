@@ -3,7 +3,8 @@
 Secrets (client id / secret) are injected by the secret store at deploy time.
 They are never logged and never returned by any endpoint.
 """
-from functools import lru_cache
+import json
+import os
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,6 +35,35 @@ class Settings(BaseSettings):
     admin_origins: str = ""
 
 
-@lru_cache
+_cache: dict = {"key": None, "settings": None}
+
+
+def _config_file() -> str:
+    return os.environ.get("FASTPAY_CONFIG_FILE", "")
+
+
+def config_stamp() -> float:
+    """When the platform's Integrations page last wrote the settings file (0 when there is none)."""
+    try:
+        return os.stat(_config_file()).st_mtime if _config_file() else 0.0
+    except OSError:
+        return 0.0
+
+
 def get_settings() -> Settings:
-    return Settings()
+    """Environment variables, overlaid with the file the platform writes from System settings › Integrations
+    (FASTPAY_CONFIG_FILE, readable by this service only). A change in the file is picked up on the next request."""
+    stamp = config_stamp()
+    if _cache["settings"] is not None and _cache["key"] == stamp:
+        return _cache["settings"]
+    over = {}
+    if stamp:
+        try:
+            with open(_config_file()) as fh:
+                data = json.load(fh)
+            over = {k: v for k, v in data.items() if k in ("base_url", "environment", "client_id", "client_secret", "scope", "timeout_seconds") and v not in (None, "")}
+        except (OSError, ValueError):
+            over = {}
+    s = Settings(**over)
+    _cache.update(key=stamp, settings=s)
+    return s

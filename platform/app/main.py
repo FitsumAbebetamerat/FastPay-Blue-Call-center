@@ -91,6 +91,10 @@ async def lifespan(app: FastAPI):
     with dbm._Session() as db:
         from .tenants import ensure_default
         ensure_default(db)
+        from . import ivr as _ivr
+        if _ivr.upgrade_flow(db):        # 8.5: confirm known callers before a person (caller check)
+            log.warning("Phone menu: identity check before an agent added (8.5)")
+        db.commit()
         zone = regional.settle_zone(db)
         if zone:
             log.warning("System time zone set to %s (kept from before 8.4; change it on System settings)", zone)
@@ -125,6 +129,8 @@ from .api_activity import router as api_activity  # noqa: E402  (8.4.8)
 app.include_router(api_activity)
 from .api_admin import router as api_admin  # noqa: E402  (8.4.8)
 app.include_router(api_admin)
+from .api_integrations import router as api_integrations  # noqa: E402  (8.5)
+app.include_router(api_integrations)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)

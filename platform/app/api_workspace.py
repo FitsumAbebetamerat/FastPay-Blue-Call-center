@@ -68,7 +68,7 @@ def workspace(user: User = Depends(require(*ROLES)), db: Session = Depends(get_d
                         (Conversation.assigned_to == user.username) | Conversation.assigned_to.is_(None))) or 0}
     from .main import AGENT_STATUSES
     from . import switchboard
-    return {"role": user.role, "me": {"name": user.full_name, "username": user.username, "ext": phone.extension(db, user), "status": user.status,
+    return {"role": user.role, "me": {"id": user.id, "name": user.full_name, "username": user.username, "ext": phone.extension(db, user), "status": user.status,
                    "reason": user.status_reason or ""},
             "statuses": AGENT_STATUSES, "pause_reasons": switchboard.pause_reasons(db), "can": {"team": lead, "ops": user.role in OPS, "voice": user.role in phone.PHONE_ROLES},
             "channels": {"voice": {"enabled": phone.configured(), "waiting": len(waiting), "talking": board["counts"]["talking"],

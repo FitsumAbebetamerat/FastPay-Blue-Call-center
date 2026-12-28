@@ -192,6 +192,11 @@ CC_ANTHROPIC_API_KEY=$(get CC_ANTHROPIC_API_KEY)
 CC_AZURE_SPEECH_KEY=$(get CC_AZURE_SPEECH_KEY)
 CC_IDV_API_KEY=$(get CC_IDV_API_KEY)
 CC_ADVERSE_MEDIA_API_KEY=$(get CC_ADVERSE_MEDIA_API_KEY)
+CC_SPEECH_HTTP_TOKEN=$(get CC_SPEECH_HTTP_TOKEN)
+# 8.5: System settings > Integrations (FastPay API, customer & KYC, SMS, AI, speech) keeps its keys sealed in the database.
+# The adapter reads Fastpay Connect's address and keys from this folder (only this machine's services can read it).
+CC_INTEGRATIONS_DIR=$DATA/integrations
+FASTPAY_CONFIG_FILE=$DATA/integrations/fastpay-connect.json
 EOF
   cat > "$pbx" <<EOF
 # Fast Blue CC (Asterisk) settings for this machine (written by fastpay-blue.sh)
@@ -213,6 +218,7 @@ CC_TELEPHONY_TOKEN=$tel
 EOF
   umask 022
   chmod 600 "$env" "$pbx"
+  install -d -m 700 "$DATA/integrations"
 }
 
 database() {
@@ -472,6 +478,11 @@ update() {
   stop || true
   rsync -a --delete --exclude .git --exclude '__pycache__' --exclude '*.db' --exclude '.pytest_cache' --exclude 'platform/storage' "$PKG/" "$APP/"
   "$VENV/bin/pip" install -q -r "$APP/platform/requirements.txt" -r "$APP/fastpay-connect-adapter/requirements.txt"
+  if ! grep -q '^CC_INTEGRATIONS_DIR=' "$CONF/app.env" 2>/dev/null; then   # 8.5: System settings > Integrations
+    printf '# 8.5: System settings > Integrations keeps its keys sealed in the database; the adapter reads Fastpay Connect from here\nCC_INTEGRATIONS_DIR=%s\nFASTPAY_CONFIG_FILE=%s\n' \
+      "$DATA/integrations" "$DATA/integrations/fastpay-connect.json" >> "$CONF/app.env"
+  fi
+  install -d -m 700 "$DATA/integrations"
   if ! grep -q '^CC_AMI_PASSWORD=' "$CONF/app.env" 2>/dev/null; then   # 8.4.6: moving calls (Workspace) uses the AMI
     local ami; ami="$(rand 18)"
     printf 'CC_AMI_HOST=127.0.0.1\nCC_AMI_PASSWORD=%s\n' "$ami" >> "$CONF/app.env"

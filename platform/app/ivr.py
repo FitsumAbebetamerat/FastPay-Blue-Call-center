@@ -21,6 +21,9 @@ falls back to English and is flagged, so the prompt list shows exactly what stil
 from __future__ import annotations
 
 import copy
+import hashlib
+import hmac
+import json
 import re
 import secrets
 from datetime import datetime, timedelta
@@ -35,11 +38,11 @@ from .models import Customer, IvrFlow, IvrSession, TransferSnapshot
 from .telephony import decide_route, in_business_hours
 
 LANGS = {"English": "en", "Amharic": "am", "Afaan Oromo": "om", "Tigrinya": "ti", "Arabic": "ar", "French": "fr"}
-INPUT_TYPES = {"language", "menu", "collect", "verify_dob"}
+INPUT_TYPES = {"language", "menu", "collect", "verify_dob", "verify"}
 END_TYPES = {"route", "hangup"}
 TYPES = INPUT_TYPES | END_TYPES | {"say", "condition", "action"}
 ACTIONS = {"latest_transfer_status", "transfer_status_by_reference", "exchange_rates"}
-CONDITIONS = {"business_hours", "caller_known", "verified"}
+CONDITIONS = {"business_hours", "caller_known", "verified", "needs_check"}
 FACE_PROMPT = {"in_progress": "status_in_progress", "under_review": "status_under_review", "paid": "status_paid", "unsuccessful": "status_unsuccessful",
                "reversed": "status_reversed", "cancelled": "status_cancelled", "refunded": "status_reversed", "ready_for_collection": "status_paid"}
 FACE_OF = {"AUTHORIZED": "in_progress", "COMPLETED": "paid", "REVERSED": "reversed", "FAILED": "unsuccessful", "CANCELLED": "cancelled", "SUSPENDED": "under_review",
@@ -53,6 +56,8 @@ EN = {
     "invalid_option": "Sorry, that isn't one of the options.",
     "enter_dob": "To protect your account, please enter your date of birth as eight digits: day, month and year. For example, 1 4 0 3 1 9 9 0.",
     "verify_failed": "Sorry, we couldn't confirm your details.",
+    "verify_before_agent": "Before I connect you, we need to confirm it's you.",
+    "enter_code": "We have sent a six-digit code by text message to your registered phone number. Please enter it now.",
     "enter_reference": "Please enter the numbers in your transfer reference, then press hash.",
     "reference_invalid": "That reference doesn't look right.",
     "your_latest_transfer": "Here is the status of your most recent transfer.",
@@ -82,6 +87,14 @@ EN = {
 
 from .ivr_i18n import TR as _TR  # noqa: E402  (8.4.7: French, Arabic, Amharic drafts)
 
+# 8.5: before a known caller reaches a person, confirm it's them (date of birth or a one-time code by SMS), so the agent
+# sees a green light (or a warning) before answering. Fraud reports are never delayed by this.
+AGENT_CHECK_NODES = {
+    "agent_check": {"type": "condition", "test": "needs_check", "true": "agent_verify_intro", "false": "agent"},
+    "agent_verify_intro": {"type": "say", "prompt": "verify_before_agent", "next": "agent_verify"},
+    "agent_verify": {"type": "verify", "prompt": "enter_dob", "attempts": 2, "next": "agent", "fail_next": "agent", "fail_prompt": "verify_failed"},
+}
+
 DEFAULT_FLOW = {
     "start": "lang",
     "languages": list(LANGS),
@@ -94,21 +107,22 @@ DEFAULT_FLOW = {
         "closed": {"type": "say", "prompt": "after_hours", "next": "main"},
         "main": {"type": "menu", "prompt": "main_menu", "options": {"1": {"next": "status_start", "intent": "Transaction status"}, "2": {"next": "rates", "intent": "Fees & exchange rate"},
                  "3": {"next": "how_to_send", "intent": "How to send"}, "4": {"next": "fraud", "intent": "Report fraud"}, "5": {"next": "kyc_info", "intent": "KYC / documents"},
-                 "0": {"next": "agent", "intent": "Agent request"}, "*": {"next": "main"}}, "retries": 2, "fail_next": "agent"},
+                 "0": {"next": "agent_check", "intent": "Agent request"}, "*": {"next": "main"}}, "retries": 2, "fail_next": "agent_check"},
         "status_start": {"type": "condition", "test": "caller_known", "true": "verify", "false": "ref_entry"},
         "verify": {"type": "verify_dob", "prompt": "enter_dob", "attempts": 2, "next": "last_transfer", "fail_next": "ref_entry", "fail_prompt": "verify_failed"},
         "last_transfer": {"type": "action", "action": "latest_transfer_status", "next": "after_status", "error_next": "agent"},
         "ref_entry": {"type": "collect", "prompt": "enter_reference", "var": "ref_digits", "min": 6, "max": 15, "attempts": 2, "invalid_prompt": "reference_invalid",
                       "next": "ref_status", "fail_next": "agent"},
         "ref_status": {"type": "action", "action": "transfer_status_by_reference", "next": "after_status", "error_next": "agent"},
-        "after_status": {"type": "menu", "prompt": "after_status_menu", "options": {"1": {"next": "main"}, "0": {"next": "agent", "intent": "Transaction status"}, "9": {"next": "goodbye"}},
+        "after_status": {"type": "menu", "prompt": "after_status_menu", "options": {"1": {"next": "main"}, "0": {"next": "agent_check", "intent": "Transaction status"}, "9": {"next": "goodbye"}},
                          "retries": 1, "fail_next": "goodbye"},
         "rates": {"type": "action", "action": "exchange_rates", "next": "after_info", "error_next": "agent"},
         "how_to_send": {"type": "say", "prompt": "how_to_send", "next": "after_info"},
         "kyc_info": {"type": "say", "prompt": "kyc_info", "next": "after_info"},
-        "after_info": {"type": "menu", "prompt": "after_info_menu", "options": {"1": {"next": "main"}, "0": {"next": "agent"}, "9": {"next": "goodbye"}}, "retries": 1, "fail_next": "goodbye"},
+        "after_info": {"type": "menu", "prompt": "after_info_menu", "options": {"1": {"next": "main"}, "0": {"next": "agent_check"}, "9": {"next": "goodbye"}}, "retries": 1, "fail_next": "goodbye"},
         "fraud": {"type": "say", "prompt": "fraud_intro", "next": "fraud_route"},
         "fraud_route": {"type": "route", "intent": "Report fraud", "priority": 10},
+        **AGENT_CHECK_NODES,
         "agent": {"type": "route", "prompt": "connecting", "intent": "Agent request", "priority": 1},
         "goodbye": {"type": "hangup", "prompt": "goodbye"},
     },
@@ -133,7 +147,7 @@ def validate(flow: dict) -> dict:
             errors.append(f"{nid}: unknown type {t}")
             continue
         targets = []
-        if t in ("say", "collect", "verify_dob", "action", "language"):
+        if t in ("say", "collect", "verify_dob", "verify", "action", "language"):
             targets.append(("next", n.get("next")))
         if t in ("menu",):
             for k, o in (n.get("options") or {}).items():
@@ -143,7 +157,7 @@ def validate(flow: dict) -> dict:
             if not n.get("options"):
                 errors.append(f"{nid}: a menu needs at least one option")
             targets.append(("fail_next", n.get("fail_next")))
-        if t in ("collect", "verify_dob"):
+        if t in ("collect", "verify_dob", "verify"):
             targets.append(("fail_next", n.get("fail_next")))
         if t == "action":
             targets.append(("error_next", n.get("error_next")))
@@ -314,11 +328,88 @@ def run_action(db: Session, s: IvrSession, flow: dict, node: dict, cfg: dict) ->
     return [], False
 
 
+def _dob_ok(db: Session, s: IvrSession, d: str) -> bool:
+    if len(d) != 8:
+        return False
+    c = db.get(Customer, s.customer_id) if s.customer_id else None
+    if c and c.date_of_birth:
+        return hmac.compare_digest(d, c.date_of_birth.strftime("%d%m%Y"))
+    if (s.data or {}).get("customer_ref") and s.caller:
+        from . import customer_api
+        found = customer_api.lookup(db, s.caller) or {}
+        dob = str(found.get("date_of_birth") or "")[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", dob):
+            return hmac.compare_digest(d, dob[8:10] + dob[5:7] + dob[0:4])
+    return False
+
+
+def _otp_ok(s: IvrSession, d: str) -> bool:
+    o = (s.data or {}).get("otp") or {}
+    if not o or datetime.utcnow().timestamp() > o.get("exp", 0) or not d.isdigit():
+        return False
+    return hmac.compare_digest(o.get("h", ""), hashlib.sha256((s.id + d).encode()).hexdigest())
+
+
+def _start_verify(db: Session, s: IvrSession) -> None:
+    """Choose how to confirm the caller: a one-time code by SMS to the customer's registered number (proves the caller has
+    the phone, so a faked caller number fails) when set and possible, else the date of birth."""
+    from . import settings_store as _ss
+    from . import sms
+    cc = _ss.get(db, "caller_check")
+    method = "dob"
+    if cc.get("verify_before_agent") in ("otp", "otp_or_dob") and not sms.ready(db):
+        c = db.get(Customer, s.customer_id) if s.customer_id else None
+        to = c.phone if c else None
+        if not to and (s.data or {}).get("customer_ref") and s.caller:
+            from . import customer_api
+            to = (customer_api.lookup(db, s.caller) or {}).get("phone")
+        if to:
+            n = int(cc.get("otp_digits", 6))
+            code = "".join(secrets.choice("0123456789") for _ in range(n))
+            text = f"FastPay: your code for the call is {code}. Never share it with anyone. FastPay staff never ask for it outside this call."
+            if sms.send(db, to, text, "otp", secret_text=True):
+                method = "otp"
+                s.data = {**(s.data or {}), "otp": {"h": hashlib.sha256((s.id + code).encode()).hexdigest(),
+                                                    "exp": datetime.utcnow().timestamp() + 60 * int(cc.get("otp_minutes", 5))}, "otp_digits": n}
+    if method == "dob" and cc.get("verify_before_agent") == "otp":
+        method = "dob"          # no SMS possible: the date of birth is the fallback, so the caller still gets through
+    s.data = {**(s.data or {}), "verify_method": method}
+    _log(s, s.node, None, None, f"verify by {method}")
+
+
+def upgrade_flow(db: Session) -> bool:
+    """8.5: add the check before a person to a published flow that still sends 0 straight to "agent"."""
+    f = published(db)
+    if not f:
+        return False
+    d = json.loads(json.dumps(f.definition))
+    nodes = d.get("nodes") or {}
+    if "agent_check" in nodes or "agent" not in nodes:
+        return False
+    nodes.update(json.loads(json.dumps(AGENT_CHECK_NODES)))
+    for nid in ("main", "after_status", "after_info"):
+        n = nodes.get(nid) or {}
+        for k, o in (n.get("options") or {}).items():
+            if isinstance(o, dict) and o.get("next") == "agent":
+                o["next"] = "agent_check"
+        if n.get("fail_next") == "agent":
+            n["fail_next"] = "agent_check"
+    pr = d.setdefault("prompts", {})
+    for k in ("verify_before_agent", "enter_code"):
+        pr.setdefault(k, {"English": EN[k]})
+    f.definition = d
+    return True
+
+
 def _test(db: Session, s: IvrSession, test: str) -> bool:
     if test == "business_hours":
         return in_business_hours(db, datetime.utcnow()) if "force_hours" not in s.data else bool(s.data["force_hours"])
     if test == "caller_known":
-        return bool(s.customer_id)
+        return bool(s.customer_id or (s.data or {}).get("customer_ref"))
+    if test == "needs_check":
+        from . import settings_store as _ss
+        m = _ss.get(db, "caller_check").get("verify_before_agent", "dob")
+        return m != "off" and bool(s.customer_id or (s.data or {}).get("customer_ref")) and not (s.data or {}).get("verified")
     if test == "verified":
         return bool(s.data.get("verified"))
     return False
@@ -341,6 +432,14 @@ def start(db: Session, call_id: str | None, caller: str | None, test: bool = Fal
         digits = re.sub(r"\D", "", caller)
         c = db.scalar(select(Customer).where(Customer.phone.like(f"%{digits[-9:]}"))) if len(digits) >= 9 else None
         s.customer_id = c.id if c else None
+        if not c and not test:           # 8.5: FastPay's customer & KYC system (System settings › Integrations)
+            from . import customer_api
+            try:
+                found = customer_api.lookup(db, caller)
+            except Exception:  # noqa: BLE001 - a lookup must never stop a call
+                found = None
+            if found and found.get("id") and not found.get("_multiple"):
+                s.data = {**(s.data or {}), "customer_ref": str(found["id"])[:40]}
     db.add(s)
     db.flush()
     return s, advance(db, s, f.definition, [])
@@ -398,15 +497,17 @@ def step(db: Session, s: IvrSession, digits: str | None = None, timeout: bool = 
             _log(s, nid, "*" * len(d), nxt)
         else:
             nxt, pre = fail(n.get("fail_next"), n.get("invalid_prompt"), n.get("attempts", 2) - 1)
-    elif t == "verify_dob":
-        c = db.get(Customer, s.customer_id) if s.customer_id else None
-        good = bool(c and c.date_of_birth and len(d) == 8 and d == c.date_of_birth.strftime("%d%m%Y"))
+    elif t in ("verify_dob", "verify"):
+        method = (s.data.get("verify_method") or "dob") if t == "verify" else "dob"
+        good = _otp_ok(s, d) if method == "otp" else _dob_ok(db, s, d)
         if good:
-            s.data = {**s.data, "verified": True}
+            s.data = {**s.data, "verified": True, "verified_by": method, "otp": None}
             nxt = n["next"]
-            _log(s, nid, "********", nxt, "verified")
+            _log(s, nid, "*" * len(d), nxt, f"verified ({method})")
         else:
             nxt, pre = fail(n.get("fail_next"), n.get("fail_prompt"), n.get("attempts", 2) - 1)
+            if nxt != nid:
+                s.data = {**s.data, "verify_failed": True, "otp": None}
     else:
         raise FlowError(f"Node {nid} doesn't take input")
     if nxt == nid:
@@ -422,6 +523,8 @@ def advance(db: Session, s: IvrSession, flow: dict, segments: list, nid: str | N
         t = n["type"]
         if t in INPUT_TYPES:
             s.node = nid
+            if t == "verify" and not s.data.get("verify_method"):
+                _start_verify(db, s)
             return _instruction_for_input(s, flow, n, segments, cfg)
         if t == "say":
             segments = segments + [seg(flow, n["prompt"], s.language, cfg)]
@@ -473,7 +576,14 @@ def _instruction_for_input(s: IvrSession, flow: dict, n: dict, segments: list, c
         collect.update(min=n.get("min", 1), max=n.get("max", 20))
     if t == "verify_dob":
         collect.update(min=8, max=8, barge_in=False, mask=True)
-    return {"session": s.id, "action": "collect", "say": segments + [seg(flow, n["prompt"], s.language, cfg)], "collect": collect, "language": s.language,
+    prompt = n["prompt"]
+    if t == "verify":
+        if s.data.get("verify_method") == "otp":
+            prompt = "enter_code"
+            collect.update(min=s.data.get("otp_digits", 6), max=s.data.get("otp_digits", 6), barge_in=False, mask=True, timeout_seconds=max(cfg["collect_timeout_seconds"], 20))
+        else:
+            collect.update(min=8, max=8, barge_in=False, mask=True)
+    return {"session": s.id, "action": "collect", "say": segments + [seg(flow, prompt, s.language, cfg)], "collect": collect, "language": s.language,
             "language_code": LANGS.get(s.language, "en"), "node": s.node}
 
 

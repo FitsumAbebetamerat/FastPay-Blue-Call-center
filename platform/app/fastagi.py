@@ -140,7 +140,17 @@ def _call_end(db, facts):
         except ValueError:
             talk = 0
         ended(db, facts["uniqueid"], talk, facts.get("peer", ""))     # the call's cost, against the budgets
+    from .models import LiveCall
+    lc = db.get(LiveCall, (facts.get("uniqueid") or "")[:80])
+    if lc and lc.caller and not facts.get("caller"):
+        facts = {**facts, "caller": lc.caller}
     ingest_pbx_hangup(db, facts)
+    if facts.get("direction") != "out":
+        from . import callbacks
+        try:
+            callbacks.from_hangup(db, facts)       # 8.5: nobody who gave up waiting is forgotten
+        except Exception:  # noqa: BLE001
+            log.exception("call-back from hang-up")
     call_ended(db, facts.get("uniqueid", ""))
     if facts.get("via") == "whatsapp":
         from .channels import call_logged
@@ -148,12 +158,22 @@ def _call_end(db, facts):
 
 
 def _call_event(db, facts):
+    if facts.get("event") == "keep_place":
+        from . import callbacks
+        callbacks.keep_place(db, facts)
+        return
     if facts.get("event") == "missed":
         from .mailer import missed_call
         missed_call(db, facts)
         return
     from .phone import call_event
-    call_event(db, facts)
+    lc = call_event(db, facts)
+    if lc is not None and facts.get("event") == "queued":
+        from . import callbacks
+        try:
+            callbacks.queue_notice(db, lc)          # 8.5: place in line and expected wait by text message
+        except Exception:  # noqa: BLE001
+            log.exception("queue notice")
 
 
 def _abandon(db, sid):

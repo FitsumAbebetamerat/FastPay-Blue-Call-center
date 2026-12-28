@@ -155,6 +155,9 @@ async def snapshot(db: Session) -> dict:
     tot["avg_wait"] = round(sum(x.wait_s or 0 for x in ans) / len(ans)) if ans else 0
     sl = settings_store.get(db, "telephony").get("service_level_seconds", 30)
     tot["service_level"] = round(100 * sum(1 for x in ans if (x.wait_s or 0) <= sl) / len(ans)) if ans else None
+    from . import callbacks       # 8.5: callers waiting to be called back count as customers still waiting
+    cb = callbacks.counts(db)
+    tot["callbacks_open"], tot["callbacks_overdue"] = cb["open"], cb["overdue"]
     return {"queues": queues, "agents": agents, "totals": tot, "source": "live" if live is not None else "records",
             "pause_reasons": pause_reasons(db), "at": int(time.time())}
 

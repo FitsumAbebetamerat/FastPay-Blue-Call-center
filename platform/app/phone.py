@@ -217,12 +217,20 @@ def screen_pop(db: Session, user: User, uniqueid: str) -> dict | None:
     if not (mine or c.state in ("waiting", "ivr", "ai") or user.role in SUPERVISE):
         return None
     r = _row(db, c, full=False)
+    s = v = None
     if c.ivr_session:
-        from .models import IvrSession
+        from .models import IvrSession, VoiceSession
         s = db.get(IvrSession, c.ivr_session)
         if s:
             r["verified"] = bool((s.data or {}).get("verified"))
             r["ivr_path"] = [p.get("node") for p in (s.path or [])][-8:]
+            v = db.scalar(select(VoiceSession).where(VoiceSession.ivr_session_id == s.id).order_by(VoiceSession.started_at.desc()).limit(1))
+    if c.direction == "inbound":
+        from . import caller_check
+        try:
+            r["check"] = caller_check.for_session(db, c.caller, s, v)      # 8.5: green / amber / red before answering
+        except Exception:  # noqa: BLE001 - the screen pop must still show
+            r["check"] = None
     return r
 
 

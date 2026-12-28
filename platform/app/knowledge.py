@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections import Counter
 from datetime import date, datetime
 
@@ -20,8 +21,17 @@ STOP = set("a an the and or of to in on for is are was were be been with by at f
 AUDIENCE = {"agent": {"all", "staff"}, "supervisor": {"all", "staff"}, "manager": {"all", "staff"}, "admin": {"all", "staff"}, "compliance": {"all", "staff", "compliance"}}
 
 
+_ARABIC_MARKS = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")   # harakat and tatweel
+_ARABIC_ALEF = str.maketrans({"\u0623": "\u0627", "\u0625": "\u0627", "\u0622": "\u0627", "\u0649": "\u064a", "\u0629": "\u0647"})
+_WORD = re.compile(r"[^\W_]+")
+
+
 def tokens(s: str) -> list[str]:
-    return [t for t in re.findall(r"[a-z0-9]+", s.lower()) if t not in STOP and len(t) > 1]
+    """Words in any script (8.5): English, French, Swahili, Amharic and Tigrinya (Ge'ez), Arabic, Somali, Oromo.
+    Until 8.4.8 only a-z and 0-9 counted, so a question in Amharic or Arabic found nothing."""
+    s = unicodedata.normalize("NFKC", s or "").casefold()
+    s = _ARABIC_MARKS.sub("", s).translate(_ARABIC_ALEF)
+    return [t for t in _WORD.findall(s) if t not in STOP and (len(t) > 1 or not t.isascii())]
 
 
 def chunk(body: str, size: int = 900) -> list[tuple[str | None, str]]:

@@ -77,6 +77,7 @@ table.t select{width:auto;min-height:30px;padding:2px 6px;font-size:12.5px}
  <section class="view" id="vVoice" aria-label="Voice">
   <div class="col scrollv"><div class="pad">
    <div class="sec"><h2>Now</h2><div id="nowBox"></div></div>
+   <div class="sec" id="callbacks"><h2>Call-backs <span class="lim" id="cbCount"></span> <button class="sm ghost" data-w="reloadCb">Refresh</button></h2><div id="cbList" style="display:flex;flex-direction:column;gap:6px"><p class="lim">Loading…</p></div></div>
    <div class="sec"><h2>Call a number</h2><form id="dialF" class="row"><input id="dialN" placeholder="+251 91 123 4567 or +1 202 555 0123" style="flex:1" autocomplete="off"><button>Call</button></form><p class="lim" style="margin:4px 0 0">Only the countries switched on for outbound calls can be dialled.</p></div>
    <div class="sec"><h2>My calls, last 24 h <button class="sm ghost" data-w="reloadCalls">Refresh</button></h2><div id="callList" style="display:flex;flex-direction:column;gap:6px"></div></div>
   </div></div>
@@ -157,7 +158,17 @@ function drawNow(){
     <div class="row" style="margin-top:6px"><span class="big">${W.channels.voice.waiting}</span><span class="lim">caller${W.channels.voice.waiting===1?'':'s'} waiting in your queues${W.channels.voice.waiting?` · longest ${mmss(W.channels.voice.longest_wait_s)}`:''}</span></div>
     ${W.me.status!=='available'&&W.can.voice?`<div class="lim" style="margin-top:6px">You're <b>${esc(W.statuses[W.me.status]||W.me.status)}</b>: queue calls don't ring you. Set <b>Available</b> at the top to take calls.</div>`:''}</div>`;
 }
-async function loadCalls(){calls=await ccFetch('/api/workspace/calls');const b=$('#callList');if(!b)return;
+/* 8.5 call-backs: customers who hung up while waiting or pressed 1 to keep their place. Oldest first; nobody is forgotten. */
+const SRC={abandoned:'Hung up while waiting',keep_place:'Pressed 1: keep my place',ai:'Booked by the AI',ivr:'Booked in the phone menu',requested:'Asked for a call-back'};
+async function loadCb(){const b=$('#cbList');if(!b)return;try{const r=await ccFetch('/api/callbacks');const n=r.counts;
+  $('#cbCount').innerHTML=n.open?`${n.open} waiting${n.overdue?` · <b class="st-bad">${n.overdue} overdue</b>`:''}`:'';
+  b.innerHTML=r.items.length?r.items.map(c=>`<div class="cbi" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;${c.overdue_minutes?'border-color:#d92d20':''}">
+   <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><b>${esc(c.customer||c.masked)}</b><span class="lim">${esc(ccTime.short(c.since))}${c.overdue_minutes?` · <b class="st-bad">${c.overdue_minutes} min late</b>`:''}</span></div>
+   <div class="lim">${esc(SRC[c.source]||c.source)}${c.reason?' · '+esc(c.reason):''}${c.queue?' · '+esc(c.queue):''}${c.language?' · '+esc(c.language):''}${c.attempts?` · try ${c.attempts+1}`:''}${c.waited?` · waited ${c.waited<60?c.waited+' s':Math.round(c.waited/60)+' min'}`:''}</div>
+   <div class="row" style="margin-top:6px;gap:6px">${c.status==='calling'&&c.claimed_by!==W.me.id?'<span class="lim">A colleague is calling…</span>':`<button class="sm" data-w="cbCall" data-id="${c.id}">Call back</button>`}
+    ${c.status==='calling'?`<button class="sm ghost" data-w="cbDone" data-id="${c.id}" data-r="done">Done</button><button class="sm ghost" data-w="cbDone" data-id="${c.id}" data-r="no_answer">No answer</button>`:''}</div></div>`).join(''):'<p class="lim">Nobody is waiting for a call-back.</p>'}
+ catch(err){b.innerHTML=`<p class="lim">${esc(err.message)}</p>`}}
+async function loadCalls(){loadCb();calls=await ccFetch('/api/workspace/calls');const b=$('#callList');if(!b)return;
   b.innerHTML=calls.length?calls.map(k=>`<button class="citem ${sel&&sel.uniqueid===k.uniqueid?'on':''}" data-w="call" data-id="${esc(k.uniqueid)}"><span class="d">${k.direction==='outbound'?'↗':'↙'}</span>
    <span><b>${esc(k.customer?k.customer.name:k.direction==='outbound'?'Outgoing call':'Caller')}</b><small>${esc(ccTime.short(k.at))} · ${mmss(k.seconds)}${k.service?' · '+esc(k.service):k.queue&&k.queue!=='Outbound'?' · '+esc(k.queue):''}</small></span>
    <span>${(()=>{const d=W.dispositions.find(x=>x.code===k.disposition);return d?`<small>${esc(d.label)}</small>`:`<span class="tagw">Wrap up</span>${k.disposition?`<small>${esc({answered:'answered',no_answer:'no answer',abandoned:'caller hung up'}[k.disposition]||k.disposition.replace(/_/g,' '))}</small>`:''}`})()}</span></button>`).join(''):'<p class="lim">No calls in the last 24 hours.</p>'}
@@ -267,6 +278,10 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-w]')
   if(w==='tab'){tab=t.dataset.k;shell();if(tab==='team')loadTeam().catch(err=>toast(err.message));if(tab==='ops')loadOps().catch(err=>toast(err.message));if(tab==='work')setChan(chan)}
   if(w==='chan')setChan(t.dataset.k);
   if(w==='reloadCalls')loadCalls();
+  if(w==='reloadCb')loadCb();
+  if(w==='cbCall'){try{const r=await ccFetch(`/api/callbacks/${t.dataset.id}/claim`,{method:'POST'});if(!window.ccPhone){toast('Your browser phone isn\'t loaded: dial '+r.phone);loadCb();return}
+    await window.ccPhone.call(r.phone,'Call-back');toast('Calling the customer back…');loadCb()}catch(err){toast(err.message);loadCb()}}
+  if(w==='cbDone'){try{const r=await ccFetch(`/api/callbacks/${t.dataset.id}/finish`,{method:'POST',body:JSON.stringify({result:t.dataset.r})});toast(r.status==='due'?'No answer: it comes back on the list to try again.':'Call-back closed.');loadCb()}catch(err){toast(err.message)}}
   if(w==='ack'){try{await ccFetch('/api/workspace/notices/'+t.dataset.id+'/ack',{method:'POST'});NOT=NOT.filter(n=>String(n.id)!==t.dataset.id);drawNotices()}catch(err){}return}
   if(w==='call'){const k=calls.find(x=>x.uniqueid===t.dataset.id);sel={...k};if(k.customer){try{vSideCust=(await ccFetch('/api/workspace/customer-lookup?q='+encodeURIComponent(k.customer.id)))[0]||null}catch{}}drawSide();callDetail();loadCalls()}
   if(w==='openLive'){const st=myPhone();if(!st||!st.call)return;let pop=null;try{pop=await ccFetch('/api/phone/call/'+encodeURIComponent(st.call.id))}catch{}

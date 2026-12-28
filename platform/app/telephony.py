@@ -178,6 +178,14 @@ def _int(v, default=0) -> int:
         return default
 
 
+def is_test_caller(cfg: dict, caller: str | None) -> bool:
+    digits = re.sub(r"\D", "", caller or "")
+    if not digits:
+        return False
+    tests = {re.sub(r"\D", "", x) for x in (cfg.get("test_numbers") or [])}
+    return len(digits) <= 6 or digits in tests or any(t and digits.endswith(t[-9:]) for t in tests if len(t) >= 9)
+
+
 def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
     """Turn the facts Asterisk knows at hang-up (sent by the [cc-report] hangup handler through FastAGI) into a call record.
     Keys: uniqueid, direction (in|out), caller, queue, member (e.g. PJSIP/1001), agent_ext, t0, qstart, holdtime, end,
@@ -235,6 +243,8 @@ def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
         ev["handled_by"] = "ai"
     c = ingest_call_event(db, {k: v for k, v in ev.items() if v is not None})
     c.direction = "outbound" if d.get("direction") == "out" else "inbound"
+    if c.direction == "inbound" and is_test_caller(cfg, d.get("caller")):
+        c.is_test = True       # 8.5: a colleague calling from an extension, or a listed test number: kept out of the figures
     return c
 
 

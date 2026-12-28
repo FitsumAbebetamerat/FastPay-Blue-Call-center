@@ -249,6 +249,8 @@ def finish(db: Session, s: VoiceSession, hung_up: bool = False) -> None:
             summary = ai.run(db, "voice-agent", "summary_v1", {"TRANSCRIPT": lines}).get("summary")
         except ai.AiError:
             summary = None
+    if summary:      # 8.5: the agent who takes the call over sees it on the ringing call (caller check)
+        s.state = {**(s.state or {}), "summary": summary[:600]}
     started = s.started_at.isoformat() + "Z"
     telephony.ingest_call_event(db, {
         "external_id": s.call_external_id or s.id, "started_at": started, "language": s.language, "queue": s.queue or f"CS-{s.language.split()[0]}",

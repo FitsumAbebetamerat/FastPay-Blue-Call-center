@@ -2,6 +2,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, Tenanted
@@ -57,6 +58,7 @@ class Customer(Tenanted, Base):
     id: Mapped[str] = mapped_column(String(20), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
     full_name: Mapped[str] = mapped_column(String(120))
+    title: Mapped[str | None] = mapped_column(String(16))   # 8.5: how agents greet the customer: Mr, Mrs, Ms, Dr, Ato, W/ro …
     phone: Mapped[str] = mapped_column(String(30))
     country: Mapped[str] = mapped_column(String(2))
     segment: Mapped[str] = mapped_column(String(20), default="retail")
@@ -97,6 +99,7 @@ class Call(Tenanted, Base):
     direction: Mapped[str] = mapped_column(String(10), default="inbound")
     language: Mapped[str] = mapped_column(String(20))
     queue: Mapped[str] = mapped_column(String(40))
+    is_test: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())  # 8.5: staff test call, left out of reports
     service_line: Mapped[str | None] = mapped_column(String(40))   # 8.4.6: the FastPay number's service line (Phone system > Numbers)
     intent: Mapped[str] = mapped_column(String(40))
     handled_by: Mapped[str] = mapped_column(String(20))  # human | ai | ai_then_human | abandoned
@@ -652,6 +655,47 @@ class AgentChat(Tenanted, Base):
     read_by_agent: Mapped[bool] = mapped_column(Boolean, default=False)
     read_by_lead: Mapped[bool] = mapped_column(Boolean, default=False)
 
+
+
+class Callback(Tenanted, Base):
+    """8.5: a customer FastPay must call back: hung up while waiting, chose "keep my place", or asked the AI or IVR.
+    No customer is left without an answer: every one is on this list until an agent reaches them or gives up."""
+    __tablename__ = "callbacks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    phone: Mapped[str] = mapped_column(String(30))
+    customer_id: Mapped[str | None] = mapped_column(String(20))
+    queue: Mapped[str | None] = mapped_column(String(40))
+    language: Mapped[str | None] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(String(60))
+    source: Mapped[str] = mapped_column(String(20))           # abandoned | keep_place | ai | ivr | requested
+    call_external_id: Mapped[str | None] = mapped_column(String(80), index=True)
+    waited_s: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(12), default="due", index=True)   # due | calling | done | no_answer | cancelled
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    due_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    claimed_by: Mapped[int | None] = mapped_column(Integer)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime)
+    note: Mapped[str | None] = mapped_column(String(200))
+    notified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SmsMessage(Tenanted, Base):
+    """8.5: text messages the system sent (waiting-line notices, call-back notices, one-time codes). The text of a one-time
+    code is never kept; numbers are kept masked."""
+    __tablename__ = "sms_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    to_masked: Mapped[str] = mapped_column(String(30))
+    purpose: Mapped[str] = mapped_column(String(20))           # queue | callback | otp | test | alert
+    channel: Mapped[str] = mapped_column(String(10), default="sms")   # sms | whatsapp
+    provider: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10))            # sent | failed | off
+    error: Mapped[str | None] = mapped_column(String(200))
+    provider_id: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 from sqlalchemy import event as _event  # noqa: E402
 

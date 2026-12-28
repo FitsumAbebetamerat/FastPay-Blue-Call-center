@@ -86,6 +86,7 @@ dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(52
      <div><span class="mute" style="font-size:13px">Queues (none ticked = all)</span><div class="ms" id="qs"></div></div>
      <div><span class="mute" style="font-size:13px">Agents (none ticked = all)</span><div class="ms" id="as"></div></div></div>
     <div class="secs" id="secs"></div>
+    <div class="secs"><label><input type="checkbox" id="optTests"> Include staff test calls</label><label><input type="checkbox" id="optPdfLog"> Call log in the PDF <span class="mute" style="font-size:12px">(long; it is always in Excel and CSV)</span></label></div>
     <div class="bar"><button id="run">Show report</button><span class="mute" id="state"></span></div></section>
    <div id="out" hidden>
     <div class="bar no-print"><b>Export:</b><a class="btn ghost" data-f="xlsx">Excel</a><a class="btn ghost" data-f="pdf">PDF</a><a class="btn ghost" data-f="csv">CSV</a><a class="btn ghost" data-f="json">JSON</a>
@@ -105,13 +106,13 @@ dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(52
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)};
-const SECS={queues:'Queues',agents:'Agents',hourly:'Hour of day',daily:'Day by day',calls:'Call log',outbound:'Outside calls and spend',messaging:'Messaging',cases:'Cases',supervision:'Supervisor actions'};
+const SECS={queues:'Queues',agents:'Agents',callbacks:'Call-backs',hourly:'Hour of day',daily:'Day by day',calls:'Call log',outbound:'Outside calls and spend',messaging:'Messaging',cases:'Cases',supervision:'Supervisor actions'};
 const Z=(window.CC||{}).tz||'UTC';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:Z}).format(new Date());
 const addDays=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 let R=null;
-const P=()=>({from:$('#from').value,to:$('#to').value,queues:$$('#qs input:checked').map(i=>i.value),agents:$$('#as input:checked').map(i=>i.value),sections:$$('#secs input:checked').map(i=>i.value)});
-const qsOf=p=>new URLSearchParams({from:p.from,to:p.to,queues:p.queues.join(','),agents:p.agents.join(','),sections:p.sections.join(',')}).toString();
+const P=()=>({from:$('#from').value,to:$('#to').value,queues:$$('#qs input:checked').map(i=>i.value),agents:$$('#as input:checked').map(i=>i.value),sections:$$('#secs input:checked').map(i=>i.value),include_tests:$('#optTests').checked?'1':'',pdf_call_log:$('#optPdfLog').checked?'1':''});
+const qsOf=p=>new URLSearchParams({from:p.from,to:p.to,queues:p.queues.join(','),agents:p.agents.join(','),sections:p.sections.join(','),include_tests:p.include_tests||'',pdf_call_log:p.pdf_call_log||''}).toString();
 const fmt=(v,t)=>v==null||v===''?'–':t==='pct'?(+v).toFixed(1)+'%':t==='money'?(+v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):typeof v==='number'?v.toLocaleString('en-US'):esc(v);
 const draw=()=>{const r=R;$('#out').hidden=false;
  $('#head').textContent=`${r.period} · ${r.filters.queues} · ${r.filters.agents} · times in ${r.zone==='UTC'?'GMT':r.zone}`;

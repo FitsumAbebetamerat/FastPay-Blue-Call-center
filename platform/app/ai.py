@@ -56,13 +56,13 @@ class AiError(Exception):
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, model: str, timeout: float):
-        self.key = os.environ.get("CC_ANTHROPIC_API_KEY", "")
+    def __init__(self, model: str, timeout: float, key: str = ""):
+        self.key = key or os.environ.get("CC_ANTHROPIC_API_KEY", "")   # 8.5: System settings › Integrations › AI, app.env as fallback
         self.model, self.timeout = model, timeout
 
     def complete(self, system: str, user: str, max_tokens: int) -> tuple[str, int, int]:
         if not self.key:
-            raise AiError("CC_ANTHROPIC_API_KEY is not set")
+            raise AiError("No AI key: add it in System settings › Integrations › AI")
         r = httpx.post("https://api.anthropic.com/v1/messages", timeout=self.timeout,
                        headers={"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
                        json={"model": self.model, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": user}]})
@@ -122,7 +122,8 @@ class TestProvider:
 def provider(db: Session):
     cfg = settings_store.get(db, "ai")
     if cfg["provider"] == "anthropic":
-        return AnthropicProvider(cfg["model"], cfg["timeout_seconds"]), cfg
+        from .integrations import secret
+        return AnthropicProvider(cfg["model"], cfg["timeout_seconds"], secret(db, "ai", "api_key")), cfg
     return TestProvider(), cfg
 
 

@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
-from .config import Settings, get_settings
+from .config import Settings, config_stamp, get_settings
 from .fastpay_client import FastPayConnect, FastPayError
 from .mapping import initials_name, map_transfer, mask, name_match
 
@@ -36,6 +36,7 @@ REF_RE = r"^[A-Za-z0-9]{1,30}$"
 async def lifespan(app: FastAPI):
     if not hasattr(app.state, "fastpay"):
         app.state.fastpay = FastPayConnect(get_settings())
+        app.state.fastpay_stamp = config_stamp()
     yield
     await app.state.fastpay.aclose()
 
@@ -61,8 +62,18 @@ async def admin_console(settings: Settings = Depends(get_settings)):
 
 
 # ---------------- shared dependencies ----------------
-def fp(request: Request) -> FastPayConnect:
-    return request.app.state.fastpay
+async def fp(request: Request) -> FastPayConnect:
+    """The Fastpay Connect client; rebuilt when the settings file changes (new address or keys from the platform)."""
+    st = request.app.state
+    stamp = config_stamp()
+    if getattr(st, "fastpay_stamp", None) is not None and stamp != st.fastpay_stamp:
+        old, st.fastpay, st.fastpay_stamp = st.fastpay, FastPayConnect(get_settings()), stamp
+        log.info("Fastpay Connect settings changed: client rebuilt")
+        try:
+            await old.aclose()
+        except Exception:  # noqa: BLE001
+            pass
+    return st.fastpay
 
 
 def scopes(x_user_scopes: str = Header(default="")) -> set[str]:

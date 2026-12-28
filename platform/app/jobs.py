@@ -81,6 +81,12 @@ def _run_one(db, name: str):
             out = sweep(db)
             if not out.get("removed"):
                 return out
+        elif name == "callbacks":                 # 8.5: long waits and overdue call-backs alert supervisors
+            from . import callbacks
+            out = callbacks.alerts(db)
+            if not out.get("alerts"):
+                db.commit()
+                return out
         elif name == "email_cleanup":
             from . import mailer
             out = {"attachments_removed": mailer.purge(db)}
@@ -97,7 +103,7 @@ def _run_one(db, name: str):
         return out
 
 
-SCHEDULE = [("spend", timedelta(seconds=15)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("spend", timedelta(seconds=15)), ("callbacks", timedelta(seconds=30)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 

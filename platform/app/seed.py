@@ -13,6 +13,7 @@ from .security import hash_password
 
 FIRST = ["Abebe", "Hanna", "Dawit", "Meron", "Kibrom", "Selam", "Yonas", "Tigist", "Abdi", "Lensa", "Bilal", "Hawi", "Samuel", "Ruth", "Fatuma", "Omar",
          "Mekdes", "Biniam", "Saron", "Henok", "Amina", "Chaltu", "Gebre", "Liya", "Natnael", "Eden", "Robel", "Yared", "Feven", "Kalkidan"]
+FEMALE = {"Hanna", "Meron", "Selam", "Tigist", "Lensa", "Hawi", "Ruth", "Fatuma", "Mekdes", "Saron", "Amina", "Chaltu", "Liya", "Eden", "Feven", "Kalkidan"}
 LAST = ["Tesfaye", "Bekele", "Alemu", "Abate", "Haile", "Girma", "Tadesse", "Kebede", "Mohammed", "Sonessa", "Abay", "Wolde", "Mengistu", "Desta", "Ahmed", "Gudina"]
 LANGS = [("English", 35), ("Amharic", 30), ("Afaan Oromo", 12), ("Arabic", 10), ("Tigrinya", 8), ("French", 5)]
 COUNTRIES = [("US", 55), ("AE", 14), ("SA", 10), ("GB", 8), ("CA", 7), ("DE", 6)]
@@ -70,7 +71,8 @@ def seed(db: Session, demo_password: str, days: int = 90, now: datetime | None =
         risk = pick(r, [("Low", 70), ("Medium", 22), ("High", 7), ("Critical", 1)])
         created = now - timedelta(days=r.randint(1, 900))
         expiry = (now + timedelta(days=r.randint(-90, -1))).date() if kyc == "expired" else (now + timedelta(days=r.randint(5, 1400))).date()
-        c = Customer(id=f"C-{100000 + i}", full_name=f"{r.choice(FIRST)} {r.choice(LAST)} {r.choice(LAST)}", phone=f"+1{r.randint(2000000000, 9999999999)}",
+        first = r.choice(FIRST)
+        c = Customer(id=f"C-{100000 + i}", full_name=f"{first} {r.choice(LAST)} {r.choice(LAST)}", title="Ms" if first in FEMALE else "Mr", phone=f"+1{r.randint(2000000000, 9999999999)}",
                      country=pick(r, COUNTRIES), language=pick(r, LANGS), kyc_status=kyc, kyc_expiry=expiry, risk_level=risk, created_at=created,
                      kyc_submitted_at=now - timedelta(hours=r.randint(2, 400)) if kyc == "pending" else None)
         reason = None
@@ -123,7 +125,8 @@ def seed(db: Session, demo_password: str, days: int = 90, now: datetime | None =
             fcr = None if hb == "abandoned" else r.random() < (0.74 if hb == "human" else 0.68 if hb == "ai" else 0.6)
             disp = None if hb == "abandoned" else ("resolved" if fcr else r.choice(["case_created", "escalated", "callback_scheduled", "transferred"]))
             csat = None if hb == "abandoned" or r.random() > 0.4 else max(1, min(5, round(r.gauss(4.3 if hb == "human" else 4.0, 0.9))))
-            calls.append(Call(started_at=t, language=lang, queue=f"CS-{lang.split()[0]}", intent=intent, handled_by=hb,
+            line = "Customer line US/Canada toll-free" if r.random() < 0.55 else ("Diaspora line Europe" if r.random() < 0.6 else "Agents & partners line")
+            calls.append(Call(started_at=t, language=lang, queue=f"CS-{lang.split()[0]}", intent=intent, handled_by=hb, service_line=line,
                               agent_id=agent.id if agent else None, customer_id=r.choice(customers).id if hb != "abandoned" else None,
                               wait_s=wait, handle_s=handle, disposition=disp, first_contact_resolved=fcr, csat=csat,
                               ai_reviewed=(hb in ("ai", "ai_then_human") and (t < now - timedelta(days=2) or r.random() < 0.4))))

@@ -20,6 +20,19 @@ def _chk(state: str, text: str, href: str) -> dict:
     return {"state": state, "text": text, "href": href}
 
 
+def _integration_checks(db: Session) -> list[dict]:
+    """8.5: the outside connections from System settings › Integrations, and the call-back list."""
+    from . import callbacks
+    from .api_integrations import status
+    st = status(db)
+    names = {"customer_api": "Customer & KYC check", "fastpay_connect": "Fastpay Connect", "sms": "Text messages (SMS)", "ai": "AI", "speech": "Speech"}
+    out = [_chk("warn" if v["state"] == "off" else v["state"], f"{names[k]}: {v['text']}", f"/settings#integrations-{k}") for k, v in st.items()]
+    n = callbacks.counts(db)
+    out.append(_chk("bad" if n["overdue"] else "good", f"Call-backs: {n['open']} waiting, {n['overdue']} overdue" if n["open"] else "No customer waiting for a call-back",
+                    "/workspace#callbacks"))
+    return out
+
+
 @router.get("/overview")
 async def overview(user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     c = pbx.cfg(db)
@@ -50,6 +63,7 @@ async def overview(user: User = Depends(require("admin")), db: Session = Depends
         _chk("good" if all(x["ok"] for x in ready) else "warn", "Emergency calling ready" if all(x["ok"] for x in ready)
              else f"Emergency calling: {sum(1 for x in ready if not x['ok'])} item(s) to finish", "/pbx#emergency"),
         _chk("good" if not locked else "warn", "No locked accounts" if not locked else f"{locked} account(s) locked after failed sign-ins", "/staff"),
+        *_integration_checks(db),
         _chk("good" if phone.configured() else "bad", "Browser phones set up" if phone.configured() else "Phone secret missing: browser phones can't sign in", "/pbx#ext"),
     ]
     recent = [{"at": a.at.isoformat(timespec="seconds"), "who": a.username, "action": a.action, "target": a.target or ""}
@@ -61,4 +75,4 @@ async def overview(user: User = Depends(require("admin")), db: Session = Depends
         "counts": {"staff": sum(roles.values()), "roles": roles, "queues": len(c["queues"]), "numbers": len(c["numbers"]), "carriers": len(tl),
                    "ring_groups": len(c["ring_groups"]), "vip": len(c.get("vip") or []), "tenants": db.scalar(select(func.count()).select_from(Tenant)) or 1,
                    "channels": sum(1 for k in ("whatsapp", "telegram", "email") if (ch.get(k) or {}).get("enabled"))},
-        "live": snap["totals"], "ami": ami.configured(), "recent": recent}
+        "live": snap["totals"], "callbacks": __import__("app.callbacks", fromlist=["counts"]).counts(db), "ami": ami.configured(), "recent": recent}

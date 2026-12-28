@@ -25,9 +25,9 @@ def _ip(r: Request | None) -> str | None:
     return r.client.host if r and r.client else None
 
 
-def _raw(frm, to, queues, agents, sections) -> dict:
+def _raw(frm, to, queues, agents, sections, include_tests=None, pdf_call_log=None) -> dict:
     return {"from": frm, "to": to, "queues": [q for q in (queues or "").split(",") if q], "agents": [a for a in (agents or "").split(",") if a],
-            "sections": [s for s in (sections or "").split(",") if s]}
+            "sections": [s for s in (sections or "").split(",") if s], "include_tests": include_tests, "pdf_call_log": pdf_call_log}
 
 
 def _build(db: Session, raw: dict) -> dict:
@@ -43,6 +43,14 @@ def _files(db: Session, user: User | None, r: dict, fmt: str) -> tuple[str, byte
     if fmt == "xlsx":
         return name + ".xlsx", exports.sections_xlsx(r, m) if r["sections"] else exports.to_xlsx({"columns": [], "rows": [], "summary": r["summary"]}, m)
     if fmt == "pdf":
+        if not r["params"].get("pdf_call_log"):       # 8.5: the call log stays in Excel / CSV; a PDF is for reading
+            secs = []
+            for s in r["sections"]:
+                if s["id"] == "calls" and len(s["rows"]) > activity_report.PDF_CALL_LOG_ROWS:
+                    s = {**s, "rows": [], "note": f"{len(s['rows'])} calls: the full call log is in the Excel and CSV files "
+                                                  "(or tick 'Call log in the PDF' to include it here)."}
+                secs.append(s)
+            r = {**r, "sections": secs}
         return name + ".pdf", exports.sections_pdf(r, m)
     if fmt == "csv":
         return name + ".csv", ("\ufeff" + exports.sections_csv(r)).encode()
@@ -51,16 +59,17 @@ def _files(db: Session, user: User | None, r: dict, fmt: str) -> tuple[str, byte
 
 @router.get("")
 def run(frm: str | None = Query(None, alias="from"), to: str | None = None, queues: str | None = None, agents: str | None = None,
-        sections: str | None = None, user: User = Depends(VIEW), db: Session = Depends(get_db)):
-    return _build(db, _raw(frm, to, queues, agents, sections))
+        sections: str | None = None, include_tests: str | None = None, user: User = Depends(VIEW), db: Session = Depends(get_db)):
+    return _build(db, _raw(frm, to, queues, agents, sections, include_tests))
 
 
 @router.get("/export")
 def export(request: Request, format: str = Query("xlsx"), frm: str | None = Query(None, alias="from"), to: str | None = None, queues: str | None = None,
-           agents: str | None = None, sections: str | None = None, user: User = Depends(VIEW), db: Session = Depends(get_db)):
+           agents: str | None = None, sections: str | None = None, include_tests: str | None = None, pdf_call_log: str | None = None,
+           user: User = Depends(VIEW), db: Session = Depends(get_db)):
     if format not in TYPES:
         raise HTTPException(422, "format: xlsx, pdf, csv or json")
-    r = _build(db, _raw(frm, to, queues, agents, sections))
+    r = _build(db, _raw(frm, to, queues, agents, sections, include_tests, pdf_call_log))
     name, data = _files(db, user, r, format)
     audit(db, user, "report_export", "call centre activity", f"{format} {r['period']}", _ip(request))
     db.commit()

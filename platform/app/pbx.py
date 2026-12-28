@@ -367,8 +367,8 @@ def queue_defaults(q: dict) -> dict:
     return q
 
 
-def queue_conf(q: dict, qn: str) -> list[str]:
-    """queues.conf lines for one queue (8.4.8: every option on the Phone system page)."""
+def queue_conf(q: dict, qn: str, keep_place: bool = False) -> list[str]:
+    """queues.conf lines for one queue (8.4.8: every option on the Phone system page; 8.5: press 1 to keep your place)."""
     q = queue_defaults(dict(q))
     out = [f"[{qn}](queue-template)", f"strategy = {q['strategy']}", f"timeout = {q['ring_seconds']}", f"wrapuptime = {q['wrapup_seconds']}",
            f"announce-position = {'yes' if q.get('announce_position', True) else 'no'}",
@@ -376,8 +376,11 @@ def queue_conf(q: dict, qn: str) -> list[str]:
            f"announce-frequency = {q['announce_frequency']}",
            f"periodic-announce-frequency = {q['periodic_seconds']}", f"musicclass = {q.get('music') or 'default'}",
            f"maxlen = {q['max_callers']}", f"weight = {q['weight']}", f"servicelevel = {q['service_level_seconds']}"]
-    if q["periodic_announce"]:
-        out.append(f"periodic-announce = {q['periodic_announce']}")
+    if keep_place:      # 8.5: a waiting caller presses 1 to be called back without losing their turn ([cc-qexit])
+        out.append("context = cc-qexit")
+    ann = [x for x in (q["periodic_announce"], "cc-queue-callback" if keep_place else "") if x]
+    if ann:
+        out.append(f"periodic-announce = {','.join(ann)}")
     if q["agent_announce"]:
         out.append(f"announce = {q['agent_announce']}")
     if q["empty_failover"]:                 # nobody can answer: don't wait, go to the failover destination at once
@@ -503,8 +506,9 @@ def _tenant_files(db: Session) -> dict[str, list[str]]:
     # --- queues with members and skill levels
     members = queue_members(db, c)
     qs = [head] if not sfx else []
+    kp = bool(settings_store.get(db, "callbacks").get("enabled", True) and settings_store.get(db, "callbacks").get("keep_place", True))
     for q in c["queues"]:
-        qs += queue_conf(q, qname(q["name"]))
+        qs += queue_conf(q, qname(q["name"]), kp)
         names = {extension(db, u): re.sub(r"[^A-Za-z0-9 .'-]", "", u.full_name)[:40] for u in users}
         for e, p in sorted(members[q["name"]].items(), key=lambda x: (x[1], x[0])):
             qs.append(f"member => PJSIP/{e},{p},{names.get(e, e)},PJSIP/{e}")

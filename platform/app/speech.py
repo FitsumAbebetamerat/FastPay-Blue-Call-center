@@ -42,8 +42,8 @@ def _route(db: Session, language: str, kind: str) -> tuple[str, str]:
 def _ready(db: Session, provider: str) -> str | None:
     c = cfg(db)
     if provider == "azure":
-        if not os.environ.get("CC_AZURE_SPEECH_KEY") or not c["azure_region"]:
-            return "Azure Speech needs CC_AZURE_SPEECH_KEY and azure_region"
+        if not _key(db, "azure_key") or not c["azure_region"]:
+            return "Azure Speech needs its key and region (System settings › Integrations › Speech)"
     elif provider == "http":
         if not c["http_url"]:
             return "The speech bridge needs http_url"
@@ -80,7 +80,7 @@ def stt(db: Session, audio_wav: bytes, language: str, client: httpx.Client | Non
         if p == "azure":
             r = client.post(f"https://{c['azure_region']}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1",
                             params={"language": arg, "format": "detailed"}, content=audio_wav,
-                            headers={"Ocp-Apim-Subscription-Key": os.environ["CC_AZURE_SPEECH_KEY"],
+                            headers={"Ocp-Apim-Subscription-Key": _key(db, "azure_key"),
                                      "Content-Type": f"audio/wav; codecs=audio/pcm; samplerate={sample_rate}", "Accept": "application/json"})
             r.raise_for_status()
             j = r.json()
@@ -89,7 +89,7 @@ def stt(db: Session, audio_wav: bytes, language: str, client: httpx.Client | Non
             best = (j.get("NBest") or [{}])[0]
             return {"text": best.get("Display") or j.get("DisplayText", ""), "confidence": float(best.get("Confidence", 0)), "provider": "azure", "status": "Success"}
         r = client.post(c["http_url"].rstrip("/") + "/stt", json={"language": arg, "audio_base64": base64.b64encode(audio_wav).decode(), "sample_rate": sample_rate},
-                        headers=_bearer())
+                        headers=_bearer(db))
         r.raise_for_status()
         j = r.json()
         return {"text": str(j.get("text", "")), "confidence": float(j.get("confidence", 0)), "provider": "http", "status": "Success"}
@@ -115,10 +115,10 @@ def tts(db: Session, text: str, language: str, client: httpx.Client | None = Non
             locale = "-".join(arg.split("-")[:2])
             ssml = f"<speak version='1.0' xml:lang='{locale}'><voice name='{escape(arg)}'>{escape(text)}</voice></speak>"
             r = client.post(f"https://{c['azure_region']}.tts.speech.microsoft.com/cognitiveservices/v1", content=ssml.encode(),
-                            headers={"Ocp-Apim-Subscription-Key": os.environ["CC_AZURE_SPEECH_KEY"], "Content-Type": "application/ssml+xml",
+                            headers={"Ocp-Apim-Subscription-Key": _key(db, "azure_key"), "Content-Type": "application/ssml+xml",
                                      "X-Microsoft-OutputFormat": "riff-8khz-16bit-mono-pcm", "User-Agent": "fastpay-contact-center"})
         else:
-            r = client.post(c["http_url"].rstrip("/") + "/tts", json={"language": arg.split(":")[0], "voice": arg, "text": text}, headers=_bearer())
+            r = client.post(c["http_url"].rstrip("/") + "/tts", json={"language": arg.split(":")[0], "voice": arg, "text": text}, headers=_bearer(db))
         r.raise_for_status()
         return {"audio": r.content, "format": "wav-8k-pcm16", "provider": p}
     except httpx.HTTPError as e:
@@ -128,6 +128,11 @@ def tts(db: Session, text: str, language: str, client: httpx.Client | None = Non
             client.close()
 
 
-def _bearer() -> dict:
-    tok = os.environ.get("CC_SPEECH_HTTP_TOKEN", "")
+def _key(db: Session, field: str) -> str:
+    from .integrations import secret      # 8.5: sealed in System settings › Integrations › Speech; app.env as fallback
+    return secret(db, "speech", field)
+
+
+def _bearer(db: Session) -> dict:
+    tok = _key(db, "http_token")
     return {"Authorization": f"Bearer {tok}"} if tok else {}

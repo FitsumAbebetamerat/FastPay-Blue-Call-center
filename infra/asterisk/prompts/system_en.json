@@ -187,8 +187,10 @@
   "cc-queue-recorded": "Calls are recorded for quality and training.",
   "cc-queue-vip": "Thank you for being a valued customer. We are connecting you to an agent as quickly as possible.",
   "cc-queue-still-busy": "We are sorry for the wait. Your call is important to us; please continue to hold.",
-  "cc-queue-callback": "If you prefer, hang up and we will call you back as soon as an agent is free.",
+  "cc-queue-callback": "Press 1 at any time to be called back without losing your place.",
   "cc-agent-queue-call": "Queue call.",
-  "cc-agent-vip-call": "V I P customer."
+  "cc-agent-vip-call": "V I P customer.",
+  "cc-queue-kept": "Thank you. We will call you back on this number as soon as an agent is free. You can hang up now; you won't lose your turn.",
+  "cc-queue-no-number": "Sorry, we can't call you back because your number is hidden. Please stay on the line."
  }
 }
