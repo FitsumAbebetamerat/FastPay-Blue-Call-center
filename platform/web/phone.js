@@ -26,6 +26,10 @@
 .ccph .held{border-color:#f79009;box-shadow:0 0 0 3px rgba(247,144,9,.22)}
 .ccph h3{margin:0 0 2px;font-size:15px;display:flex;justify-content:space-between}.ccph .meta{color:var(--mute,#5d6573);font-size:12.5px}
 .ccph .facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0;font-size:13px}.ccph .facts dt{color:var(--mute,#5d6573)}.ccph .facts dd{margin:0}
+.ccph .recbar{display:flex;align-items:center;gap:8px;margin-top:10px;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,#d92d20 8%,transparent);font-size:12.5px;font-weight:600}
+.ccph .recbar .dot{width:9px;height:9px;border-radius:50%;background:#d92d20;flex:none}.ccph .recbar button{margin-left:auto;font-size:12px;min-height:28px;padding:3px 9px}
+.ccph .recbar.paused{background:color-mix(in srgb,#f79009 14%,transparent)}.ccph .recbar.paused .dot{background:#f79009;border-radius:2px}
+@media (prefers-reduced-motion:no-preference){.ccph .recbar:not(.paused) .dot{animation:ccrec 1.6s ease-in-out infinite}@keyframes ccrec{50%{opacity:.35}}}
 .ccph .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ccph .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
 .ccph button{font:inherit;font-size:13px;border:1px solid var(--line,#e2e6ec);background:var(--panel,#fff);color:var(--ink,#111827);border-radius:8px;padding:7px 9px;cursor:pointer;min-height:38px}
 .ccph button:hover{border-color:var(--brand,#1d4ed8)}.ccph button:disabled{opacity:.5;cursor:not-allowed}
@@ -225,6 +229,8 @@
           <button data-a="park" ${talking ? '' : 'disabled'} title="Park in slot ${esc(parkSlot)}; pick it up again with 70${esc(String(parkSlot).padStart(2, '0'))}">Park</button>
           <button data-a="conf" ${talking ? '' : 'disabled'} title="Move the caller into conference room 3000, then dial 3000 to join">Conference</button>
           <button class="stop" data-a="hangup">Hang up</button></div>
+        ${talking ? `<div class="recbar ${recPaused ? 'paused' : ''}" role="status"><span class="dot" aria-hidden="true"></span><span>${recPaused ? 'Recording paused' + (recLeft ? ` · resumes by itself in ${recLeft}` : '') : 'Recording'}</span>
+          <button class="sm" data-a="rec">${recPaused ? 'Resume recording' : 'Pause for card details'}</button></div>` : ''}
         ${view === 'xfer' ? `<label>Transfer to (extension, team line 2001-2004, conference 3000-3099)<input id="ccXfer" inputmode="tel" value="${esc(transferTo)}" placeholder="e.g. 2002"></label><div class="row"><button class="go" data-a="doxfer">Transfer now</button></div>` : ''}
         <label>Park slot<input id="ccPark" type="number" min="1" max="${mine ? (+(mine.codes.retrieve || '').split('-')[1] - 700) || 20 : 20}" value="${esc(parkSlot)}" style="max-width:90px"></label></div></section>`;
     }
@@ -232,6 +238,15 @@
     return '';
   };
 
+  let recPaused = false, recSince = 0, recLimit = 3, recLeft = '';
+  setInterval(() => {                // the auto-resume countdown, and the real state after a pause ends by itself
+    if (!recPaused) return;
+    const left = Math.max(0, recLimit * 60 - Math.round((Date.now() - recSince) / 1000));
+    recLeft = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+    if (!left) ccFetch('/api/phone/recording').then(r => { recPaused = !!r.paused; render(); }).catch(() => {});
+    else render();
+  }, 1000);
+  window.addEventListener('ccphone', e => { if (!e.detail || !e.detail.inCall) { recPaused = false; recLeft = ''; } });
   const render = () => {
     const [dot, title, sub] = status();
     setWidth();
@@ -300,7 +315,12 @@
     if (a === 'mute') { muted = !muted; muted ? sess.mute({audio: true}) : sess.unmute({audio: true}); return render(); }
     if (a === 'hold') {             // ask JsSIP whether the call is on hold: its 'hold'/'unhold' events update the button
       const on = sess.isOnHold().local; on ? sess.unhold() : sess.hold(); held = sess.isOnHold().local; return render(); }
-    if (a === 'park') { const code = (mine && mine.codes.park || '*7001').split('-')[0].slice(0, -2) + String(parkSlot).padStart(2, '0');
+    if (a === 'rec') {              // 8.7: card numbers and passwords must not be recorded (PCI DSS)
+      ccFetch('/api/phone/recording', {method: 'POST', body: JSON.stringify({action: recPaused ? 'resume' : 'pause'})})
+        .then(r => { recPaused = !!r.paused; recSince = r.since ? Date.parse(r.since) : 0; recLimit = r.auto_resume_min || 3; render(); })
+        .catch(err => { error = err.message; render(); });
+      return; }
+        if (a === 'park') { const code = (mine && mine.codes.park || '*7001').split('-')[0].slice(0, -2) + String(parkSlot).padStart(2, '0');
       try { sess.refer(`sip:${code}@${cfg.sip_domain}`); } catch (err) {} return; }
     if (a === 'conf') { try { sess.refer(`sip:3000@${cfg.sip_domain}`); } catch (err) {} return; }
     if (a === 'code') { const c = b.dataset.code; if (sess) { error = 'Finish the current call first.'; return render(); } dial(c, b.dataset.label).catch(err => { error = err.message; render(); }); return; }

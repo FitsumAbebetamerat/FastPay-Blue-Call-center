@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Calls &amp; recordings · FastCC</title>
-<link rel="stylesheet" href="/static/kit.css?v=863">
+<link rel="stylesheet" href="/static/kit.css?v=870">
 <style>
 .filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:end}
 .filters label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
@@ -19,6 +19,24 @@ tr.playing td{background:var(--tint)}
 .setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
 .setgrid fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0}.setgrid legend{font-weight:600;padding:0 4px;font-size:14px}
 .setgrid label.r{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+dialog.cd{width:min(820px,100vw)}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px;font-size:13.5px}.facts span{display:block;font-size:12px;color:var(--mute)}
+.player{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.wave{position:relative;cursor:pointer;user-select:none;touch-action:none}.wave svg{display:block;width:100%;height:auto}
+.wave .lane{font-size:11.5px;color:var(--mute);display:flex;justify-content:space-between;margin:4px 0 2px}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.ctrl .t{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mute);margin-right:auto}
+.ctrl select{min-height:34px;width:auto}.ctrl button{min-height:34px}
+.pp{width:42px;height:42px;border-radius:50%;padding:0;display:grid;place-items:center;font-size:16px}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.tr{display:flex;flex-direction:column;gap:2px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}
+.tr button{all:unset;cursor:pointer;display:grid;grid-template-columns:64px 74px 1fr;gap:8px;padding:6px 8px;border-radius:7px;font-size:13.5px;line-height:1.45}
+.tr button:hover{background:var(--soft)}.tr button.now{background:var(--tint)}.tr .ts{color:var(--mute);font-variant-numeric:tabular-nums}.tr .who{font-weight:600}
+.tr .who.customer{color:var(--s1)}.tr .who.agent{color:var(--s2)}
+.notes li{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}.notes{list-style:none;margin:0;padding:0}
+.notes .ts{font-variant-numeric:tabular-nums;color:var(--brand);cursor:pointer;font-weight:600}.notes .by{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
+.nf{display:flex;gap:8px}.nf input{flex:1}
+.ok-line{color:var(--good);font-weight:600}.bad-line{color:var(--bad);font-weight:600}
+tr[data-id]{cursor:pointer}tr[data-id]:hover td{background:var(--soft)}
 </style>
 </head>
 <body>
@@ -52,13 +70,19 @@ tr.playing td{background:var(--tint)}
   </section>
 
   <section data-view="settings">
-   <p class="lead">Who may listen to and download recordings, and how long they are kept. Every play and download is written to the audit log with the person and the call.</p>
+   <p class="lead">How calls are recorded, who may listen to and download them, and how long they are kept. Recordings are in stereo (the customer and FastPay on separate channels), compressed, encrypted on disk and fingerprinted after each call; agents can pause a recording while a customer reads out card or security details. Every play and download is written to the audit log with the person and the call.</p>
    <form class="card" id="sf">
     <div class="setgrid">
      <fieldset><legend>Listen</legend><div id="sl"></div><label class="r"><input type="checkbox" name="agents_hear_own"> Agents can listen to their own calls</label></fieldset>
      <fieldset><legend>Download</legend><div id="sd"></div></fieldset>
      <fieldset><legend>Keep recordings</legend><label class="r" style="flex-direction:column;align-items:flex-start">Days to keep (0 = for ever)<input type="number" name="keep_days" min="0" max="3650" style="width:140px"></label>
       <p class="mute small" style="margin:6px 0 0">Older recordings are deleted automatically every 6 hours. Check your regulator's rule first: financial services often must keep recordings for several years.</p></fieldset>
+     <fieldset><legend>Recording and storage</legend>
+      <label class="r"><input type="checkbox" name="notice"> Tell callers "This call may be recorded"</label>
+      <label class="r"><input type="checkbox" name="compress"> Compress after the call (MP3, about 10× smaller)</label>
+      <label class="r"><input type="checkbox" name="encrypt"> Encrypt on disk (AES-256)</label>
+      <label class="r"><input type="checkbox" name="transcribe"> Transcribe calls (needs a speech service)</label>
+      <label class="r" style="flex-direction:column;align-items:flex-start">A paused recording resumes by itself after (minutes)<input type="number" name="pause_auto_resume_min" min="1" max="30" style="width:110px"></label></fieldset>
     </div>
     <div class="savebar"><button type="submit">Save recording settings</button></div>
    </form>
@@ -66,6 +90,9 @@ tr.playing td{background:var(--tint)}
  </main>
 </div>
 </div>
+<dialog class="drawer cd" id="cd" aria-labelledby="cdT"><div class="dh"><div><h2 id="cdT">Call</h2><div class="mute small" id="cdSub"></div></div><button class="ghost" id="cdX">Close</button></div>
+ <div class="db" id="cdB"></div></dialog>
+<audio id="aud" preload="none"></audio>
 <div class="toast" id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -85,8 +112,8 @@ const kpis=r=>{const L=r.rows;if(!L.length){$('#kpis').innerHTML='';return}
  const avg=a=>a.length?Math.round(a.reduce((s,x)=>s+(x||0),0)/a.length):0;
  $('#kpis').innerHTML=[['Calls found',r.total],['On this page answered',ans.length],['Caller hung up waiting',ab],['Average wait',mmss(avg(L.map(x=>x.wait_s)))],['Average talk',mmss(avg(ans.map(x=>x.talk_s)))],['With a recording',rec]]
   .map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${esc(v)}</b></div>`).join('')};
-const recCell=x=>x.recording==='ready'?(x.can_play?`<div class="rec"><button class="sm ghost" data-play="${x.id}" aria-label="Play the recording">▶ Play</button>${R.can_download?`<a class="sm" href="/api/calls/${x.id}/recording?download=true" data-dl>Download</a>`:''}</div>`:'<span class="none">Recorded (no access)</span>')
- :`<span class="none">${{none:'Not recorded',deleted:'Deleted (keep rule)',missing:'File not on this server'}[x.recording]||''}</span>`;
+const recCell=x=>x.recording==='ready'?(x.can_play?`<div class="rec"><button class="sm ghost" data-play="${x.id}" aria-label="Play the recording">▶ Play</button><button class="sm ghost" data-open="${x.id}">Open</button></div>`:'<span class="none">Recorded (no access)</span>')
+ :`<span class="none">${{none:'Not recorded',deleted:'Deleted (keep rule)',missing:'File not on this server',processing:'Ready in a minute'}[x.recording]||''}</span>`;
 const draw=()=>{const L=R.rows;
  $('#rows').innerHTML=L.length?L.map(x=>`<tr data-id="${x.id}"><td><span class="dir ${x.direction==='inbound'?'in':''}" title="${x.direction==='inbound'?'Incoming':'Outgoing'}">${x.direction==='inbound'?'↓':'↑'}</span></td>
   <td class="when">${esc(ccTime.dt(x.at))}<span class="sub">${esc(x.call_id||'')}</span></td>
@@ -109,11 +136,72 @@ const loadFilters=()=>ccFetch('/api/calls/filters').then(F=>{const f=$('#f');f.a
 const loadSet=async()=>{const s=await ccFetch('/api/recordings/settings'),f=$('#sf');
  $('#sl').innerHTML=Object.entries(ROLES).map(([k,v])=>`<label class="r"><input type="checkbox" name="listen" value="${k}" ${s.listen_roles.includes(k)?'checked':''} ${k==='compliance'?'disabled checked':''}> ${v}</label>`).join('');
  $('#sd').innerHTML=Object.entries(ROLES).map(([k,v])=>`<label class="r"><input type="checkbox" name="download" value="${k}" ${s.download_roles.includes(k)?'checked':''}> ${v}</label>`).join('');
- f.agents_hear_own.checked=!!s.agents_hear_own;f.keep_days.value=s.keep_days};
+ f.agents_hear_own.checked=!!s.agents_hear_own;f.keep_days.value=s.keep_days;['notice','compress','encrypt','transcribe'].forEach(k=>f[k].checked=s[k]!==false);f.pause_auto_resume_min.value=s.pause_auto_resume_min||3};
 $('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
- const v={listen_roles:[...f.querySelectorAll('[name=listen]:checked')].map(x=>x.value),download_roles:[...f.querySelectorAll('[name=download]:checked')].map(x=>x.value),agents_hear_own:f.agents_hear_own.checked,keep_days:+f.keep_days.value};
+ const v={listen_roles:[...f.querySelectorAll('[name=listen]:checked')].map(x=>x.value),download_roles:[...f.querySelectorAll('[name=download]:checked')].map(x=>x.value),agents_hear_own:f.agents_hear_own.checked,keep_days:+f.keep_days.value,notice:f.notice.checked,compress:f.compress.checked,encrypt:f.encrypt.checked,transcribe:f.transcribe.checked,pause_auto_resume_min:+f.pause_auto_resume_min.value};
  try{await ccFetch('/api/recordings/settings',{method:'POST',body:JSON.stringify({value:v})});toast('Recording settings saved')}catch(err){toast(err.message)}});
-const init=()=>{loadFilters();views();load()};
+
+/* ---------------- 8.7 one call: player with both voices, paused spans, notes, transcript, fingerprint, legal hold */
+const aud=$('#aud');let C=null,raf=0;
+const fmt=t=>{t=Math.max(0,Math.floor(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const waveSvg=()=>{const A=C.audio,W=760,lanes=A&&A.peaks?Object.keys(A.peaks):[],H=lanes.length===2?140:76,dur=A?A.seconds||1:1;
+ if(!lanes.length)return '<p class="mute">The waveform appears once the recording has been processed (within a minute of the call ending).</p>';
+ const col={customer:'var(--s1)',agent:'var(--s2)',mix:'var(--s1)'},lab={customer:'Customer',agent:'FastPay (agent, IVR, AI)',mix:'Call'};
+ let g='';const lh=52;
+ lanes.forEach((k,li)=>{const P=A.peaks[k]||[],n=P.length||1,bw=W/n,top=li*(lh+18)+16,y0=top+lh/2;
+  g+=`<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" stroke="var(--grid)" stroke-width="1"/>`;
+  g+=`<path d="${P.map((v,i)=>{const h=Math.max(1,v/100*(lh/2-2));return `M${(i*bw+bw/2).toFixed(1)} ${(y0-h).toFixed(1)}V${(y0+h).toFixed(1)}`}).join('')}" stroke="${col[k]}" stroke-width="${Math.max(1,Math.min(2,bw*.7)).toFixed(2)}" stroke-linecap="round"/>`;
+  g+=`<text x="0" y="${top-5}" style="font-size:12px;fill:var(--mute)">${lab[k]}</text>`});
+ const pz=C.pauses.map(p=>{const x=p.start/dur*W,w=((p.end??dur)-p.start)/dur*W;return `<rect x="${x}" y="0" width="${Math.max(2,w)}" height="${H}" fill="var(--st-warn)" fill-opacity=".18"><title>Recording paused by ${esc(p.by)}: ${esc(p.reason||'')}</title></rect>`}).join('');
+ const nt=C.notes.map(n=>`<line x1="${n.at_s/dur*W}" x2="${n.at_s/dur*W}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 3"><title>${esc(fmt(n.at_s)+' '+n.text)}</title></line>`).join('');
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Waveform of the recording: ${lanes.map(k=>lab[k]).join(' and ')}">${pz}${g}${nt}<line id="ph" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--brand)" stroke-width="2"/></svg>`};
+const drawCall=()=>{const c=C,A=c.audio;
+ $('#cdT').textContent=`${c.direction==='inbound'?'Call from':'Call to'} ${c.number||'unknown number'}`;
+ $('#cdSub').textContent=`${ccTime.dt(c.at)} · ${c.call_id||''}`;
+ const kept=c.hold.on?`On legal hold since ${ccTime.dt(c.hold.at)} by ${c.hold.by}: ${c.hold.reason}`:c.keep_days?`Kept ${c.keep_days} days after the call, then deleted automatically`:'Kept for ever';
+ const tr=c.transcript,TR={pending:'The transcript is being prepared.',needs_speech:'Transcripts need a speech service: System settings › Integrations › Speech.',off:'Transcripts are switched off (Recording settings).',failed:'The transcript could not be made for this call.'};
+ $('#cdB').innerHTML=`<div class="facts"><div><span>Outcome</span>${esc(c.outcome)}</div><div><span>Agent</span>${esc(c.agent||'—')}</div><div><span>Queue · language</span>${esc(c.queue||'—')} · ${esc(c.language||'')}</div>
+  <div><span>Waited · talked</span>${mmss(c.wait_s)} · ${mmss(c.talk_s)}</div><div><span>Reason · wrap-up</span>${esc(c.intent||'—')}${c.wrap_up?' · '+esc(c.wrap_up):''}</div><div><span>Customer</span>${esc(c.customer||'—')}${c.csat?` · rated ${c.csat}/5`:''}</div></div>
+  ${c.can_play?`<div class="player"><div class="wave" id="wave">${waveSvg()}</div>
+   ${A&&A.channels===2?`<div class="legend2"><span><i style="background:var(--s1)"></i>Customer</span><span><i style="background:var(--s2)"></i>FastPay side</span>${c.pauses.length?'<span><i style="background:var(--st-warn);opacity:.5"></i>Recording paused</span>':''}</div>`:''}
+   <div class="ctrl"><button class="pp" id="pp" aria-label="Play">▶</button><button class="ghost sm" data-sk="-10" aria-label="Back 10 seconds">−10 s</button><button class="ghost sm" data-sk="10" aria-label="Forward 10 seconds">+10 s</button>
+    <select id="spd" aria-label="Speed">${[0.75,1,1.25,1.5,2].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v}×</option>`).join('')}</select><span class="t" id="tm">0:00 / ${fmt(A?A.seconds:0)}</span>
+    ${c.can_download?`<a class="ghost sm" href="/api/calls/${c.id}/recording?download=true">Download</a>`:''}</div></div>
+   <div class="badges">${A?`<span class="chip plain">${A.channels===2?'Stereo: each voice on its own':'Mono'}</span><span class="chip plain">${(A.fmt||'').toUpperCase()} · ${(A.bytes/1024).toFixed(0)} KB</span>${A.encrypted?'<span class="chip good">Encrypted at rest</span>':''}`:''}
+    <span class="chip ${c.hold.on?'warn':'plain'}">${esc(kept)}</span></div>
+   <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="ghost sm" id="vf">Check the fingerprint</button><span id="vfo" class="small"></span>
+    ${c.can_hold?`<button class="ghost sm" id="hd" style="margin-left:auto">${c.hold.on?'Lift the legal hold':'Put on legal hold'}</button>`:''}</div>
+   <section><h3 style="margin:6px 0">Notes</h3><ul class="notes">${c.notes.map(n=>`<li><span class="ts" data-seek="${n.at_s}">${fmt(n.at_s)}</span><span>${esc(n.text)}</span><span class="by">${esc(n.by)}${n.mine?` · <a href="#" data-dn="${n.id}">delete</a>`:''}</span></li>`).join('')||'<li class="mute">No notes yet. Pause where something matters and add one.</li>'}</ul>
+    <form class="nf" id="nf" style="margin-top:8px"><input id="nt" maxlength="500" placeholder="Note at the current moment, e.g. customer agreed to the refund"><button>Add note at <span id="nAt">0:00</span></button></form></section>
+   <section><h3 style="margin:6px 0">Transcript</h3>${tr.status==='done'&&tr.segments.length?`<div class="tr" id="tr">${tr.segments.map((g,i)=>`<button data-seek="${g.start}" data-i="${i}"><span class="ts">${fmt(g.start)}</span><span class="who ${g.who}">${g.who==='customer'?'Customer':g.who==='agent'?'FastPay':'Call'}</span><span>${esc(g.text)}</span></button>`).join('')}</div>`:`<p class="mute">${TR[tr.status]||'No words were recognised in this call.'}</p>`}</section>
+   ${c.summary?`<section><h3 style="margin:6px 0">Summary</h3><p>${esc(c.summary)}</p></section>`:''}`
+  :`<p class="mute">${{processing:'The recording is being processed (compressed, encrypted and fingerprinted). It is ready within a minute of the call ending.',none:'This call wasn\'t recorded.',deleted:'The recording was deleted by the keep-recordings rule.',missing:'The recording file isn\'t on this server.',ready:'Your role can\'t listen to this recording.'}[c.recording]}</p>`}`;
+ if(c.can_play)wire()};
+const wire=()=>{const A=C.audio;aud.src=`/api/calls/${C.id}/recording`;aud.playbackRate=1;
+ const dur=()=>aud.duration&&isFinite(aud.duration)?aud.duration:(A?A.seconds:0);
+ const tick=()=>{const t=aud.currentTime,d=dur()||1,ph=$('#ph');if(ph){const x=t/d*760;ph.setAttribute('x1',x);ph.setAttribute('x2',x)}$('#tm').textContent=`${fmt(t)} / ${fmt(d)}`;$('#nAt').textContent=fmt(t);
+  const segs=C.transcript.segments;if(segs.length){let k=-1;segs.forEach((g,i)=>{if(g.start<=t)k=i});document.querySelectorAll('#tr button').forEach((b,i)=>b.classList.toggle('now',i===k))}
+  if(!aud.paused)raf=requestAnimationFrame(tick)};
+ $('#pp').onclick=()=>{aud.paused?aud.play().catch(e=>toast('The recording could not be played: '+e.message)):aud.pause()};
+ aud.onplay=()=>{$('#pp').textContent='❚❚';$('#pp').ariaLabel='Pause';tick()};aud.onpause=()=>{$('#pp').textContent='▶';$('#pp').ariaLabel='Play';cancelAnimationFrame(raf);tick()};aud.onended=aud.onpause;
+ aud.onerror=()=>toast('The recording could not be loaded: it may have been deleted, or the key used to encrypt it is missing.');
+ $('#spd').onchange=e=>{aud.playbackRate=+e.target.value};
+ const seek=t=>{aud.currentTime=Math.max(0,Math.min(dur(),t));tick()};
+ const w=$('#wave');w.onclick=e=>{const r=w.querySelector('svg').getBoundingClientRect();seek((e.clientX-r.left)/r.width*dur())};
+ $('#cdB').onclick=async e=>{const sk=e.target.closest('[data-sk]');if(sk)return seek(aud.currentTime+ +sk.dataset.sk);
+  const se=e.target.closest('[data-seek]');if(se){seek(+se.dataset.seek);if(aud.paused)aud.play().catch(()=>{});return}
+  const dn=e.target.closest('[data-dn]');if(dn){e.preventDefault();await ccFetch(`/api/calls/${C.id}/notes/${dn.dataset.dn}`,{method:'DELETE'});return openCall(C.id,true)}
+  if(e.target.id==='vf'){const r=await ccFetch(`/api/calls/${C.id}/verify`);const o=$('#vfo');o.className=r.state==='ok'?'ok-line small':r.state==='changed'?'bad-line small':'small mute';o.textContent=r.text;return}
+  if(e.target.id==='hd'){const on=!C.hold.on;const reason=on?prompt('Why is this recording on legal hold? (complaint, dispute, investigation…)'):'';if(on&&!reason)return;
+   try{await ccFetch(`/api/calls/${C.id}/hold`,{method:'POST',body:JSON.stringify({on,reason:reason||''})});toast(on?'On legal hold: it won\'t be deleted':'Legal hold lifted');openCall(C.id,true)}catch(err){toast(err.message)}}};
+ $('#nf').onsubmit=async e=>{e.preventDefault();const t=$('#nt').value.trim();if(!t)return;try{await ccFetch(`/api/calls/${C.id}/notes`,{method:'POST',body:JSON.stringify({at_s:aud.currentTime||0,text:t})});const keep=aud.currentTime;await openCall(C.id,true);aud.currentTime=keep}catch(err){toast(err.message)}}};
+const openCall=async(id,keep)=>{try{C=await ccFetch('/api/calls/'+id);if(!keep){aud.pause()}drawCall();const d=$('#cd');if(!d.open)d.showModal()}catch(e){toast(e.message)}};
+$('#cdX').onclick=()=>$('#cd').close();$('#cd').addEventListener('close',()=>{aud.pause();aud.removeAttribute('src');aud.load()});
+document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o){e.stopPropagation();openCall(o.dataset.open);return}
+ const tr=e.target.closest('#rows tr[data-id]');if(tr&&!e.target.closest('button,a,audio'))openCall(tr.dataset.id)});
+/* links from Analytics: /calls?queue=…&day_from=… */
+const pre=new URLSearchParams(location.search);['day_from','day_to','q','queue','direction','outcome','agent'].forEach(k=>{if(pre.get(k)){const el=$('#f')[k];if(el){if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===pre.get(k)))el.add(new Option(pre.get(k),pre.get(k)));el.value=pre.get(k)}}});
+const init=()=>{loadFilters().then(()=>{['agent','queue','outcome'].forEach(k=>{if(pre.get(k))$('#f')[k].value=pre.get(k)})});views();load()};
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
 </script>
 </body>

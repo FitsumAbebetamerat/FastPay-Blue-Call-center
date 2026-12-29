@@ -188,7 +188,7 @@ def is_test_caller(cfg: dict, caller: str | None) -> bool:
     return len(digits) <= 6 or digits in tests or any(t and digits.endswith(t[-9:]) for t in tests if len(t) >= 9)
 
 
-REC_RE = re.compile(r"^\d{4}/\d{2}/\d{2}/[A-Za-z0-9._-]{1,100}\.(wav|WAV|mp3|ogg)$")
+REC_RE = re.compile(r"^\d{4}/\d{2}/\d{2}/[A-Za-z0-9._-]{1,100}\.(wav|WAV|mp3|ogg|raw)$")
 
 
 def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:

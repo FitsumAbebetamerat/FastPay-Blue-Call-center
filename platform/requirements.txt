@@ -11,6 +11,8 @@ httpx==0.29.0
 segno==1.6.6
 # 8.4.7: branded Excel and PDF exports (Arabic shaping for PDFs)
 openpyxl==3.1.5
+# 8.7: recordings encrypted at rest (AES-256-GCM)
+cryptography==51.0.1
 reportlab==5.2.0
 arabic-reshaper==3.1.0
 python-bidi==0.6.12

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=870">
+<style>
+.bar-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.bar-tools select,.bar-tools input{min-height:36px;width:auto}
+.period{font-size:13.5px;color:var(--mute);margin:0 0 16px}
+.kpis.k10{grid-template-columns:repeat(auto-fill,minmax(176px,1fr))}
+.kpi .d{display:flex;gap:6px;align-items:baseline;font-size:12.5px;margin-top:4px;color:var(--mute)}
+.kpi .d b{font-size:12.5px;display:inline;margin:0;letter-spacing:0;font-weight:650}
+.kpi .d .up-good,.kpi .d .down-good{color:var(--good)}.kpi .d .up-bad,.kpi .d .down-bad{color:var(--bad)}
+.kpi .tgt{font-size:12px;color:var(--mute);margin-top:2px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+@media(max-width:1100px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card h2{margin:0 0 2px;font-size:16px}.card .sub{font-size:13px;color:var(--mute);margin:0 0 10px}
+.tv{margin-top:10px;font-size:13px}.tv summary{cursor:pointer;color:var(--mute)}.tv table{margin-top:8px}
+.heat{display:grid;grid-template-columns:38px repeat(24,minmax(0,1fr));gap:2px;font-size:11px;color:var(--mute)}
+.heat i{display:block;aspect-ratio:1.5;border-radius:3px;min-height:14px}.heat .hl{display:flex;align-items:center}.heat .hh{text-align:center}
+.scale{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);margin-top:8px}.scale span.r{width:140px;height:10px;border-radius:3px;background:linear-gradient(90deg,var(--seq-lo),var(--seq-hi))}
+.jr{display:grid;grid-template-columns:minmax(150px,240px) 1fr 70px;gap:10px;align-items:center;font-size:13.5px;padding:5px 0}
+.jr .b{height:14px;border-radius:0 4px 4px 0;background:var(--s1)}.jr.sub{color:var(--mute)}.jr.sub .b{background:color-mix(in srgb,var(--s1) 55%,var(--panel))}.jr .n{text-align:right;font-variant-numeric:tabular-nums}
+.sl{display:inline-flex;gap:5px;align-items:center;font-weight:600;font-variant-numeric:tabular-nums}.sl.ok{color:var(--good)}.sl.lo{color:var(--warn)}.sl.bad{color:var(--bad)}
+.tbl tr.link{cursor:pointer}.tbl tr.link:hover td{background:var(--soft)}
+.rb{display:grid;grid-template-columns:minmax(140px,220px) 1fr 54px 76px;gap:10px;align-items:center;font-size:13.5px;padding:5px 0}
+.rb .b{height:12px;border-radius:0 4px 4px 0;background:var(--s1)}.rb .n{text-align:right;font-variant-numeric:tabular-nums}.rb .c{text-align:right;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--mute)}
+@media print{aside,.topbar .tools,.bar-tools,#ccPhone,.ccnav{display:none!important}.app{display:block}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Analytics</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#overview">Overview</a><a href="#queues">Queues</a><a href="#people">People</a><a href="#reasons">Reasons &amp; channels</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Supervision and reports</div><h1 id="title">Overview</h1></div>
+  <div class="tools"><a class="ghost sm" id="xl" href="#">Download Excel</a><button class="ghost sm" onclick="print()">Print or save as PDF</button></div></div>
+ <main class="content">
+  <div class="bar-tools" role="group" aria-label="Filters">
+   <div class="seg" id="pre" role="group" aria-label="Period"><button data-p="today">Today</button><button data-p="yesterday">Yesterday</button><button data-p="7d">7 days</button><button data-p="30d">30 days</button><button data-p="mtd">This month</button><button data-p="90d">90 days</button></div>
+   <input type="date" id="d0" aria-label="From"><input type="date" id="d1" aria-label="To">
+   <select id="fq" aria-label="Queue"><option value="">All queues</option></select>
+   <select id="ft" aria-label="Team"><option value="">All teams</option></select>
+   <select id="fl" aria-label="Language"><option value="">All languages</option></select>
+  </div>
+  <p class="period" id="period"></p>
+
+  <section data-view="overview">
+   <div class="kpis k10" id="kpis"></div>
+   <div class="card"><h2>Calls over time</h2><p class="sub" id="trSub"></p><div id="trend"></div>
+    <div class="legend2"><span><i style="background:var(--s1)"></i>Answered by people</span><span><i style="background:var(--s3)"></i>Handled by AI</span><span><i style="background:var(--s2)"></i>Hung up waiting</span></div>
+    <details class="tv"><summary>Show as a table</summary><div class="scroll" id="trTbl"></div></details></div>
+   <div class="card"><h2>Service level and abandon rate</h2><p class="sub">Service level: calls answered by a person within the queue's target, out of calls answered or abandoned (hang-ups under 5 s don't count). The dashed line is the target.</p><div id="slc"></div>
+    <div class="legend2"><span><i style="background:var(--s1)"></i>Service level %</span><span><i style="background:var(--s2)"></i>Abandon rate %</span><span><i style="background:none;border-top:2px dashed var(--mute);border-radius:0;height:0;width:14px;vertical-align:3px"></i><span id="tgtL"></span></span></div></div>
+   <div class="grid2">
+    <div class="card"><h2>When customers call</h2><p class="sub">Calls per week for each hour of each weekday, in the system time zone. Hover for the service level.</p><div id="heat"></div>
+     <div class="scale"><span>Fewer</span><span class="r"></span><span>More calls</span></div></div>
+    <div class="card"><h2>How long callers wait</h2><p class="sub">Callers answered by a person, and callers who hung up, by how long they waited.</p><div id="waits"></div>
+     <div class="legend2"><span><i style="background:var(--s1)"></i>Answered</span><span><i style="background:var(--s2)"></i>Hung up</span></div></div>
+   </div>
+   <div class="card"><h2>Where calls end up</h2><p class="sub">Every incoming customer call in the period.</p><div id="journey"></div></div>
+  </section>
+
+  <section data-view="queues">
+   <div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Queue</th><th class="n">Offered</th><th class="n">By people</th><th class="n">By AI</th><th class="n">Hung up</th>
+    <th>Service level</th><th class="n">Speed of answer</th><th class="n">Handle time</th><th class="n">Longest wait</th><th>Calls per day</th></tr></thead><tbody id="qRows"></tbody></table></div></div>
+   <p class="note">Select a queue to see its calls and recordings.</p>
+  </section>
+
+  <section data-view="people">
+   <div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Person</th><th>Team</th><th class="n">Calls</th><th class="n">Outgoing</th><th class="n">Handle time</th>
+    <th class="n">Resolved first time</th><th class="n">Satisfaction</th><th class="n">Talk time</th><th>Occupancy</th><th class="n">Available</th><th class="n">Breaks</th></tr></thead><tbody id="pRows"></tbody></table></div></div>
+   <p class="note" id="pNote"></p>
+  </section>
+
+  <section data-view="reasons">
+   <div class="grid2">
+    <div class="card"><h2>Why customers call</h2><p class="sub">Top reasons, with the change from the period before.</p><div id="rs"></div></div>
+    <div class="card"><h2>How calls were wrapped up</h2><p class="sub">Wrap-up codes chosen by agents.</p><div id="wu"></div></div>
+   </div>
+   <div class="card" style="padding:0"><div style="padding:16px 18px 0"><h2>Messaging channels</h2><p class="sub">Conversations started in the period. Times are medians.</p></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Channel</th><th class="n">Conversations</th><th class="n">Closed</th><th class="n">Closed by the AI</th><th class="n">First reply</th><th class="n">Time to close</th></tr></thead><tbody id="chRows"></tbody></table></div></div>
+  </section>
+ </main>
+</div>
+</div>
+<div class="vtip" id="tip" hidden></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>n==null?'—':n>=10000?(n/1000).toFixed(1)+'K':Number(n).toLocaleString();
+const dur=s=>s==null?'—':s<60?s+' s':s<3600?Math.floor(s/60)+' min '+String(s%60).padStart(2,'0'):(s/3600).toFixed(1)+' h';
+const pc=v=>v==null?'—':v+'%';
+let S={preset:'7d'},A=null;
+const tip=$('#tip');
+const showTip=(e,html)=>{tip.innerHTML=html;tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.min(innerWidth-w-8,e.clientX+14)+'px';tip.style.top=Math.max(8,e.clientY-h-10)+'px'};
+const hideTip=()=>{tip.hidden=true};
+const views=()=>{const v=(location.hash||'#overview').slice(1);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
+ $('#title').textContent={overview:'Overview',queues:'Queues',people:'People',reasons:'Reasons & channels'}[v]||'Overview';document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+v?'page':'false'))};
+window.addEventListener('hashchange',views);
+const q=()=>{const p=new URLSearchParams();if(S.from){p.set('day_from',S.from);p.set('day_to',S.to)}else p.set('preset',S.preset);
+ [['queue','#fq'],['team','#ft'],['language','#fl']].forEach(([k,s])=>{if($(s).value)p.set(k,$(s).value)});return p};
+const drill=(extra)=>{const p=new URLSearchParams({day_from:A.from,day_to:A.to,...extra});location.href='/calls?'+p};
+
+/* ---- stat tiles with the change from the period before (colour + arrow + words, never colour alone) */
+const TILES=[['offered','Calls offered',nf,0],['sl','Service level',pc,1,'sl'],['answered','Answered by people',nf,0],['asa_s','Speed of answer',dur,-1],
+ ['abandon_rate','Abandon rate',pc,-1,'abandon_rate'],['aht_s','Handle time',dur,0],['fcr','Resolved first time',pc,1],['csat','Satisfaction',v=>v==null?'—':v+' / 5',1],
+ ['containment','AI containment',pc,1],['callbacks','Call-backs booked',nf,0]];
+const delta=(k,cur,prev,good)=>{if(cur==null||prev==null||prev===0&&cur===0)return '<div class="d">No change</div>';
+ const pts=['sl','abandon_rate','fcr','containment'].includes(k),diff=cur-prev,rel=prev?diff/prev*100:null;if(Math.abs(diff)<1e-9)return '<div class="d">Same as before</div>';
+ const up=diff>0,cls=good===0?'':(up===(good>0)?(up?'up-good':'down-good'):(up?'up-bad':'down-bad'));
+ const txt=pts?`${up?'+':''}${diff.toFixed(1)} pts`:k==='csat'?`${up?'+':''}${diff.toFixed(2)}`:rel==null?'new':`${up?'+':''}${rel.toFixed(0)}%`;
+ return `<div class="d"><b class="${cls}">${up?'▲':'▼'} ${txt}</b> vs before</div>`};
+const drawKpis=()=>{const K=A.kpis,P=A.prev,T=A.targets;
+ $('#kpis').innerHTML=TILES.map(([k,l,f,good,t])=>{const tg=t==='sl'?`Target ${T.sl}%`:t==='abandon_rate'?`Aim below ${T.abandon_rate}%`:k==='csat'?`${nf(K.csat_n)} ratings`:k==='callbacks'?`${nf(K.callbacks_done)} done`:'';
+  const st=t==='sl'&&K.sl!=null?(K.sl>=T.sl?'good':K.sl>=T.sl-10?'warn':'bad'):t==='abandon_rate'&&K.abandon_rate!=null?(K.abandon_rate<=T.abandon_rate?'good':'bad'):'';
+  return `<div class="kpi ${st}"><span>${l}</span><b>${f(K[k])}</b>${tg?`<div class="tgt">${tg}</div>`:''}${delta(k,K[k],P[k],good)}</div>`}).join('')};
+
+/* ---- charts: SVG, thin marks, recessive grid, hover tooltips, table view */
+const W=960;
+const yTicks=(max)=>{const step=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,5000,10000].find(s=>max/s<=5)||Math.ceil(max/5);const top=Math.max(step,Math.ceil(max/step)*step);const t=[];for(let v=0;v<=top;v+=step)t.push(v);return {top,t}};
+const xLabel=(t)=>A.unit==='hour'?t.slice(11,16):A.unit==='week'?'wk '+t.slice(5):t.slice(5);
+const stacked=(el,rows,keys,cols,H=240)=>{const L=44,B=24,R=12,top=10,ih=H-top-B,iw=W-L-R,n=rows.length||1,bw=iw/n;
+ const mx=Math.max(1,...rows.map(r=>keys.reduce((s,k)=>s+(r[k]||0),0))),{top:ty,t}=yTicks(mx);
+ let g=t.map(v=>{const y=top+ih-v/ty*ih;return `<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${nf(v)}</text>`}).join('');
+ const every=Math.ceil(n/12);
+ rows.forEach((r,i)=>{let y=top+ih;const x=L+i*bw+bw*.15,w=Math.max(1,bw*.7);
+  keys.forEach((k,ki)=>{const h=(r[k]||0)/ty*ih;if(h<=0)return;const last=ki===keys.length-1||keys.slice(ki+1).every(kk=>!r[kk]);
+   y-=h;g+=`<rect x="${x}" y="${y+(ki?1:0)}" width="${w}" height="${Math.max(0,h-(ki?1:0))}" fill="${cols[ki]}" rx="${last?Math.min(4,w/2):0}"/>`;});
+  if(i%every===0)g+=`<text x="${x+w/2}" y="${H-6}" text-anchor="middle">${esc(xLabel(r.t))}</text>`;
+  g+=`<rect x="${L+i*bw}" y="${top}" width="${bw}" height="${ih}" fill="transparent" data-i="${i}"/>`});
+ g+=`<line x1="${L}" x2="${W-R}" y1="${top+ih}" y2="${top+ih}" stroke="var(--axis)"/>`;
+ el.innerHTML=`<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calls over time, stacked by outcome">${g}</svg>`;
+ return el.querySelector('svg')};
+const lines=(el,rows,keys,cols,target,H=200)=>{const L=44,B=24,R=28,top=10,ih=H-top-B,iw=W-L-R,n=rows.length,step=n>1?iw/(n-1):0;
+ const t=[0,25,50,75,100];let g=t.map(v=>{const y=top+ih-v/100*ih;return `<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${v}%</text>`}).join('');
+ if(target!=null){const y=top+ih-target/100*ih;g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>`}
+ keys.forEach((k,ki)=>{let d='',pen=false;rows.forEach((r,i)=>{const v=r[k];if(v==null){pen=false;return}const x=L+i*step,y=top+ih-Math.min(100,v)/100*ih;d+=(pen?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);pen=true});
+  g+=`<path d="${d}" fill="none" stroke="${cols[ki]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if(n<=40)rows.forEach((r,i)=>{if(r[k]!=null)g+=`<circle cx="${L+i*step}" cy="${top+ih-Math.min(100,r[k])/100*ih}" r="2.5" fill="${cols[ki]}" stroke="var(--panel)" stroke-width="1.5"/>`})});
+ const every=Math.ceil(n/12);rows.forEach((r,i)=>{if(i%every===0)g+=`<text x="${L+i*step}" y="${H-6}" text-anchor="middle">${esc(xLabel(r.t))}</text>`});
+ g+=`<line id="xh" x1="0" x2="0" y1="${top}" y2="${top+ih}" stroke="var(--axis)" visibility="hidden"/><rect x="${L}" y="${top}" width="${iw}" height="${ih}" fill="transparent" data-hit/>`;
+ el.innerHTML=`<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Service level and abandon rate over time">${g}</svg>`;
+ const svg=el.querySelector('svg'),hit=svg.querySelector('[data-hit]'),xh=svg.querySelector('#xh');
+ hit.addEventListener('mousemove',e=>{const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,i=Math.max(0,Math.min(n-1,Math.round((x-L)/(step||1))));const row=rows[i];
+  xh.setAttribute('x1',L+i*step);xh.setAttribute('x2',L+i*step);xh.setAttribute('visibility','visible');
+  showTip(e,`<b>${esc(row.t)}</b><div><span><i style="background:var(--s1)"></i>Service level</span><span>${pc(row.sl)}</span></div><div><span><i style="background:var(--s2)"></i>Abandon rate</span><span>${pc(row.abandon_rate)}</span></div><div><span>Calls offered</span><span>${nf(row.offered)}</span></div>`)});
+ hit.addEventListener('mouseleave',()=>{xh.setAttribute('visibility','hidden');hideTip()})};
+const drawTrend=()=>{const rows=A.trend;$('#trSub').textContent=`Incoming customer calls per ${A.unit}. Select a bar to see its calls.`;
+ const svg=stacked($('#trend'),rows,['answered','ai','abandoned'],['var(--s1)','var(--s3)','var(--s2)']);
+ svg.addEventListener('mousemove',e=>{const h=e.target.closest('[data-i]');if(!h)return hideTip();const r=rows[+h.dataset.i];
+  showTip(e,`<b>${esc(r.t)}</b><div><span><i style="background:var(--s1)"></i>By people</span><span>${nf(r.answered)}</span></div><div><span><i style="background:var(--s3)"></i>By AI</span><span>${nf(r.ai)}</span></div><div><span><i style="background:var(--s2)"></i>Hung up</span><span>${nf(r.abandoned)}</span></div><div><span>Service level</span><span>${pc(r.sl)}</span></div><div><span>Speed of answer</span><span>${dur(r.asa_s)}</span></div>`)});
+ svg.addEventListener('mouseleave',hideTip);
+ svg.addEventListener('click',e=>{const h=e.target.closest('[data-i]');if(!h)return;const r=rows[+h.dataset.i];const d=r.t.slice(0,10);if(A.unit!=='week')drill({day_from:d,day_to:d})});
+ $('#trTbl').innerHTML=`<table class="tbl"><thead><tr><th>${A.unit==='hour'?'Hour':A.unit==='week'?'Week of':'Day'}</th><th class="n">Offered</th><th class="n">By people</th><th class="n">By AI</th><th class="n">Hung up</th><th class="n">Service level</th><th class="n">Speed of answer</th><th class="n">Handle time</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.t)}</td><td class="n">${nf(r.offered)}</td><td class="n">${nf(r.answered)}</td><td class="n">${nf(r.ai)}</td><td class="n">${nf(r.abandoned)}</td><td class="n">${pc(r.sl)}</td><td class="n">${dur(r.asa_s)}</td><td class="n">${dur(r.aht_s)}</td></tr>`).join('')}</tbody></table>`;
+ lines($('#slc'),rows,['sl','abandon_rate'],['var(--s1)','var(--s2)'],A.targets.sl);$('#tgtL').textContent=`Service level target ${A.targets.sl}%`};
+const drawHeat=()=>{const H=A.heatmap,mx=Math.max(1,...H.map(c=>c.per_week));const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ let h='<span></span>'+Array.from({length:24},(_,i)=>`<span class="hh">${i%3===0?String(i).padStart(2,'0'):''}</span>`).join('');
+ days.forEach(d=>{h+=`<span class="hl">${d}</span>`;H.filter(c=>c.day===d).forEach(c=>{const p=c.per_week/mx;h+=`<i data-d="${d}" data-h="${c.hour}" style="background:${p?`color-mix(in oklab,var(--seq-hi) ${Math.round(8+p*92)}%,var(--seq-lo))`:'var(--soft)'}"></i>`})});
+ const el=$('#heat');el.innerHTML=`<div class="heat" role="img" aria-label="Calls per week by weekday and hour">${h}</div>`;
+ el.onmousemove=e=>{const i=e.target.closest('i');if(!i)return hideTip();const c=H.find(x=>x.day===i.dataset.d&&x.hour===+i.dataset.h);
+  showTip(e,`<b>${c.day} ${String(c.hour).padStart(2,'0')}:00-${String(c.hour).padStart(2,'0')}:59</b><div><span>Calls per week</span><span>${c.per_week}</span></div><div><span>Calls in period</span><span>${nf(c.calls)}</span></div><div><span>Service level</span><span>${pc(c.sl)}</span></div>`)};
+ el.onmouseleave=hideTip};
+const drawWaits=()=>{const VW=480,w=A.waits,Hh=250,L=40,B=24,R=8,top=10,ih=Hh-top-B,iw=VW-L-R,n=w.buckets.length,gw=iw/n,mx=Math.max(1,...w.answered,...w.abandoned),{top:ty,t}=yTicks(mx);
+ let g=t.map(v=>{const y=top+ih-v/ty*ih;return `<line x1="${L}" x2="${VW-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${nf(v)}</text>`}).join('');
+ w.buckets.forEach((b,i)=>{const bw=gw*.34,x0=L+i*gw+gw*.14;[['answered','var(--s1)'],['abandoned','var(--s2)']].forEach(([k,c],j)=>{const v=w[k][i],h=v/ty*ih;
+  if(h>0)g+=`<rect x="${x0+j*(bw+2)}" y="${top+ih-h}" width="${bw}" height="${h}" fill="${c}" rx="${Math.min(4,bw/2)}"/>`});
+  g+=`<text x="${L+i*gw+gw/2}" y="${Hh-6}" text-anchor="middle">${esc(b)}</text><rect x="${L+i*gw}" y="${top}" width="${gw}" height="${ih}" fill="transparent" data-i="${i}"/>`});
+ g+=`<line x1="${L}" x2="${VW-R}" y1="${top+ih}" y2="${top+ih}" stroke="var(--axis)"/>`;
+ const el=$('#waits');el.innerHTML=`<svg class="viz" viewBox="0 0 ${VW} ${Hh}" role="img" aria-label="Callers by waiting time">${g}</svg>`;
+ el.onmousemove=e=>{const h=e.target.closest('[data-i]');if(!h)return hideTip();const i=+h.dataset.i;showTip(e,`<b>Waited ${esc(w.buckets[i])}</b><div><span><i style="background:var(--s1)"></i>Answered</span><span>${nf(w.answered[i])}</span></div><div><span><i style="background:var(--s2)"></i>Hung up</span><span>${nf(w.abandoned[i])}</span></div>`)};el.onmouseleave=hideTip};
+const drawJourney=()=>{const J=A.journey,mx=Math.max(1,J[0].n);
+ $('#journey').innerHTML=J.map(j=>`<div class="jr ${j.step.startsWith('  ')?'sub':''}"><span>${esc(j.step.trim())}</span><span><span class="b" style="display:block;width:${Math.max(.5,j.n/mx*100)}%"></span></span><span class="n">${nf(j.n)} <span class="note">${J[0].n?Math.round(j.n/J[0].n*100)+'%':''}</span></span></div>`).join('')};
+const slCell=(v,t)=>v==null?'—':`<span class="sl ${v>=t?'ok':v>=t-10?'lo':'bad'}">${v>=t?'✓':'!'} ${v}%</span>`;
+const spark=a=>{if(!a.length)return '';const mx=Math.max(1,...a),w=110,h=26,st=w/Math.max(1,a.length-1);return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${a.map((v,i)=>(i?'L':'M')+(i*st).toFixed(1)+' '+(h-2-v/mx*(h-4)).toFixed(1)).join('')}" fill="none" stroke="var(--s1)" stroke-width="1.5"/></svg>`};
+const drawQueues=()=>{$('#qRows').innerHTML=A.queues.length?A.queues.map(x=>`<tr class="link" data-q="${esc(x.queue)}" tabindex="0"><td><b>${esc(x.queue)}</b><div class="note">target ${x.target_s} s</div></td><td class="n">${nf(x.offered)}</td><td class="n">${nf(x.answered)}</td><td class="n">${nf(x.ai)}</td>
+  <td class="n">${nf(x.abandoned)} <span class="note">${pc(x.abandon_rate)}</span></td><td>${slCell(x.sl,A.targets.sl)}</td><td class="n">${dur(x.asa_s)}</td><td class="n">${dur(x.aht_s)}</td><td class="n">${dur(x.longest_wait_s)}</td><td>${spark(x.spark)}</td></tr>`).join(''):'<tr><td colspan="10" class="empty">No calls in this period.</td></tr>'};
+const drawPeople=()=>{const occ=v=>v==null?'—':`<span style="display:flex;align-items:center;gap:8px"><span style="flex:1;max-width:90px;height:8px;border-radius:99px;background:var(--soft);overflow:hidden"><i style="display:block;height:100%;width:${v}%;background:${v>A.targets.occupancy?'var(--st-warn)':'var(--s1)'}"></i></span>${v}%${v>A.targets.occupancy?' <span class="note">high</span>':''}</span>`;
+ $('#pRows').innerHTML=A.people.length?A.people.map(p=>`<tr class="link" data-a="${p.id}" tabindex="0"><td><b>${esc(p.name)}</b></td><td>${esc(p.team)}</td><td class="n">${nf(p.calls)}</td><td class="n">${nf(p.outbound)}</td><td class="n">${dur(p.aht_s)}</td><td class="n">${pc(p.fcr)}</td><td class="n">${p.csat??'—'}</td><td class="n">${p.talk_h} h</td><td>${occ(p.occupancy)}</td><td class="n">${p.available_h==null?'—':p.available_h+' h'}</td><td class="n">${p.break_h==null?'—':p.break_h+' h'}</td></tr>`).join(''):'<tr><td colspan="11" class="empty">No calls answered by people in this period.</td></tr>';
+ $('#pNote').textContent=`Occupancy: talk time out of the time signed in and not on a break (above ${A.targets.occupancy}% is marked: people burn out). `+(A.states_from_log?'Time in each state comes from the status changes people make in the Workspace.':'Time in each state is shown for periods of up to 31 days.')+' Select a person to see their calls.'};
+const drawReasons=()=>{const R=A.reasons,mx=Math.max(1,...R.map(r=>r.calls));
+ $('#rs').innerHTML=R.length?R.map(r=>`<div class="rb"><span>${esc(r.reason)}</span><span><span class="b" style="display:block;width:${r.calls/mx*100}%"></span></span><span class="n">${nf(r.calls)}</span><span class="c">${r.change==null?'new':(r.change>0?'▲ +':'▼ ')+r.change+'%'}</span></div>`).join(''):'<p class="note">No reasons recorded.</p>';
+ const U=A.wrap_ups,um=Math.max(1,...U.map(r=>r.calls));$('#wu').innerHTML=U.length?U.map(r=>`<div class="rb" style="grid-template-columns:minmax(140px,220px) 1fr 54px"><span>${esc(r.wrap_up.replace(/_/g,' '))}</span><span><span class="b" style="display:block;width:${r.calls/um*100}%"></span></span><span class="n">${nf(r.calls)}</span></div>`).join(''):'<p class="note">No wrap-up codes in this period.</p>';
+ const N={whatsapp:'WhatsApp',telegram:'Telegram',sms:'Text messages',email:'Email'};
+ $('#chRows').innerHTML=A.channels.length?A.channels.map(c=>`<tr><td><b>${esc(N[c.channel]||c.channel)}</b></td><td class="n">${nf(c.conversations)}</td><td class="n">${nf(c.closed)}</td><td class="n">${nf(c.ai_handled)}</td><td class="n">${c.first_response_min==null?'—':c.first_response_min+' min'}</td><td class="n">${c.resolution_h==null?'—':c.resolution_h+' h'}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">No conversations started in this period.</td></tr>'};
+const fmtD=d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+const load=async()=>{$('#period').textContent='Loading…';
+ try{A=await ccFetch('/api/analytics?'+q())}catch(e){$('#period').textContent=e.message;return}
+ $('#d0').value=A.from;$('#d1').value=A.to;document.querySelectorAll('#pre button').forEach(b=>b.setAttribute('aria-pressed',String(!S.from&&b.dataset.p===S.preset)));
+ $('#period').textContent=`${fmtD(A.from)} to ${fmtD(A.to)}, compared with ${fmtD(A.prev_from)} to ${fmtD(A.prev_to)}. Incoming customer calls; outgoing calls (${nf(A.kpis.outbound)}, ${nf(A.kpis.outbound_connected)} connected) and staff test calls are kept apart.`;
+ $('#xl').href='/api/analytics.xlsx?'+q();
+ drawKpis();drawTrend();drawHeat();drawWaits();drawJourney();drawQueues();drawPeople();drawReasons()};
+$('#pre').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;S={preset:b.dataset.p};load()};
+['#d0','#d1'].forEach(s=>$(s).addEventListener('change',()=>{if($('#d0').value&&$('#d1').value){S={from:$('#d0').value,to:$('#d1').value};load()}}));
+['#fq','#ft','#fl'].forEach(s=>$(s).addEventListener('change',load));
+document.addEventListener('click',e=>{const r=e.target.closest('tr.link');if(!r)return;if(r.dataset.q)drill({queue:r.dataset.q});if(r.dataset.a)drill({agent:r.dataset.a})});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr.link'))e.target.click()});
+const init=()=>{views();ccFetch('/api/analytics/filters').then(F=>{$('#fq').innerHTML+=F.queues.map(x=>`<option>${esc(x)}</option>`).join('');$('#ft').innerHTML+=F.teams.map(x=>`<option>${esc(x)}</option>`).join('');$('#fl').innerHTML+=F.languages.map(x=>`<option>${esc(x)}</option>`).join('')}).catch(()=>{});load()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

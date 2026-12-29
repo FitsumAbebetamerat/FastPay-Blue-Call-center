@@ -2,6 +2,35 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.7.0 — Professional call recording and analytics (29 Dec 2026)
+
+**Call recording**
+- **Stereo:** the customer and FastPay's side (agent, phone menu, AI) are recorded on separate channels, so each voice can be heard, seen and transcribed on its own.
+- **"This call may be recorded":** callers hear the notice before the phone menu (on by default; Calls & recordings › Recording settings).
+- **Pause for card details:** a button on the agent's phone pauses the recording while a customer reads out a card number or security answer (PCI DSS). The paused part is silent in the recording and marked in the player. A forgotten pause resumes by itself after 3 minutes (1-30, adjustable). Every pause and resume is audited.
+- **After each call (within a minute):** compressed to MP3 (about 10 times smaller), encrypted on disk with AES-256-GCM, and fingerprinted with SHA-256. "Check the fingerprint" proves the file hasn't changed since the call.
+- **Legal hold:** compliance and administrators can keep a recording past the keep-recordings rule for a complaint, a dispute or an investigation. A reason is required, and placing or lifting a hold is audited.
+- **Player:** open any call in Calls & recordings to see:
+  - a waveform for each voice, with paused parts shaded;
+  - play, back and forward 10 s, and speed from 0.75× to 2×;
+  - notes at a moment of the call (coaching, the moment the customer agreed);
+  - the transcript, which follows playback, plus download if your role allows it.
+- **Transcripts:** each voice is transcribed when a speech service is connected (System settings › Integrations › Speech), and the words said can be searched in Calls & recordings. Without a speech service the call says so.
+- The encryption key comes from the platform's secret key, or from CC_RECORDING_KEY if you set one. Keep app.env backed up: without it, encrypted recordings can't be played.
+
+**Analytics (new page, Supervision and reports)**
+- **Periods and filters:** today, yesterday, 7 or 30 days, this month, 90 days or any dates, filtered by queue, team and language.
+- **Comparison:** every figure is compared with the period before. The arrows say whether a change is good or bad.
+- **Overview:**
+  - calls offered, service level against target, answered by people, speed of answer, abandon rate, handle time, resolved first time, satisfaction, AI containment and call-backs;
+  - calls over time by outcome, and service level and abandon rate over time against the target;
+  - when customers call (weekday × hour), how long callers wait before an answer or hanging up, and where calls end up.
+- **Queues:** service level against each queue's own target, waits, handle time, and calls per day.
+- **People:** calls, handle time, resolved first time, satisfaction, talk time, occupancy (marked above the planning limit), available and break time.
+- **Reasons & channels:** why customers call (with the change from the period before), wrap-up codes, and messaging channels (first reply, time to close).
+- **Drill down:** select a day, queue or person to open those calls and their recordings.
+- **Export:** an Excel workbook of every figure, and a print layout for PDF. Each chart has a table view, and colours are colour-blind safe in light and dark mode.
+
 ## 8.6.3 — Check of the core call centre, and what it found (29 Dec 2026)
 
 Checked end to end on the phone server with a simulated carrier: a customer's call through the carrier, the IVR (English, then "agent"), the queue and the agent's browser phone, with two-way audio; an agent's outside call through the carrier; a queue with nobody free; a break pausing the agent in every queue; recordings written for both calls. What was missing or wrong is fixed here.

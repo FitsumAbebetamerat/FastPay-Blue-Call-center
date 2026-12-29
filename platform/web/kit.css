@@ -68,3 +68,11 @@ dialog.drawer form{display:flex;flex-direction:column;height:100%}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;padding:14px 16px;gap:12px}#tabs{flex-direction:row;overflow-x:auto}#tabs a{flex:none}
   .topbar{position:static;padding:14px 16px}.content{padding:16px}.card{padding:16px}.savebar{margin:16px -16px -16px;padding:12px 16px}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+/* 8.7 chart tokens: validated categorical slots (light/dark selected, not flipped), chart chrome, one-hue sequential ramp */
+:root{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+  --grid:light-dark(#e7e7e7,#303030);--axis:light-dark(#c2c2c2,#474747);--seq-lo:light-dark(#eef5fe,#1a2332);--seq-hi:light-dark(#0f4a96,#84b9f3);
+  --st-good:#0aac23;--st-warn:#fbb315;--st-crit:#dc3c3d}
+.legend2{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);margin:6px 0 0}.legend2 i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.vtip{position:fixed;z-index:50;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.12);min-width:120px}
+.vtip b{display:block;margin-bottom:2px}.vtip div{display:flex;justify-content:space-between;gap:14px;font-variant-numeric:tabular-nums}.vtip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+svg.viz text{font-size:11px;fill:var(--mute);font-family:inherit;font-variant-numeric:tabular-nums}

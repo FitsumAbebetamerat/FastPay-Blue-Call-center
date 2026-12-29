@@ -32,6 +32,7 @@ PAGES = {
     "/supervisor": {"supervisor", "manager"},
     "/switchboard": {"supervisor", "manager", "admin"},   # 8.4.8 real-time supervision
     "/planning": {"supervisor", "manager", "admin"},
+    "/analytics": {"supervisor", "manager", "admin", "compliance"},       # 8.7 analytics dashboard
     "/calls": {"agent", "supervisor", "manager", "admin", "compliance"},   # 8.6.3 calls & recordings (agents: their own calls)
     "/campaigns": {"supervisor", "manager", "admin", "compliance"},   # 8.6 outbound campaigns, do-not-call, consent
     "/ai": {"admin", "compliance", "manager"},            # 8.6 AI agent on every channel and its safety limits

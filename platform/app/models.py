@@ -856,3 +856,57 @@ def _status_time(target, value, old, initiator):
     """8.4.8: when the status changes, remember since when (switchboard: time in status, idle time)."""
     if value != old:
         target.status_since = datetime.utcnow()
+
+
+class Recording(Tenanted, Base):
+    """8.7: a call's recording after the call: compressed, encrypted at rest, fingerprinted, its waveform, transcript and hold."""
+    __tablename__ = "recordings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    call_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    file: Mapped[str] = mapped_column(String(180))                       # relative to the recordings folder
+    original: Mapped[str | None] = mapped_column(String(180))            # the phone server's file name
+    fmt: Mapped[str] = mapped_column(String(10), default="wav")          # wav | mp3
+    encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    channels: Mapped[int] = mapped_column(Integer, default=1)
+    seconds: Mapped[float] = mapped_column(Float, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str | None] = mapped_column(String(64))                # of the stored file: proves it hasn't changed
+    audio_sha256: Mapped[str | None] = mapped_column(String(64))          # of the original audio as the phone server wrote it
+    peaks: Mapped[dict | None] = mapped_column(JSON)                      # waveform for the player, per channel
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    error: Mapped[str | None] = mapped_column(String(300))
+    legal_hold: Mapped[bool] = mapped_column(Boolean, default=False)      # never deleted while on hold
+    hold_reason: Mapped[str | None] = mapped_column(String(200))
+    hold_by: Mapped[str | None] = mapped_column(String(80))
+    hold_at: Mapped[datetime | None] = mapped_column(DateTime)
+    transcript_status: Mapped[str] = mapped_column(String(16), default="pending")   # pending | done | needs_speech | off | failed
+    transcript: Mapped[list | None] = mapped_column(JSON)                 # [{"who": "customer"|"agent", "start": s, "end": s, "text": …}]
+    transcript_text: Mapped[str | None] = mapped_column(Text)             # for search
+    summary: Mapped[str | None] = mapped_column(Text)
+
+
+class RecordingPause(Tenanted, Base):
+    """8.7: the recording was paused (card details, a password): when, by whom, and when it resumed."""
+    __tablename__ = "recording_pauses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    call_uid: Mapped[str] = mapped_column(String(80), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    by: Mapped[str] = mapped_column(String(80))
+    reason: Mapped[str | None] = mapped_column(String(80))
+    ended_by: Mapped[str | None] = mapped_column(String(80))             # a person, "auto" (time limit) or "call ended"
+    offset_s: Mapped[float | None] = mapped_column(Float)                # seconds into the recording (it starts when the call is answered)
+
+
+class RecordingNote(Tenanted, Base):
+    """8.7: a note at a moment of the recording (coaching, a complaint, the moment the customer agreed)."""
+    __tablename__ = "recording_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, server_default=TENANT, index=True)
+    call_id: Mapped[int] = mapped_column(Integer, index=True)
+    at_s: Mapped[float] = mapped_column(Float, default=0)
+    text: Mapped[str] = mapped_column(String(500))
+    by: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

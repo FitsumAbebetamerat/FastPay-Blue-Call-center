@@ -191,6 +191,7 @@
   "cc-agent-queue-call": "Queue call.",
   "cc-agent-vip-call": "V I P customer.",
   "cc-queue-kept": "Thank you. We will call you back on this number as soon as an agent is free. You can hang up now; you won't lose your turn.",
-  "cc-queue-no-number": "Sorry, we can't call you back because your number is hidden. Please stay on the line."
+  "cc-queue-no-number": "Sorry, we can't call you back because your number is hidden. Please stay on the line.",
+  "cc-recording-notice": "This call may be recorded for quality and training."
  }
 }

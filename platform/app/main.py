@@ -141,11 +141,13 @@ from .api_campaigns import router as api_campaigns  # noqa: E402
 from .api_ai import router as api_ai  # noqa: E402
 from .api_updates import router as api_updates  # noqa: E402
 from .api_recordings import router as api_recordings  # noqa: E402
+from .api_insights import router as api_insights  # noqa: E402
 app.include_router(api_wfm)
 app.include_router(api_campaigns)
 app.include_router(api_ai)
 app.include_router(api_updates)
 app.include_router(api_recordings)
+app.include_router(api_insights)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -402,7 +404,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
-               "/planning": "Staff planning", "/calls": "Calls & recordings", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety"}
+               "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -504,6 +506,11 @@ def workspace_page(user: User = Depends(current_user)):
 @app.get("/inbox", include_in_schema=False)
 def inbox_page(user: User = Depends(current_user)):
     return serve_page("inbox.html", "/inbox", user)
+
+
+@app.get("/analytics", include_in_schema=False)
+def analytics_page(user: User = Depends(current_user)):
+    return serve_page("analytics.html", "/analytics", user)
 
 
 @app.get("/calls", include_in_schema=False)

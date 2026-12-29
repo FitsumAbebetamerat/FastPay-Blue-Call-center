@@ -721,7 +721,9 @@ def _merge(db: Session, parts: list[dict]) -> dict[str, str]:
     geo = [g for p in parts for g in p["geo"]]
     vm_default = parts[0]["vm"]
     vm_rest = [x for p in parts[1:] for x in p["vm"] + [""]]
-    return {"fastpay_pjsip.conf": "\n".join(pj) + "\n", "fastpay_globals.conf": "\n".join(x for p in parts for x in p["gl"]) + "\n",
+    rec = settings_store.get(db, "recordings")                # 8.7: the recording notice for callers (Calls & recordings > Settings)
+    notice = [f"RECORD_NOTICE={'yes' if rec.get('notice', True) else 'no'}"]
+    return {"fastpay_pjsip.conf": "\n".join(pj) + "\n", "fastpay_globals.conf": "\n".join(notice + [x for p in parts for x in p["gl"]]) + "\n",
             "fastpay_queues.conf": "\n".join(x for p in parts for x in p["qs"]) + "\n", "fastpay_dialplan.conf": "\n".join(dp) + "\n",
             "fastpay_voicemail.conf": "\n".join(vm_default) + "\n", "fastpay_voicemail_tenants.conf": head + "\n".join(vm_rest) + "\n",
             "res_parking.conf": "\n".join(x for p in parts for x in p["park"]) + "\n", "fastpay_geolocation.conf": emergency.geolocation_conf(geo)}
