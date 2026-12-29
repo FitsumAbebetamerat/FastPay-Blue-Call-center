@@ -48,7 +48,8 @@ PAGES = {
     "/phone": {"agent", "supervisor", "manager", "compliance", "office"},
     "/pbx": {"admin", "manager"},          # phone system pages: admin and manager only (decision 1, 23 Dec 2026)
     "/settings": {"admin"},
-    "/security": {"admin", "auditor"},              # 8.8 security centre (narrowed: telephony and security administrators)
+    "/security": {"admin", "auditor"},
+    "/customers": {"agent", "supervisor", "manager", "compliance", "admin"},   # 8.9 CRM: customers and cases              # 8.8 security centre (narrowed: telephony and security administrators)
 }
 COOKIE = "cc_session"
 

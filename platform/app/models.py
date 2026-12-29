@@ -61,6 +61,8 @@ class Customer(Tenanted, Base):
     tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
     full_name: Mapped[str] = mapped_column(String(120))
     title: Mapped[str | None] = mapped_column(String(16))   # 8.5: how agents greet the customer: Mr, Mrs, Ms, Dr, Ato, W/ro …
+    relationship_officer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)   # 8.9: the person who looks after this customer
+    merged_into: Mapped[str | None] = mapped_column(String(20), nullable=True)            # 8.9: this record was merged into another
     phone: Mapped[str] = mapped_column(String(30))
     country: Mapped[str] = mapped_column(String(2))
     segment: Mapped[str] = mapped_column(String(20), default="retail")
@@ -129,7 +131,7 @@ class Case(Tenanted, Base):
     customer_id: Mapped[str | None] = mapped_column(ForeignKey("customers.id"))
     category: Mapped[str] = mapped_column(String(40))
     priority: Mapped[str] = mapped_column(String(2))
-    status: Mapped[str] = mapped_column(String(20))  # open | in_progress | waiting_customer | escalated | resolved | closed
+    status: Mapped[str] = mapped_column(String(20))  # 8.9: new | open | assigned | in_progress | pending_customer | pending_third_party | escalated | resolved | closed | reopened
     department: Mapped[str] = mapped_column(String(40))
     assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     transfer_ref: Mapped[str | None] = mapped_column(String(30))
@@ -137,7 +139,67 @@ class Case(Tenanted, Base):
     opened_at: Mapped[datetime] = mapped_column(DateTime)
     due_at: Mapped[datetime] = mapped_column(DateTime)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # 8.9: the full case record
+    subject: Mapped[str | None] = mapped_column(String(200))
+    channel: Mapped[str | None] = mapped_column(String(20))          # phone | whatsapp | telegram | email | sms | web | app | walk_in
+    created_by: Mapped[str | None] = mapped_column(String(80))
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolution: Mapped[str | None] = mapped_column(Text)
+    resolution_code: Mapped[str | None] = mapped_column(String(60))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reopened_count: Mapped[int | None] = mapped_column(Integer, default=0)
     __table_args__ = (Index("ix_cases_status", "tenant_id", "status", "due_at"),)
+
+
+class CustomerContact(Tenanted, Base):
+    """8.9: every phone, e-mail, address, wallet and account reference a customer has (Customer 360 › Contact)."""
+    __tablename__ = "customer_contacts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    customer_id: Mapped[str] = mapped_column(String(20), index=True)
+    kind: Mapped[str] = mapped_column(String(12))                     # phone | email | address | wallet | account
+    value: Mapped[str] = mapped_column(String(300))
+    norm: Mapped[str] = mapped_column(String(300), index=True)        # digits for numbers, lower-case for e-mail: what search and duplicates compare
+    label: Mapped[str | None] = mapped_column(String(40))             # mobile, work, home, M-Pesa…
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str | None] = mapped_column(String(20))            # agent | import | fastpay | customer
+    created_by: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class CrmFile(Tenanted, Base):
+    """8.9: a case attachment or customer document, encrypted on disk (CC_STORAGE_DIR/crm)."""
+    __tablename__ = "crm_files"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    case_id: Mapped[str | None] = mapped_column(String(20), index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(20), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="attachment")   # attachment | document
+    doc_type: Mapped[str | None] = mapped_column(String(40))             # contract, letter, statement, complaint, other
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(String(300))
+    uploaded_by: Mapped[str] = mapped_column(String(80))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class CustomerMerge(Tenanted, Base):
+    """8.9: one customer record merged into another, with everything moved, so it can be undone."""
+    __tablename__ = "customer_merges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    survivor_id: Mapped[str] = mapped_column(String(20), index=True)
+    merged_id: Mapped[str] = mapped_column(String(20), index=True)
+    reason: Mapped[str] = mapped_column(String(300))
+    moved: Mapped[dict] = mapped_column(JSON)                         # {table: [row ids]}
+    by: Mapped[str] = mapped_column(String(80))
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime)
+    undone_by: Mapped[str | None] = mapped_column(String(80))
 
 
 class TransferSnapshot(Tenanted, Base):

@@ -27,7 +27,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import integrations, problems
+from . import integrations, problems, settings_store
 from .models import Customer
 
 KYC_CODES = ("KYC-API-UNREACHABLE", "KYC-API-AUTH", "KYC-API-TIMEOUT", "KYC-API-BAD-ANSWER")
@@ -181,3 +181,42 @@ def lookup(db: Session, phone: str | None, use_cache: bool = True) -> dict | Non
 def clear_cache():
     _cache.clear()
     _token.clear()
+
+
+# ------------------------------------------------------------------ 8.9: wallet and transaction enquiry (read only)
+def enquire(db: Session, kind: str, **ids) -> dict:
+    """GET one of the read-only enquiry paths (wallet_path, transactions_path, reference_path) from the FastPay customer system.
+    → {"available": bool, "data": ..., "why": ...}. FastCC never sends anything that moves money."""
+    from urllib.parse import quote
+    c = {**settings_store.DEFAULTS["integrations"]["customer_api"], **(integrations.cfg(db).get("customer_api") or {})}
+    path = (c.get(f"{kind}_path") or "").strip()
+    if not (c.get("enabled") and c.get("base_url") and path):
+        return {"available": False, "why": "Not set up: System settings › Integrations › Customer & KYC system (wallet, transactions and reference paths)."}
+    for k, v in ids.items():
+        path = path.replace("{" + k + "}", quote(str(v), safe=""))
+    try:
+        cert, key = integrations.secret(db, "customer_api", "mtls_cert"), integrations.secret(db, "customer_api", "mtls_key")
+        with httpx.Client(base_url=c["base_url"], timeout=float(c.get("timeout_seconds", 4)), verify=_ssl(c, cert, key)) as h:
+            hdr = {"Accept": "application/json", "User-Agent": "FastCC/8.9", **_headers(db, c, h)}
+            hs = integrations.secret(db, "customer_api", "hmac_secret")
+            if hs:
+                hdr.update(_sign(hs, "GET", path, b""))
+            r = h.get(path, headers=hdr)
+    except (httpx.HTTPError, OSError, ValueError) as e:
+        problems.record(db, "KYC-API-UNREACHABLE", f"{kind} enquiry: {type(e).__name__}")
+        return {"available": False, "why": "FastPay's customer system didn't answer. Try again in a minute."}
+    if r.status_code == 404:
+        return {"available": True, "data": None}
+    if r.status_code in (401, 403):
+        problems.record(db, "KYC-API-AUTH", f"{kind} enquiry answered {r.status_code}")
+        return {"available": False, "why": "FastPay's customer system refused FastCC's sign-in."}
+    if r.status_code != 200:
+        problems.record(db, "KYC-API-BAD-ANSWER", f"{kind} enquiry answered {r.status_code}")
+        return {"available": False, "why": f"FastPay's customer system answered {r.status_code}."}
+    try:
+        j = r.json()
+    except ValueError:
+        return {"available": False, "why": "FastPay's customer system sent something that isn't JSON."}
+    if isinstance(j, dict) and "data" in j and isinstance(j["data"], (list, dict)):
+        j = j["data"]
+    return {"available": True, "data": j}

@@ -131,9 +131,12 @@ def check(section: str, v: dict, old: dict) -> dict:
             raise Invalid("Sign-in: " + ", ".join(AUTH_TYPES))
         if new["enabled"] and not new["base_url"]:
             raise Invalid("Customer & KYC API: the address is needed to switch it on")
-        for p in ("lookup_path", "customer_path"):
+        for p in ("lookup_path", "customer_path", "wallet_path", "transactions_path", "reference_path"):
             if new.get(p) and not re.fullmatch(r"/[A-Za-z0-9_./{}?=&-]{0,200}", new[p]):
                 raise Invalid(f"{p}: a path such as /v1/customers?phone={{phone}}")
+        for p, ph in (("wallet_path", "{id}"), ("transactions_path", "{id}"), ("reference_path", "{ref}")):   # 8.9
+            if new.get(p) and ph not in new[p]:
+                raise Invalid(f"{p} must contain {ph}")
         if "{phone}" not in (new.get("lookup_path") or "{phone}"):
             raise Invalid("Lookup path must contain {phone}")
         if not re.fullmatch(r"[A-Za-z0-9-]{1,40}", new.get("api_key_header") or "X-API-Key"):

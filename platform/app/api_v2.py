@@ -75,6 +75,8 @@ def add_note(case_id: str, request: Request, text: str = Body(..., embed=True, m
         raise HTTPException(404, "No such case")
     _case_visible(c, user)
     db.add(CaseNote(case_id=c.id, author=user.username, text=text))
+    from . import crm
+    crm.responded(c, user)
     audit(db, user, "case_note", c.id, ip=_ip(request))
     db.commit()
     return {"ok": True}
@@ -86,16 +88,12 @@ def case_status(case_id: str, request: Request, status: str = Body(...), note: s
     if not c:
         raise HTTPException(404, "No such case")
     _case_visible(c, user)
-    if status not in ("in_progress", "waiting_customer", "resolved", "closed"):
-        raise HTTPException(422, "Unknown status")
-    if status in ("resolved", "closed"):
-        if c.category in COMPLIANCE_CATEGORIES and user.role != "compliance":
-            raise HTTPException(403, "Only a compliance officer can close this case")
-        if len(note.strip()) < 5:
-            raise HTTPException(422, "Write how it was resolved")
-        c.resolved_at = datetime.utcnow()
-    c.status = status
-    db.add(CaseNote(case_id=c.id, author=user.username, kind="status", text=f"Status → {status}. {note}".strip()))
+    from . import crm                                   # 8.9: the full lifecycle (and the old names still work)
+    try:
+        crm.change_status(db, c, status, user, note)
+    except crm.Refused as e:
+        msg = str(e)
+        raise HTTPException(403 if msg.startswith("Only compliance") else 422, msg)
     audit(db, user, "case_status", c.id, status, _ip(request))
     db.commit()
     return {"id": c.id, "status": c.status}

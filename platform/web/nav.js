@@ -24,7 +24,7 @@
     const box = document.createElement('div'); box.className = 'ccnav';
     const initials = C.user.name.split(' ').map(p => p[0]).slice(0, 2).join('');
     // 8.5: the pages grouped by what they are for; the sections of the page you are on open under it
-    const GROUPS = [['My work', ['/workspace', '/agent', '/inbox', '/knowledge', '/phone']], ['Supervision and reports', ['/switchboard', '/wallboard', '/supervisor', '/analytics', '/planning', '/campaigns', '/calls', '/activity', '/manager']],
+    const GROUPS = [['My work', ['/workspace', '/agent', '/inbox', '/customers', '/knowledge', '/phone']], ['Supervision and reports', ['/switchboard', '/wallboard', '/supervisor', '/analytics', '/planning', '/campaigns', '/calls', '/activity', '/manager']],
       ['Compliance', ['/compliance']], ['Administration', ['/admin', '/staff', '/security', '/pbx', '/ivr', '/ai', '/settings']]];
     const byHref = Object.fromEntries(C.links.map(l => [l.href, l])), used = new Set();
     const grpOf = (GROUPS.find(([, hs]) => hs.includes(C.current)) || [C.current === '/account' ? 'My account' : ''])[0];

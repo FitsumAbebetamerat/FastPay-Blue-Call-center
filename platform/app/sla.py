@@ -152,14 +152,15 @@ def new_case_id() -> str:
 
 def create_case(db: Session, category: str, *, customer_id: str | None, created_by: str, description: str,
                 transfer_ref: str | None = None, priority: str | None = None, source_call_id: int | None = None,
-                assignee_id: int | None = None, now: datetime | None = None) -> Case:
+                assignee_id: int | None = None, now: datetime | None = None, subject: str | None = None, channel: str | None = None) -> Case:
     sla = settings_store.get(db, "sla")
     pri = priority or sla["category_priority"].get(category, "P3")
     dept = sla["category_department"].get(category, "Customer Service")
     now = now or datetime.utcnow()
     d = deadlines(db, pri, now)
-    c = Case(id=new_case_id(), customer_id=customer_id, category=category, priority=pri, status="open", department=dept,
-             assignee_id=assignee_id, transfer_ref=transfer_ref, source_call_id=source_call_id, opened_at=now, due_at=d["due"])
+    c = Case(id=new_case_id(), customer_id=customer_id, category=category, priority=pri, status="assigned" if assignee_id else "new", department=dept,
+             assignee_id=assignee_id, transfer_ref=transfer_ref, source_call_id=source_call_id, opened_at=now, due_at=d["due"],
+             subject=(subject or description.split("\n")[0])[:200], channel=channel, created_by=created_by, reopened_count=0)
     db.add(c)
     db.flush()
     db.add(CaseNote(case_id=c.id, author=created_by, kind="status", text=f"Opened: {description[:1000]}"))
@@ -173,7 +174,7 @@ def open_case_exists(db: Session, category: str, customer_id: str) -> Case | Non
 def run_escalations(db: Session, now: datetime | None = None) -> dict:
     """Escalate open cases past their escalation point; mark breaches. Safe to run repeatedly (every few minutes)."""
     now = now or datetime.utcnow()
-    escalated = breached = 0
+    escalated = breached = first = 0
     for c in db.scalars(select(Case).where(Case.resolved_at.is_(None))):
         d = deadlines(db, c.priority, c.opened_at)
         if c.status not in ("escalated",) and now >= d["escalate_at"]:
@@ -182,5 +183,22 @@ def run_escalations(db: Session, now: datetime | None = None) -> dict:
             escalated += 1
         if now >= c.due_at and not db.scalar(select(CaseNote.id).where(CaseNote.case_id == c.id, CaseNote.kind == "escalation", CaseNote.text.like("SLA breached%"))):
             db.add(CaseNote(case_id=c.id, author="system", kind="escalation", text=f"SLA breached at {c.due_at.isoformat(timespec='minutes')} UTC."))
+            _tell(db, c, f"Case {c.id} is past its deadline", f"{c.category} ({c.priority}) was due {c.due_at.isoformat(timespec='minutes')} UTC. Department: {c.department}.")
             breached += 1
-    return {"escalated": escalated, "breached": breached}
+        # 8.9: first response target (the priority's response time)
+        if c.first_response_at is None and now >= d["first_response_by"] and not db.scalar(
+                select(CaseNote.id).where(CaseNote.case_id == c.id, CaseNote.kind == "escalation", CaseNote.text.like("First response%"))):
+            db.add(CaseNote(case_id=c.id, author="system", kind="escalation", text=f"First response target missed ({d['first_response_by'].isoformat(timespec='minutes')} UTC)."))
+            _tell(db, c, f"Nobody has answered case {c.id} yet", f"{c.category} ({c.priority}): the first response was due {d['first_response_by'].isoformat(timespec='minutes')} UTC.")
+            first += 1
+    return {"escalated": escalated, "breached": breached, "first_response_missed": first}
+
+
+def _tell(db: Session, c: Case, title: str, body: str) -> None:
+    """Supervisors and managers (and the person working the case) get an update with a link to the case."""
+    from . import updates
+    roles = ("supervisor", "manager") if c.category not in ("Sanctions alerts", "AML alerts", "PEP reviews", "Enhanced Due Diligence",
+                                                           "Fraud investigations", "Regulatory inquiries") else ("compliance",)
+    updates.post(db, "case", title, body, roles=roles, severity="warning", link=f"/customers#case={c.id}", ref=c.id)
+    if c.assignee_id:
+        updates.post(db, "case", title, body, user_id=c.assignee_id, severity="warning", link=f"/customers#case={c.id}", ref=c.id + ":me")

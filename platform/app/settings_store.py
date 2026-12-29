@@ -17,6 +17,14 @@ from .models import TENANT, Setting
 DEFAULTS: dict[str, dict] = {
     "sso": {},                 # 8.8 single sign-on (app/sso.py holds the defaults)
     "security_monitor": {},    # 8.8 alert limits (app/secmon.py)
+    # 8.9 CRM: reopening, attachments, how a case is closed
+    "crm": {"reopen_days": 14, "attachment_max_mb": 10,
+            "attachment_types": ["pdf", "jpg", "jpeg", "png", "gif", "txt", "csv", "docx", "xlsx", "eml", "msg"],
+            "resolution_codes": ["Answered on first contact", "Information given", "Refund issued", "Transfer completed", "Account fixed",
+                                 "Sent to a third party", "Customer didn't reply", "Duplicate", "Not a FastPay issue", "Other"],
+            "document_types": ["Complaint letter", "Bank statement", "Receipt", "Contract", "Correspondence", "Police report", "Other"],
+            "channels": ["phone", "whatsapp", "telegram", "email", "sms", "web", "app", "walk_in"],
+            "agents_search_by_name": True},
     # Product name, logo and colour (white-label). Shown in every page title, header, sign-in page, emails and exports.
     "trunk_rr": {},                                       # 8.6.3: take-turns position of each trunk group
     "recordings": {"notice": True, "pause_auto_resume_min": 3, "transcribe": True, "encrypt": True, "compress": True, "agents_hear_own": False, "download_roles": ["manager", "admin", "compliance"],
@@ -173,6 +181,7 @@ DEFAULTS: dict[str, dict] = {
         "customer_api": {"enabled": False, "base_url": "", "auth": "oauth2", "token_url": "", "client_id": "", "client_secret": "", "scope": "",
                          "api_key_header": "X-API-Key", "api_key": "", "hmac_secret": "", "mtls_cert": "", "mtls_key": "", "ca_pem": "",
                          "lookup_path": "/v1/customers?phone={phone}", "customer_path": "/v1/customers/{id}", "timeout_seconds": 4,
+                         "wallet_path": "", "transactions_path": "", "reference_path": "",   # 8.9: read-only wallet and transaction enquiry
                          "cache_seconds": 60, "fallback_local": True,
                          "fields": {"id": "id", "title": "title", "first_name": "firstName", "last_name": "lastName", "full_name": "fullName",
                                     "date_of_birth": "dateOfBirth", "phone": "phone", "language": "preferredLanguage", "kyc_status": "kyc.status",

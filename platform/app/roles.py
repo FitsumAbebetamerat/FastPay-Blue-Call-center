@@ -41,7 +41,7 @@ PROFILES: dict[str, dict] = {
     "agent": {"base": "agent", "label": "Agent"},
     "kyc_officer": {"base": "compliance", "label": "KYC officer", "home": "/compliance",
                     "pages": {"/compliance", "/customers", "/knowledge", "/account", "/phone"},
-                    "api": ("/api/kyc", "/api/idv", "/api/customers", "/api/kb", "/api/cases"),
+                    "api": ("/api/kyc", "/api/idv", "/api/customers", "/api/kb", "/api/cases", "/api/crm"),
                     "read": ("/api/compliance/overview", "/api/settings", "/api/system", "/api/crm")},
     "compliance": {"base": "compliance", "label": "Compliance officer"},
     "auditor": {"base": "compliance", "label": "Auditor", "home": "/security", "read_only": True,

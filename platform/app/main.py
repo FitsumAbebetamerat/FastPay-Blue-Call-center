@@ -152,6 +152,8 @@ from .api_sso import router as api_sso  # noqa: E402  (8.8 single sign-on)
 app.include_router(api_sso)
 from .api_security import router as api_security  # noqa: E402  (8.8 security centre)
 app.include_router(api_security)
+from .api_crm import router as api_crm  # noqa: E402  (8.9 CRM)
+app.include_router(api_crm)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -431,7 +433,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
                "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety",
-               "/security": "Security"}
+               "/security": "Security", "/customers": "Customers & cases"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -545,6 +547,11 @@ def analytics_page(user: User = Depends(current_user)):
 @app.get("/calls", include_in_schema=False)
 def calls_page(user: User = Depends(current_user)):
     return serve_page("calls.html", "/calls", user)
+
+
+@app.get("/customers", include_in_schema=False)
+def customers_page(user: User = Depends(current_user)):
+    return serve_page("customers.html", "/customers", user)
 
 
 @app.get("/security", include_in_schema=False)

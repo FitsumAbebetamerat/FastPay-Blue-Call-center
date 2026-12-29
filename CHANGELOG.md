@@ -2,6 +2,58 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.9.0 — CRM core: Customer 360, case lifecycle, SLAs, search, duplicates and merging (29 Dec 2026)
+
+**Customers & cases (new page, My work)**
+- **Search by anything:** name, customer ID, phone (any of the customer's numbers), e-mail, wallet number, account reference, transaction or remittance reference, or case number. Each result says what it matched on.
+- **Masking:** names and numbers are partly hidden except for compliance roles. The page reminds staff that a phone number alone doesn't prove identity.
+- **Customer 360** has separate sections:
+  - **Overview:** personal details, KYC status, expiry, next review and documents (decisions stay in Compliance & KYC), and communication consents.
+  - **Contact:** several phones, e-mails, addresses, wallets and accounts, each with a label and a main one.
+  - **Wallet & transactions:** read only, from FastPay's customer system. Other parties are masked.
+  - **Interactions:** one timeline of calls, conversations, cases, account changes, documents and merges.
+  - **Cases**, **Documents**, and **Duplicates**.
+- **Relationship officer:** a supervisor, manager or CRM administrator can assign one.
+- **FastCC never moves money:** the wallet enquiry is GET-only, and refunds and reversals stay in Requests and FastPay's own approval.
+
+**Cases and tickets**
+- **Statuses:** New, Open, Assigned, In progress, Pending customer, Pending third party, Escalated, Resolved, Closed and Reopened. Each status lists the moves allowed from it; the old names still work.
+- **Each case records:** ticket number, subject, channel, who opened it, first response, resolution and resolution code, closure date, how many times it was reopened, attachments, and the full history of status changes, assignments and escalations.
+- **Rules:**
+  - resolving needs a note on how;
+  - reopening needs a reason and starts a fresh deadline (after the reopen period, only a supervisor can reopen);
+  - compliance case types stay with compliance.
+- **Assignment:** agents take cases themselves; supervisors assign them and move them between departments.
+- **Queues:** all open, mine, not assigned, past deadline and resolved, with filters.
+
+**SLA and escalation**
+- **First-response target** per priority (the time until a person other than the opener acts), as well as the deadline to resolve.
+- **Alerts:** a missed first response or a missed deadline adds a note to the case and an update for supervisors and managers (compliance for compliance cases) and for the person working it.
+- **CRM settings** (CRM administrators, managers, system administrators):
+  - deadlines per priority (first response, resolve, escalation point, working hours or 24/7);
+  - each case type's priority and department;
+  - the reopen period, resolution codes, document types, and file types and sizes.
+
+**Duplicates and merging**
+- **Possible duplicates** are found by the same phone, e-mail, wallet, account, ID document, or name and date of birth, with a match score and reasons.
+- **Merging** (compliance, CRM administrators, system administrators) needs a reason. It moves calls, cases, conversations, consents, KYC records, transfers, contacts and documents. The merged record points to the one it went into, so old links still work.
+- **Every merge can be undone**, which puts every moved item back. Merges are audited and shown on both customers.
+
+**Documents and attachments**
+- **Files on cases and customers** are encrypted on disk (AES-256-GCM) with a fingerprint that is checked on download.
+- **Checks:** type and size limits, and the content must match the name (a PDF must be a PDF). Program and web-page files are never allowed.
+- **Audit:** downloads and removals are recorded, and removed files are kept for investigations.
+
+**Customer & KYC system** (Integrations): optional read-only paths for the wallet, recent transactions and reference lookup.
+
+**Roles:** KYC officers and CRM administrators can use the CRM within their limits.
+
+**Checked:**
+- 276 automated tests, 11 of them new: the lifecycle from new to reopened, old status names, compliance case limits, assignment rules, first-response and deadline alerts (not repeated), masked and full contact details, search by e-mail, wallet, reference and name, duplicates, merge and undo, encrypted files (wrong types and fake PDFs refused), the read-only wallet enquiry against a stand-in FastPay system, and CRM settings rules.
+- On the server: migration 0019 rolled back and forward on PostgreSQL, and the page checked on screen with sample customers and a case.
+
+**Needs FastPay:** the real wallet, transaction and reference endpoints of the customer system, set up in Integrations.
+
 ## 8.8.0 — Production safety: backups, attack protection, the eleven roles, single sign-on, Security page (29 Dec 2026)
 
 **Backups (server and laptop installs)**

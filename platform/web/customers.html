@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customers &amp; cases · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=890">
+<style>
+.srch{display:flex;gap:8px}.srch input{flex:1;font-size:16px}
+.res{list-style:none;margin:0;padding:0}.res li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.res li:hover{background:var(--soft)}.res .sub{font-size:12.5px;color:var(--mute)}
+.head360{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.head360 h2{margin:0;font-size:22px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--ink)}.chip.good{background:#e7f6ee;color:#0f6b3a}.chip.warn{background:#fff4e0;color:#8a5300}.chip.bad{background:#fdecea;color:#b42318}
+.subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px 0 12px;flex-wrap:wrap}
+.subtabs button{all:unset;cursor:pointer;padding:9px 12px;font-size:14px;border-bottom:2px solid transparent;color:var(--mute)}
+.subtabs button[aria-selected=true]{color:var(--ink);border-color:var(--brand);font-weight:600}
+.panel{display:none}.panel.on{display:block}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px 18px;font-size:14px}.facts span{display:block;font-size:12px;color:var(--mute)}
+.tl{list-style:none;margin:0;padding:0}.tl li{display:grid;grid-template-columns:130px 26px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.tl .t{color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}.tl .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--soft)}
+.tl .d{display:block;color:var(--mute);font-size:12.5px}
+.tbl td .sub{display:block;font-size:12px;color:var(--mute)}tr[data-case]{cursor:pointer}tr[data-case]:hover td{background:var(--soft)}
+.sla{font-size:12px;font-weight:600}.sla.breached{color:var(--bad)}.sla.at_risk{color:var(--warn)}.sla.met,.sla.on_track{color:var(--good)}
+.views{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.views button{min-height:34px}.views button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 16px}.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.form .wide{grid-column:1/-1}
+dialog.dw{width:min(860px,100vw)}
+.notes{list-style:none;margin:0;padding:0}.notes li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.notes .m{font-size:12px;color:var(--mute)}
+.notes li.escalation{background:#fff8ec}.notes li.status .x{font-weight:600}
+.drawer form.row,.row{display:flex;flex-direction:row;height:auto;gap:8px;flex-wrap:wrap;align-items:end}.drawer form.form{display:grid;height:auto}
+#cdB{display:block}#cdB>*+*{margin-top:12px}.row label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.ro{font-size:12.5px;color:var(--mute);background:var(--soft);border-radius:8px;padding:8px 10px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Customers &amp; cases</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#customers">Customers</a><a href="#cases">Cases</a><a href="#settings" data-settings hidden>CRM settings</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">My work</div><h1 id="title">Customers</h1></div><div class="tools"><button id="newCase">New case</button></div></div>
+ <main class="content">
+
+  <section data-view="customers">
+   <div class="card"><form class="srch" id="sf" role="search"><input name="q" placeholder="Name, phone, e-mail, customer ID, wallet, account, transaction or case number" aria-label="Find a customer" autocomplete="off"><button>Find</button></form>
+    <p class="small mute" style="margin:8px 0 0">A phone number alone doesn't prove who someone is: verify the caller before sharing account details.</p></div>
+   <div class="card" id="results" hidden style="padding:0"><ul class="res" id="rlist"></ul></div>
+   <div id="c360" hidden></div>
+  </section>
+
+  <section data-view="cases">
+   <div class="views" id="views"></div>
+   <div class="card"><form class="form" id="cf"><label>Search<input name="q" placeholder="case, subject, customer, reference"></label>
+    <label>Status<select name="status"><option value="">Any</option></select></label><label>Department<select name="department"><option value="">Any</option></select></label>
+    <label>Type<select name="category"><option value="">Any</option></select></label></form></div>
+   <div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Case</th><th>Customer</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Due</th><th>SLA</th></tr></thead>
+    <tbody id="crows"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div></div>
+  </section>
+
+  <section data-view="settings">
+   <p class="lead">How cases are typed, prioritised and closed. Each case type has a priority (its deadlines) and a department. Changes apply to new cases.</p>
+   <form class="card" id="setf"><div id="setb"></div><div class="savebar"><button>Save CRM settings</button><span id="setm" class="small"></span></div></form>
+  </section>
+ </main>
+</div>
+</div>
+
+<dialog class="drawer dw" id="cd" aria-labelledby="cdT"><div class="dh"><div><h2 id="cdT">Case</h2><div class="mute small" id="cdS"></div></div><button class="ghost" id="cdX">Close</button></div><div class="db" id="cdB"></div></dialog>
+<dialog class="drawer dw" id="nd" aria-labelledby="ndT"><div class="dh"><h2 id="ndT">New case</h2><button class="ghost" id="ndX">Close</button></div>
+ <form class="db form" id="nf"><label>Type<select name="category" required></select></label><label>Channel<select name="channel"></select></label>
+  <label class="wide">Subject<input name="subject" required minlength="3" maxlength="200"></label>
+  <label class="wide">What happened<textarea name="description" rows="5" required minlength="5" maxlength="4000"></textarea></label>
+  <label>Customer ID<input name="customer_id" placeholder="optional"></label><label>Transaction reference<input name="transfer_ref" placeholder="optional"></label>
+  <label data-lead>Assign to<select name="assignee_id"><option value="">Me / nobody yet</option></select></label>
+  <div class="savebar wide"><button>Open the case</button><span id="nm" class="small"></span></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3600)};
+const dt=s=>s?(window.ccTime&&ccTime.dt?ccTime.dt(s):s.replace('T',' ')):'–';
+let M=null,CUR=null,CV='open',CASE=null;
+const chip=(t,k='')=>`<span class="chip ${k}">${esc(t)}</span>`;
+const kycK=s=>({verified:'good',expired:'bad',rejected:'bad',pending:'warn'})[s]||'';
+const views=()=>{const h=(location.hash||'#customers').slice(1),[v,arg]=h.split('=');const view=v==='customer'?'customers':v==='case'?'cases':v;
+ document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===view));$('#title').textContent={customers:'Customers',cases:'Cases',settings:'CRM settings'}[view]||'Customers';
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+view?'page':'false'));
+ if(v==='customer'&&arg)open360(decodeURIComponent(arg));if(view==='cases')loadCases();if(v==='case'&&arg)openCase(decodeURIComponent(arg));if(view==='settings')loadSet()};
+window.addEventListener('hashchange',views);
+// ---------------- search and 360
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();const q=e.target.q.value.trim();if(q.length<2)return;
+ try{const r=await ccFetch('/api/crm/search?q='+encodeURIComponent(q));$('#results').hidden=false;
+  $('#rlist').innerHTML=r.results.length?r.results.map(c=>`<li data-c="${esc(c.id)}" tabindex="0"><div><b>${esc(c.name)}</b><div class="sub">${esc(c.id)} · ${esc(c.phone)} · found by ${esc(c.matched)}</div></div><div>${chip(c.kyc,kycK(c.kyc))} ${chip(c.account)}</div></li>`).join(''):'<li><span class="mute">Nobody found. Try another detail.</span></li>';
+  if(r.results.length===1)location.hash='customer='+encodeURIComponent(r.results[0].id)}catch(err){toast(err.message)}});
+$('#rlist').addEventListener('click',e=>{const li=e.target.closest('[data-c]');if(li)location.hash='customer='+encodeURIComponent(li.dataset.c)});
+const TABS=[['overview','Overview'],['contact','Contact'],['wallet','Wallet & transactions'],['timeline','Interactions'],['cases','Cases'],['documents','Documents'],['dups','Duplicates']];
+const open360=async(id)=>{let d;try{d=await ccFetch('/api/crm/customers/'+encodeURIComponent(id))}catch(err){toast(err.message);return}
+ if(d.merged_into){toast(`${id} was merged into ${d.merged_into}`);location.hash='customer='+d.merged_into;return}
+ CUR={id,d};const p=d.personal;$('#results').hidden=true;const box=$('#c360');box.hidden=false;
+ box.innerHTML=`<div class="card"><div class="head360"><div><h2>${esc(p.title?p.title+' ':'')}${esc(p.name)}</h2><div class="mute small">${esc(p.id)} · customer since ${esc(p.since||'–')}${p.officer?' · relationship officer '+esc(p.officer.name):''}</div>
+  <div class="chips">${chip('KYC '+d.kyc.status,kycK(d.kyc.status))}${chip('Account '+d.account.status,d.account.status==='active'?'good':'warn')}${p.segment?chip(p.segment):''}${p.language?chip(p.language):''}${d.cases.open?chip(d.cases.open+' open case'+(d.cases.open>1?'s':''),'warn'):''}${d.duplicates?chip(d.duplicates+' possible duplicate'+(d.duplicates>1?'s':''),'warn'):''}</div></div>
+  <div class="row"><button data-nc>New case</button>${M.me.lead?'<button class="ghost" data-off>Relationship officer</button>':''}</div></div>
+  <div class="subtabs" role="tablist">${TABS.map(([k,l],i)=>`<button role="tab" data-t="${k}" aria-selected="${i===0}">${l}</button>`).join('')}</div>
+  ${TABS.map(([k],i)=>`<div class="panel ${i===0?'on':''}" data-p="${k}"></div>`).join('')}</div>`;
+ drawOverview();drawContact()};
+const panel=k=>document.querySelector(`[data-p="${k}"]`);
+document.addEventListener('click',e=>{const t=e.target.closest('.subtabs [data-t]');if(!t)return;
+ document.querySelectorAll('.subtabs [data-t]').forEach(b=>b.setAttribute('aria-selected',b===t));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.dataset.p===t.dataset.t));
+ ({wallet:drawWallet,timeline:drawTimeline,cases:drawCases,documents:drawDocs,dups:drawDups})[t.dataset.t]?.()});
+const drawOverview=()=>{const d=CUR.d,p=d.personal,k=d.kyc;
+ panel('overview').innerHTML=`<h3>Personal</h3><div class="facts"><div><span>Name</span>${esc(p.name)}</div><div><span>Customer ID</span>${esc(p.id)}</div><div><span>Phone</span>${esc(p.phone)}</div>
+  ${p.date_of_birth?`<div><span>Date of birth</span>${esc(p.date_of_birth)}</div>`:''}${p.nationality?`<div><span>Nationality</span>${esc(p.nationality)}</div>`:''}<div><span>Language</span>${esc(p.language||'–')}</div>
+  <div><span>Category</span>${esc(p.segment||'–')}</div><div><span>Team</span>${esc(p.owner_team||'–')}</div><div><span>Registered through</span>${esc(p.source||'–')}</div></div>
+  <h3 style="margin-top:18px">KYC</h3><div class="facts"><div><span>Status</span>${chip(k.status,kycK(k.status))}</div><div><span>Expires</span>${esc(k.expiry||'–')}${k.expired?' '+chip('expired','bad'):''}</div>
+  <div><span>Next review</span>${esc(k.next_review||'–')}</div><div><span>Waiting for review</span>${k.pending_review?'Yes':'No'}</div></div>
+  ${k.documents.length?`<table class="tbl" style="margin-top:8px"><thead><tr><th>Document</th><th>Status</th><th>Expires</th></tr></thead><tbody>${k.documents.map(x=>`<tr><td>${esc(x.type)}</td><td>${esc(x.status||'')}</td><td>${esc(x.expires||'–')}${x.expired?' '+chip('expired','bad'):''}</td></tr>`).join('')}</tbody></table>`:''}
+  <p class="ro" style="margin-top:8px">${esc(k.note)}</p>
+  <h3 style="margin-top:18px">Communication and consent</h3>${d.consents.length?`<table class="tbl"><thead><tr><th>Purpose</th><th>Channel</th><th>Consent</th><th>Since</th></tr></thead><tbody>${d.consents.map(c=>`<tr><td>${esc(c.purpose)}</td><td>${esc(c.channel)}</td><td>${chip(c.status,c.status==='granted'?'good':'bad')}</td><td>${esc(dt(c.at))}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No consent recorded.</p>'}`};
+const drawContact=()=>{const rows=CUR.d.contacts;panel('contact').innerHTML=`<table class="tbl"><thead><tr><th>Kind</th><th>Detail</th><th>Label</th><th>Source</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.kind)}${r.primary?' '+chip('main','good'):''}</td><td>${esc(r.value)}</td><td>${esc(r.label||'')}</td><td class="small mute">${esc(r.source||'')}${r.by?' · '+esc(r.by):''}</td><td>${r.id?`<button class="ghost" data-rmc="${r.id}">Remove</button>`:''}</td></tr>`).join('')}</tbody></table>
+  ${M.me.edit?`<form class="row" id="acf" style="margin-top:10px"><label>Kind<select name="kind"><option value="phone">Phone</option><option value="email">E-mail</option><option value="address">Address</option><option value="wallet">Wallet number</option><option value="account">Account reference</option></select></label>
+  <label style="flex:1">Detail<input name="value" required maxlength="300"></label><label>Label<input name="label" maxlength="40" placeholder="mobile, work…"></label><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="primary"> Main</label><button>Add</button></form>`:''}
+  ${M.me.full?'':'<p class="small mute">Details are partly hidden for your role.</p>'}`};
+document.addEventListener('submit',async e=>{if(e.target.id!=='acf')return;e.preventDefault();const f=e.target;
+ try{const r=await ccFetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/contacts`,{method:'POST',body:JSON.stringify({kind:f.kind.value,value:f.value.value,label:f.label.value,primary:f.primary.checked})});CUR.d.contacts=r.contacts;drawContact();toast('Contact added')}catch(err){toast(err.message)}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-rmc]');if(!b)return;try{const r=await ccFetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/contacts/${b.dataset.rmc}`,{method:'DELETE'});CUR.d.contacts=r.contacts;drawContact()}catch(err){toast(err.message)}});
+const val=(o,...ks)=>{for(const k of ks){const v=k.split('.').reduce((a,x)=>a&&a[x],o);if(v!=null&&v!=='')return v}return ''};
+const drawWallet=async()=>{const p=panel('wallet');p.innerHTML='<p class="mute">Asking FastPay…</p>';let r;try{r=await ccFetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/wallet`)}catch(err){p.innerHTML=`<p class="bad">${esc(err.message)}</p>`;return}
+ const w=r.wallet,t=r.transactions;let h='<p class="ro">Read only: FastCC shows FastPay\'s records and never moves money. Refunds and reversals go through Requests and FastPay\'s own approval.</p>';
+ h+=!w.available?`<p class="mute">${esc(w.why)}</p>`:!w.data?'<p class="mute">No wallet found for this customer.</p>':`<div class="facts"><div><span>Wallet</span>${esc(val(w.data,'wallet_number','walletNumber','number','id'))}</div><div><span>Balance</span>${esc(val(w.data,'balance','available_balance','availableBalance'))} ${esc(val(w.data,'currency'))}</div><div><span>Status</span>${esc(val(w.data,'status','state'))}</div><div><span>Limit tier</span>${esc(val(w.data,'tier','limit_tier','kycTier'))}</div></div>`;
+ h+='<h3 style="margin-top:16px">Recent transactions</h3>'+(!t.available?`<p class="mute">${esc(t.why)}</p>`:!(t.data||[]).length?'<p class="mute">None.</p>':`<table class="tbl"><thead><tr><th>When</th><th>Reference</th><th>Type</th><th class="n">Amount</th><th>Status</th><th>Other party</th></tr></thead><tbody>${t.data.map(x=>`<tr><td>${esc(dt(val(x,'at','date','created_at','createdAt')))}</td><td>${esc(val(x,'ref','reference','id'))}</td><td>${esc(val(x,'type','kind'))}</td><td class="n">${esc(val(x,'amount'))} ${esc(val(x,'currency'))}</td><td>${esc(val(x,'status'))}</td><td>${esc(val(x,'counterparty','beneficiary','recipient'))}</td></tr>`).join('')}</tbody></table>`);
+ p.innerHTML=h};
+const IC={call:'☎',conversation:'✉',case:'▣',account:'●',document:'▤',merge:'⇄'};
+const drawTimeline=async()=>{const p=panel('timeline');p.innerHTML='<p class="mute">Loading…</p>';try{const r=await ccFetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/timeline`);
+ p.innerHTML=r.items.length?`<ul class="tl">${r.items.map(i=>`<li><span class="t">${esc(dt(i.at))}</span><span class="ic" aria-hidden="true">${IC[i.type]||'•'}</span><span>${i.type==='case'?`<a href="#case=${encodeURIComponent(i.ref)}">${esc(i.title)}</a>`:esc(i.title)}<span class="d">${esc(i.detail||'')}${i.by?' · '+esc(i.by):''}${i.channel?' · '+esc(i.channel):''}</span></span></li>`).join('')}</ul>`:'<p class="mute">Nothing yet.</p>'}catch(err){p.innerHTML=`<p class="bad">${esc(err.message)}</p>`}};
+const caseRows=list=>list.map(k=>`<tr data-case="${esc(k.id)}"><td><b>${esc(k.id)}</b><span class="sub">${esc(k.subject||k.category)}</span></td><td>${esc(k.customer_id||'–')}</td><td>${esc(k.status_label)}</td><td>${esc(k.priority)}</td><td>${esc(k.assignee||'–')}</td><td>${esc(dt(k.due))}</td><td><span class="sla ${k.sla}">${esc(k.sla.replace('_',' '))}</span></td></tr>`).join('');
+const drawCases=()=>{const l=CUR.d.cases.list;panel('cases').innerHTML=l.length?`<table class="tbl"><thead><tr><th>Case</th><th>Customer</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Due</th><th>SLA</th></tr></thead><tbody>${caseRows(l)}</tbody></table>`:'<p class="mute">No cases.</p>'};
+const drawDocs=()=>{const docs=CUR.d.documents;panel('documents').innerHTML=(docs.length?`<table class="tbl"><thead><tr><th>Document</th><th>Type</th><th>Added</th><th></th></tr></thead><tbody>${docs.map(f=>`<tr><td><a href="/api/crm/files/${f.id}">${esc(f.name)}</a><span class="sub">${Math.round(f.size/1024)} KB${f.note?' · '+esc(f.note):''}</span></td><td>${esc(f.doc_type||'')}</td><td>${esc(dt(f.at))} · ${esc(f.by)}</td><td><button class="ghost" data-rmf="${f.id}">Remove</button></td></tr>`).join('')}</tbody></table>`:'<p class="mute">No documents.</p>')
+ +(M.me.edit?`<form class="row" id="udf" style="margin-top:10px"><label>File<input type="file" name="file" required></label><label>Type<select name="doc_type">${M.document_types.map(t=>`<option>${esc(t)}</option>`).join('')}</select></label><label style="flex:1">Note<input name="note" maxlength="300"></label><button>Upload</button></form><p class="small mute">${esc(M.attachment_types.join(', '))}, up to ${M.attachment_max_mb} MB. Stored encrypted.</p>`:'')};
+document.addEventListener('submit',async e=>{if(e.target.id!=='udf')return;e.preventDefault();const fd=new FormData(e.target);
+ try{const r=await fetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/documents`,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}});const j=await r.json();if(!r.ok)throw new Error(j.error||'Upload failed');
+  CUR.d.documents.unshift(j);drawDocs();toast('Document added')}catch(err){toast(err.message)}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-rmf]');if(!b)return;try{await ccFetch('/api/crm/files/'+b.dataset.rmf,{method:'DELETE'});CUR.d.documents=CUR.d.documents.filter(f=>f.id!==b.dataset.rmf);drawDocs()}catch(err){toast(err.message)}});
+const drawDups=async()=>{const p=panel('dups');let r;try{r=await ccFetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/duplicates`)}catch(err){p.innerHTML=`<p class="bad">${esc(err.message)}</p>`;return}
+ const merges=CUR.d.merges;p.innerHTML=(r.candidates.length?`<table class="tbl"><thead><tr><th>Record</th><th>Why it looks the same</th><th class="n">Match</th><th></th></tr></thead><tbody>${r.candidates.map(c=>`<tr><td><a href="#customer=${encodeURIComponent(c.id)}">${esc(c.id)}</a><span class="sub">${esc(c.name)} · since ${esc(c.since)}</span></td><td>${esc(c.reasons.join(', '))}</td><td class="n">${c.score}%</td><td>${r.can_merge?`<button class="ghost" data-merge="${esc(c.id)}">Merge into this record</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No likely duplicates.</p>')
+ +(r.can_merge?'':'<p class="small mute">Compliance or a CRM administrator can merge records.</p>')
+ +(merges.length?`<h3 style="margin-top:16px">Merges</h3><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Why</th><th></th></tr></thead><tbody>${merges.map(m=>`<tr><td>${esc(dt(m.at))}</td><td>${esc(m.merged)} into ${esc(m.survivor)} by ${esc(m.by)}${m.undone?' (undone)':''}</td><td>${esc(m.reason)}</td><td>${!m.undone&&r.can_merge?`<button class="ghost" data-undo="${m.id}">Undo</button>`:''}</td></tr>`).join('')}</tbody></table>`:'')};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-merge]');if(b){const reason=prompt(`Merge ${b.dataset.merge} into ${CUR.id}: everything of ${b.dataset.merge} moves here. Why are they the same person?`);if(!reason)return;
+  try{const r=await ccFetch('/api/crm/merge',{method:'POST',body:JSON.stringify({survivor:CUR.id,other:b.dataset.merge,reason})});toast('Merged. It can be undone from this tab.');open360(CUR.id)}catch(err){toast(err.message)}return}
+ const u=e.target.closest('[data-undo]');if(u){try{await ccFetch(`/api/crm/merges/${u.dataset.undo}/undo`,{method:'POST'});toast('Merge undone');open360(CUR.id)}catch(err){toast(err.message)}return}
+ if(e.target.closest('[data-off]')){const who=prompt('Relationship officer: type the person\'s name (empty to remove)\n'+M.people.map(p=>p.name).join(', '));if(who===null)return;const p=M.people.find(x=>x.name.toLowerCase()===who.trim().toLowerCase());
+  if(who.trim()&&!p){toast('No such person');return}try{await ccFetch(`/api/crm/customers/${encodeURIComponent(CUR.id)}/officer`,{method:'POST',body:JSON.stringify({user_id:p?p.id:null})});open360(CUR.id)}catch(err){toast(err.message)}}
+ if(e.target.closest('[data-nc]'))newCase(CUR.id)});
+// ---------------- cases
+const VIEWS=[['open','All open'],['mine','Mine'],['unassigned','Not assigned'],['breached','Past deadline'],['resolved','Resolved']];
+const loadCases=async()=>{const f=$('#cf'),q=new URLSearchParams({view:CV});['q','status','department','category'].forEach(k=>{if(f[k].value)q.set(k,f[k].value)});
+ try{const r=await ccFetch('/api/crm/cases?'+q);$('#views').innerHTML=VIEWS.map(([k,l])=>`<button class="ghost" aria-pressed="${k===CV}" data-v="${k}">${l}${r.counts[k]!=null?` (${r.counts[k]})`:''}</button>`).join('');
+  $('#crows').innerHTML=r.cases.length?caseRows(r.cases):'<tr><td colspan="7" class="empty">No cases here.</td></tr>'}catch(err){$('#crows').innerHTML=`<tr><td colspan="7" class="empty bad">${esc(err.message)}</td></tr>`}};
+$('#views').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){CV=b.dataset.v;loadCases()}});
+$('#cf').addEventListener('change',loadCases);$('#cf').addEventListener('submit',e=>{e.preventDefault();loadCases()});
+document.addEventListener('click',e=>{const tr=e.target.closest('tr[data-case]');if(tr)openCase(tr.dataset.case)});
+const openCase=async(id)=>{let k;try{k=await ccFetch('/api/crm/cases/'+encodeURIComponent(id))}catch(err){toast(err.message);return}CASE=k;drawCase();const d=$('#cd');if(!d.open)d.showModal()};
+const drawCase=()=>{const k=CASE;$('#cdT').textContent=`${k.ticket}: ${k.subject||k.category}`;$('#cdS').textContent=`${k.category} · ${k.priority} · ${k.department}${k.customer_id?' · customer '+k.customer_id:''}`;
+ $('#cdB').innerHTML=`<div class="facts"><div><span>Status</span>${esc(k.status_label)}</div><div><span>Assigned</span>${esc(k.assignee||'nobody')}</div><div><span>Opened</span>${esc(dt(k.opened))} · ${esc(k.created_by||'')}</div><div><span>Channel</span>${esc(k.channel||'–')}</div>
+  <div><span>First response by</span>${esc(dt(k.first_response_by))} <span class="sla ${k.first_response_sla}">${esc(k.first_response_sla.replace('_',' '))}</span></div><div><span>Resolve by</span>${esc(dt(k.due))} <span class="sla ${k.sla}">${esc(k.sla.replace('_',' '))}</span></div>
+  ${k.resolved?`<div><span>Resolved</span>${esc(dt(k.resolved))}</div>`:''}${k.closed?`<div><span>Closed</span>${esc(dt(k.closed))}</div>`:''}${k.reopened?`<div><span>Reopened</span>${k.reopened}×</div>`:''}${k.transfer_ref?`<div><span>Reference</span>${esc(k.transfer_ref)}</div>`:''}</div>
+  ${k.resolution?`<p class="ro" style="margin-top:10px"><b>Resolution${k.resolution_code?' ('+esc(k.resolution_code)+')':''}:</b> ${esc(k.resolution)}</p>`:''}
+  ${M.me.edit&&k.next.length?`<form class="row" id="stf" style="margin-top:12px"><label>Move to<select name="status">${k.next.map(s=>`<option value="${s}">${esc(M.statuses[s])}</option>`).join('')}</select></label>
+   <label data-rc>Resolution<select name="resolution_code"><option value="">–</option>${M.resolution_codes.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label style="flex:1">Note<input name="note" maxlength="4000" placeholder="what was done, or why"></label><button>Save</button></form>`:''}
+  ${M.me.edit?`<form class="row" id="asf" style="margin-top:8px"><label>Assign to<select name="user_id"><option value="">nobody</option>${[...(M.me.lead?M.people:M.people.filter(p=>p.id===M.me.id)),...(k.assignee_id&&!M.people.some(p=>p.id===k.assignee_id)?[{id:k.assignee_id,name:k.assignee}]:[])].map(p=>`<option value="${p.id}" ${p.id===k.assignee_id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+   ${M.me.lead?`<label>Department<select name="department"><option value="">(same)</option>${M.departments.map(d=>`<option>${esc(d)}</option>`).join('')}</select></label>`:''}<button class="ghost">Assign</button></form>`:''}
+  <h3 style="margin-top:16px">Notes and history</h3><ul class="notes">${k.notes.map(n=>`<li class="${esc(n.kind)}"><div class="m">${esc(dt(n.at))} · ${esc(n.author)} · ${esc(n.kind)}</div><div class="x">${esc(n.text)}</div></li>`).join('')}</ul>
+  ${M.me.edit?`<form class="row" id="ntf" style="margin-top:8px"><label style="flex:1">Add a note<input name="text" required minlength="2" maxlength="4000"></label><button>Add</button></form>`:''}
+  <h3 style="margin-top:16px">Attachments</h3>${k.files.length?`<ul class="notes">${k.files.map(f=>`<li><a href="/api/crm/files/${f.id}">${esc(f.name)}</a> <span class="m">${Math.round(f.size/1024)} KB · ${esc(f.by)} · ${esc(dt(f.at))}</span></li>`).join('')}</ul>`:'<p class="mute small">None.</p>'}
+  ${M.me.edit?`<form class="row" id="cff"><label>File<input type="file" name="file" required></label><label style="flex:1">Note<input name="note" maxlength="300"></label><button class="ghost">Attach</button></form>`:''}`;
+ const sf=$('#stf');if(sf){const rc=()=>sf.querySelector('[data-rc]').hidden=!['resolved','closed'].includes(sf.status.value);sf.status.addEventListener('change',rc);rc()}};
+const caseCall=async(url,body,isForm)=>{try{const r=isForm?await fetch(url,{method:'POST',body,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}}).then(async x=>{const j=await x.json();if(!x.ok)throw new Error(j.error||'Failed');return j}):await ccFetch(url,{method:'POST',body:JSON.stringify(body)});
+ CASE=r;drawCase();if(document.querySelector('[data-view="cases"].on'))loadCases()}catch(err){toast(err.message)}};
+document.addEventListener('submit',e=>{const f=e.target,base='/api/crm/cases/'+encodeURIComponent(CASE&&CASE.id);
+ if(f.id==='stf'){e.preventDefault();caseCall(base+'/status',{status:f.status.value,note:f.note.value,resolution_code:f.resolution_code.value||null})}
+ if(f.id==='asf'){e.preventDefault();caseCall(base+'/assign',{user_id:f.user_id.value?+f.user_id.value:null,department:f.department?f.department.value||null:null})}
+ if(f.id==='ntf'){e.preventDefault();caseCall(base+'/notes',{text:f.text.value})}
+ if(f.id==='cff'){e.preventDefault();caseCall(base+'/files',new FormData(f),true)}});
+$('#cdX').addEventListener('click',()=>{$('#cd').close();if(location.hash.startsWith('#case='))history.replaceState(null,'','#cases')});
+// ---------------- new case
+const newCase=(cid)=>{const f=$('#nf');f.reset();f.customer_id.value=cid||'';$('#nm').textContent='';$('#nd').showModal()};
+$('#newCase').addEventListener('click',()=>newCase(CUR&&document.querySelector('[data-view="customers"].on')?CUR.id:''));
+$('#ndX').addEventListener('click',()=>$('#nd').close());
+$('#nf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v={category:f.category.value,subject:f.subject.value,description:f.description.value,channel:f.channel.value||null,
+ customer_id:f.customer_id.value.trim()||null,transfer_ref:f.transfer_ref.value.trim()||null};if(f.assignee_id.value)v.assignee_id=+f.assignee_id.value;
+ try{const k=await ccFetch('/api/crm/cases',{method:'POST',body:JSON.stringify(v)});$('#nd').close();toast(`Case ${k.id} opened`);CASE=k;drawCase();$('#cd').showModal();if(CUR)open360(CUR.id)}catch(err){$('#nm').className='small bad-line';$('#nm').textContent=err.message}});
+// ---------------- settings
+const loadSet=async()=>{let r;try{r=await ccFetch('/api/crm/settings')}catch(err){$('#setb').innerHTML=`<p class="bad">${esc(err.message)}</p>`;return}const s=r.sla,c=r.crm;
+ $('#setb').innerHTML=`<h3>Deadlines by priority</h3><table class="tbl"><thead><tr><th>Priority</th><th class="n">First response (hours)</th><th class="n">Resolve within (days)</th><th class="n">Escalate at (% of time)</th><th>Clock</th></tr></thead><tbody>${Object.entries(s.priorities).map(([p,d])=>`<tr><td><b>${p}</b></td><td class="n"><input data-pr="${p}" data-f="response_h" type="number" step="0.25" value="${d.response_h}" style="width:90px"></td><td class="n"><input data-pr="${p}" data-f="days" type="number" step="0.5" value="${d.days}" style="width:90px"></td><td class="n"><input data-pr="${p}" data-f="escalate_pct" type="number" value="${d.escalate_pct}" style="width:80px"></td><td><select data-pr="${p}" data-f="clock"><option value="business" ${d.clock==='business'?'selected':''}>Working hours</option><option value="24x7" ${d.clock==='24x7'?'selected':''}>24/7</option></select></td></tr>`).join('')}</tbody></table>
+  <h3 style="margin-top:16px">Case types</h3><table class="tbl"><thead><tr><th>Type</th><th>Priority</th><th>Department</th></tr></thead><tbody>${Object.keys(s.category_priority).sort().map(k=>`<tr><td>${esc(k)}</td><td><select data-cp="${esc(k)}">${Object.keys(s.priorities).map(p=>`<option ${p===s.category_priority[k]?'selected':''}>${p}</option>`).join('')}</select></td><td><input data-cd="${esc(k)}" value="${esc(s.category_department[k]||'Customer Service')}" maxlength="40"></td></tr>`).join('')}</tbody></table>
+  <div class="form" style="margin-top:16px"><label>Reopen within (days)<input name="reopen_days" type="number" min="0" max="365" value="${c.reopen_days}"></label><label>Largest file (MB)<input name="attachment_max_mb" type="number" min="1" max="50" value="${c.attachment_max_mb}"></label>
+  <label class="wide">Resolution codes (one per line)<textarea name="resolution_codes" rows="5">${esc(c.resolution_codes.join('\n'))}</textarea></label>
+  <label class="wide">Document types (one per line)<textarea name="document_types" rows="4">${esc(c.document_types.join('\n'))}</textarea></label>
+  <label class="wide">Allowed file types (comma-separated)<input name="attachment_types" value="${esc(c.attachment_types.join(', '))}"></label></div>`;
+ [...$('#setf').elements].forEach(x=>x.disabled=!r.can_edit)};
+$('#setf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,pri={};document.querySelectorAll('[data-pr]').forEach(i=>{(pri[i.dataset.pr]=pri[i.dataset.pr]||{})[i.dataset.f]=i.tagName==='SELECT'?i.value:+i.value});
+ const cp={},cd={};document.querySelectorAll('[data-cp]').forEach(i=>cp[i.dataset.cp]=i.value);document.querySelectorAll('[data-cd]').forEach(i=>cd[i.dataset.cd]=i.value);
+ const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
+ try{await ccFetch('/api/crm/settings',{method:'POST',body:JSON.stringify({sla:{priorities:pri,category_priority:cp,category_department:cd},crm:{reopen_days:+f.reopen_days.value,attachment_max_mb:+f.attachment_max_mb.value,
+  resolution_codes:lines(f.resolution_codes.value),document_types:lines(f.document_types.value),attachment_types:f.attachment_types.value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)}})});
+  $('#setm').className='small ok-line';$('#setm').textContent='Saved.';M=await ccFetch('/api/crm/meta')}catch(err){$('#setm').className='small bad-line';$('#setm').textContent=err.message}});
+// ---------------- start
+const init=async()=>{try{M=await ccFetch('/api/crm/meta')}catch(err){toast(err.message);return}
+ document.querySelectorAll('[data-settings]').forEach(x=>x.hidden=!M.me.settings);document.querySelectorAll('[data-lead]').forEach(x=>x.hidden=!M.me.lead);$('#newCase').hidden=!M.me.edit;
+ const f=$('#cf');f.status.innerHTML+=Object.entries(M.statuses).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');f.department.innerHTML+=M.departments.map(d=>`<option>${esc(d)}</option>`).join('');
+ f.category.innerHTML+=M.categories.map(c=>`<option>${esc(c)}</option>`).join('');const n=$('#nf');n.category.innerHTML=M.categories.map(c=>`<option>${esc(c)}</option>`).join('');
+ n.channel.innerHTML='<option value="">–</option>'+M.channels.map(c=>`<option>${esc(c)}</option>`).join('');n.assignee_id.innerHTML+=M.people.map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join('');
+ views()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>
