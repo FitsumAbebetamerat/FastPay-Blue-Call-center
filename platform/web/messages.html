@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messages · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=900">
+<style>
+.chat{display:grid;grid-template-columns:300px 1fr;gap:16px;height:calc(100vh - 150px);min-height:480px}
+@media (max-width:860px){.chat{grid-template-columns:1fr;height:auto}}
+.list{display:flex;flex-direction:column;min-height:0}.list .tools{display:flex;gap:6px;margin-bottom:8px}.list input{flex:1}
+.chs{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.chs li{padding:10px 12px;border-radius:10px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.chs li:hover{background:var(--soft)}.chs li[aria-current=true]{background:color-mix(in srgb,var(--brand) 12%,var(--panel))}.chs .sub{font-size:12px;color:var(--mute);grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chs .n{background:#b42318;color:#fff;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;align-self:center}.chs .k{font-size:11px;color:var(--mute)}
+.conv{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.conv .h{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;justify-content:space-between}
+.msgs{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:72%;padding:8px 12px;border-radius:14px;background:var(--soft);font-size:14.5px;line-height:1.45;word-wrap:break-word}.m .b{white-space:pre-wrap}
+.m.me{align-self:flex-end;background:color-mix(in srgb,var(--brand) 14%,var(--panel))}.m .w{font-size:11.5px;color:var(--mute);margin-bottom:2px}.m .t{font-size:11px;color:var(--mute);margin-top:3px;display:flex;gap:8px;justify-content:flex-end}
+.m.del{font-style:italic;color:var(--mute)}.m .act{display:none;gap:6px}.m:hover .act{display:inline-flex}.m .act button{all:unset;cursor:pointer;color:var(--brand);font-size:11.5px}
+.m a.file{display:inline-block;margin-top:4px}
+.comp{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px;align-items:flex-end}.comp textarea{flex:1;resize:none;min-height:42px;max-height:160px}
+.empty2{margin:auto;color:var(--mute);text-align:center;padding:40px}
+dialog.nd{width:min(520px,100vw)}.pick{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}.pick label{display:flex;gap:8px;padding:6px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Messages</small></div></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">My work</div><h1>Messages</h1></div><div class="tools"><button id="bNew">New message</button><button class="ghost" id="bGroup">New group</button></div></div>
+ <main class="content">
+  <div class="chat">
+   <div class="list"><div class="tools"><input id="q" placeholder="Search messages" aria-label="Search messages"></div><ul class="chs" id="chs"></ul></div>
+   <div class="conv" id="conv"><div class="empty2">Pick a conversation, or start a new one.</div></div>
+  </div>
+ </main>
+</div>
+</div>
+<dialog class="drawer nd" id="nd"><div class="dh"><h2 id="ndT">New message</h2><button class="ghost" id="ndX">Close</button></div>
+ <form class="db" id="nf" style="display:block"><label id="gName" hidden style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)">Group name<input name="name" maxlength="80"></label>
+  <input id="pq" placeholder="Find a person or extension" style="margin:10px 0;width:100%"><div class="pick" id="pick"></div>
+  <div class="savebar"><button>Start</button><span id="nm" class="small"></span></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3600)};
+const link=h=>h.replace(/(^|\s)(\/meet\/[A-Za-z0-9_-]{8,30})/g,'$1<a href="$2">$2</a>').replace(/(https:\/\/[^\s<]+)/g,'<a href="$1" rel="noopener noreferrer" target="_blank">$1</a>');
+const tm=s=>s?(window.ccTime&&ccTime.dt?ccTime.dt(s):s.replace('T',' ')).slice(-5):'';
+let O=null,CUR=null,LAST=0,GROUP=false;
+const loadList=async()=>{try{O=await ccFetch('/api/messages')}catch(e){$('#conv').innerHTML=`<div class="empty2 bad">${esc(e.message)}</div>`;return}
+ $('#chs').innerHTML=O.channels.length?O.channels.map(c=>`<li data-c="${c.id}" aria-current="${CUR&&CUR.id===c.id}" tabindex="0"><b>${esc(c.title)}${c.with&&c.with.ext?` <span class="k">${esc(c.with.ext)}</span>`:''}</b>${c.unread?`<span class="n">${c.unread}</span>`:`<span class="k">${c.kind==='department'?'team':c.kind==='group'?'group':''}</span>`}<span class="sub">${c.last?esc(c.last.text):'No messages yet'}</span></li>`).join(''):'<li class="sub">No conversations yet.</li>'};
+$('#chs').addEventListener('click',e=>{const li=e.target.closest('[data-c]');if(li)openCh(+li.dataset.c)});
+const draw=(r,append)=>{const box=$('#msgs');const html=r.messages.map(m=>`<div class="m ${m.mine?'me':''} ${m.deleted?'del':''}" data-m="${m.id}">${!m.mine&&r.kind!=='direct'?`<div class="w">${esc(m.from.name)}${m.from.ext?' · '+esc(m.from.ext):''}</div>`:''}<span class="b">${m.deleted?'Message deleted':link(esc(m.body))}</span>${m.file?`<div><a class="file" href="/api/messages/files/${m.file.id}">📎 ${esc(m.file.name)}</a> <span class="small mute">${Math.round(m.file.size/1024)} KB</span></div>`:''}
+  <div class="t">${m.edited?'edited · ':''}${tm(m.at)}${m.mine&&!m.deleted?` · <span title="${esc(m.receipt)}">${m.receipt==='read'?'✓✓ read':m.receipt==='delivered'?'✓✓':'✓'}</span><span class="act"><button data-ed="${m.id}">Edit</button><button data-del="${m.id}">Delete</button></span>`:''}</div></div>`).join('');
+ if(append)box.insertAdjacentHTML('beforeend',html);else box.innerHTML=html||'<div class="empty2">Say hello.</div>';
+ if(r.messages.length){LAST=Math.max(LAST,r.messages[r.messages.length-1].id);box.scrollTop=box.scrollHeight;ccFetch(`/api/messages/${CUR.id}/read`,{method:'POST',body:JSON.stringify({up_to:LAST})}).catch(()=>{})}};
+const openCh=async id=>{let r;try{r=await ccFetch('/api/messages/'+id)}catch(e){toast(e.message);return}const c=O.channels.find(x=>x.id===id)||{title:r.title};CUR={id,kind:r.kind};LAST=0;
+ $('#conv').innerHTML=`<div class="h"><div><b>${esc(c.title||r.title)}</b><div class="small mute">${esc(r.members.map(m=>m.name+(m.ext?' ('+m.ext+')':'')).join(', '))}</div></div><div>${r.kind==='direct'&&c.with?`<button class="ghost" id="vcall">Video call</button>`:''}${r.kind==='group'?'<button class="ghost" id="leave">Leave</button>':''}</div></div>
+  <div class="msgs" id="msgs"></div><form class="comp" id="cf"><label class="btn ghost" style="cursor:pointer">📎<input type="file" name="file" hidden></label><textarea name="body" rows="1" placeholder="Write a message" aria-label="Message"></textarea><button>Send</button></form>`;
+ draw(r);loadList()};
+document.addEventListener('submit',async e=>{if(e.target.id!=='cf')return;e.preventDefault();const f=e.target,body=f.body.value.trim(),file=f.file.files[0];if(!body&&!file)return;
+ try{if(file){const fd=new FormData();fd.append('file',file);fd.append('body',body);const r=await fetch(`/api/messages/${CUR.id}/file`,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}});const j=await r.json();if(!r.ok)throw new Error(j.error||'Failed')}
+  else await ccFetch('/api/messages/'+CUR.id,{method:'POST',body:JSON.stringify({body})});f.reset();poll()}catch(err){toast(err.message)}});
+document.addEventListener('keydown',e=>{if(e.target.name==='body'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.form.requestSubmit()}});
+document.addEventListener('change',e=>{if(e.target.name==='file'&&e.target.files[0])toast('Attached: '+e.target.files[0].name+' (press Send)')});
+const poll=async()=>{if(!CUR)return;try{const r=await ccFetch(`/api/messages/${CUR.id}?after=${LAST}`);if(r.messages.length)draw(r,true);else{const full=await ccFetch('/api/messages/'+CUR.id);draw(full)}}catch(e){}};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.ed){const m=b.closest('[data-m]');const old=m.querySelector('.b').textContent;const nv=prompt('Edit your message',old);if(nv==null)return;try{await ccFetch(`/api/messages/m/${b.dataset.ed}/edit`,{method:'POST',body:JSON.stringify({body:nv})});openCh(CUR.id)}catch(err){toast(err.message)}}
+ if(b.dataset.del){try{await ccFetch('/api/messages/m/'+b.dataset.del,{method:'DELETE'});openCh(CUR.id)}catch(err){toast(err.message)}}
+ if(b.id==='leave'){try{await ccFetch(`/api/messages/${CUR.id}/leave`,{method:'POST'});CUR=null;$('#conv').innerHTML='<div class="empty2">You left the group.</div>';loadList()}catch(err){toast(err.message)}}
+ if(b.id==='vcall'){const c=O.channels.find(x=>x.id===CUR.id);try{const r=await ccFetch('/api/meetings/call',{method:'POST',body:JSON.stringify({user_id:c.with.id})});location.href='/meet/'+r.id}catch(err){toast(err.message)}}});
+const openNew=g=>{GROUP=g;$('#ndT').textContent=g?'New group':'New message';$('#gName').hidden=!g;$('#nf').reset();drawPick('');$('#nd').showModal()};
+const drawPick=q=>{q=q.toLowerCase();$('#pick').innerHTML=O.people.filter(p=>!q||[p.name,p.ext,p.team].join(' ').toLowerCase().includes(q)).slice(0,80).map(p=>`<label><input type="${GROUP?'checkbox':'radio'}" name="p" value="${p.id}"> <span>${esc(p.name)} <span class="small mute">${esc(p.ext||'')} · ${esc(p.role)}${p.team?' · '+esc(p.team):''}</span></span></label>`).join('')||'<p class="mute small">Nobody found.</p>'};
+$('#pq').addEventListener('input',e=>drawPick(e.target.value));$('#bNew').addEventListener('click',()=>openNew(false));$('#bGroup').addEventListener('click',()=>openNew(true));$('#ndX').addEventListener('click',()=>$('#nd').close());
+$('#nf').addEventListener('submit',async e=>{e.preventDefault();const ids=[...document.querySelectorAll('#pick input:checked')].map(i=>+i.value);if(!ids.length){$('#nm').textContent='Pick someone';return}
+ try{const r=GROUP?await ccFetch('/api/messages/groups',{method:'POST',body:JSON.stringify({name:e.target.name.value,people:ids})}):await ccFetch('/api/messages/direct',{method:'POST',body:JSON.stringify({user_id:ids[0]})});
+  $('#nd').close();await loadList();openCh(r.id)}catch(err){$('#nm').textContent=err.message}});
+$('#q').addEventListener('input',async e=>{const q=e.target.value.trim();if(q.length<2){loadList();return}try{const r=await ccFetch('/api/messages/search?q='+encodeURIComponent(q));
+ $('#chs').innerHTML=r.results.map(x=>`<li data-c="${x.channel}"><b>${esc(x.from.name)}</b><span class="k">${tm(x.at)}</span><span class="sub">${esc(x.body)}</span></li>`).join('')||'<li class="sub">Nothing found.</li>'}catch(err){}});
+const init=async()=>{await loadList();const want=+(new URLSearchParams(location.search).get('c')||0);if(want)openCh(want);setInterval(()=>{if(!document.hidden)poll()},3000);setInterval(()=>{if(!document.hidden&&!$('#q').value)loadList()},12000)};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

@@ -39,6 +39,7 @@ SERVICES = {   # name: (default, what it does)
     "recording": (True, "Calls may be recorded (the recording settings still apply)"),
     "video": (False, "Video in calls (browser phones and video desk phones)"),
     "text": (True, "Staff messaging (internal chat)"),
+    "meetings": (True, "Video calls and meetings in the browser (camera, screen sharing)"),
     "browser_phone": (True, "Phone in the browser"),
     "desk_phone": (True, "Desk phone or softphone app"),
 }
@@ -85,9 +86,9 @@ def defaults(category: str) -> tuple[dict, dict]:
     lim = {k: (list(v) if isinstance(v, list) else v) for k, v in LIMITS.items()}
     if category in ("conference_room", "virtual"):
         s.update({"voice_external": False, "voicemail": False, "call_forwarding": False, "intercom": False, "browser_phone": False, "desk_phone": False,
-                  "text": False, "call_pickup": False, "presence": False})
+                  "text": False, "meetings": False, "call_pickup": False, "presence": False})
     if category in ("department", "reception"):
-        s.update({"browser_phone": False, "desk_phone": False, "text": False, "intercom": False})
+        s.update({"browser_phone": False, "desk_phone": False, "text": False, "meetings": False, "intercom": False})
     if category == "management":
         lim["device_approval"] = True
     if category == "temporary":

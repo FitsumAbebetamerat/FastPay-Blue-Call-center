@@ -270,6 +270,83 @@ class PhoneDevice(Tenanted, Base):
     decided_by: Mapped[str | None] = mapped_column(String(80))
 
 
+class MsgChannel(Tenanted, Base):
+    """9.0: a staff conversation: two people (direct), a group, or a department channel (everyone in the team)."""
+    __tablename__ = "msg_channels"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    kind: Mapped[str] = mapped_column(String(12))                  # direct | group | department
+    name: Mapped[str | None] = mapped_column(String(80))
+    department: Mapped[str | None] = mapped_column(String(60), index=True)
+    direct_key: Mapped[str | None] = mapped_column(String(40), index=True)   # "12:31": one direct conversation per pair
+    created_by: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class MsgMember(Tenanted, Base):
+    __tablename__ = "msg_members"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    channel_id: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    role: Mapped[str] = mapped_column(String(10), default="member")   # owner | member
+    last_read_id: Mapped[int] = mapped_column(Integer, default=0)
+    last_delivered_id: Mapped[int] = mapped_column(Integer, default=0)
+    muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    joined_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Message(Tenanted, Base):
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    channel_id: Mapped[int] = mapped_column(Integer, index=True)
+    sender_id: Mapped[int] = mapped_column(Integer, index=True)
+    body: Mapped[str] = mapped_column(Text, default="")
+    file_id: Mapped[str | None] = mapped_column(String(32))
+    reply_to: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deleted_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class Meeting(Tenanted, Base):
+    """9.0: a video call between two people, or a meeting (scheduled or right away). Media goes through the video server
+    (LiveKit) on this machine; FastCC decides who may join, and when (waiting room)."""
+    __tablename__ = "meetings"
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)          # random, also the link: /meet/<id>
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    kind: Mapped[str] = mapped_column(String(10))                          # call | meeting
+    title: Mapped[str] = mapped_column(String(120))
+    host_id: Mapped[int] = mapped_column(Integer, index=True)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    minutes: Mapped[int] = mapped_column(Integer, default=30)
+    waiting_room: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(12), default="scheduled")   # scheduled | live | ended | cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    agenda: Mapped[str | None] = mapped_column(Text)
+
+
+class MeetingParticipant(Tenanted, Base):
+    __tablename__ = "meeting_participants"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    meeting_id: Mapped[str] = mapped_column(String(24), index=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    role: Mapped[str] = mapped_column(String(10), default="attendee")      # host | moderator | attendee
+    state: Mapped[str] = mapped_column(String(10), default="invited")      # invited | ringing | waiting | admitted | denied | declined | removed
+    asked_at: Mapped[datetime | None] = mapped_column(DateTime)            # rang, or knocked in the waiting room
+    joined_at: Mapped[datetime | None] = mapped_column(DateTime)
+    left_at: Mapped[datetime | None] = mapped_column(DateTime)
+    seconds: Mapped[int] = mapped_column(Integer, default=0)               # time in the meeting (all joins)
+    joins: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class TransferSnapshot(Tenanted, Base):
     """Last known Fastpay Connect status of transfers the contact center has looked at or watches."""
     __tablename__ = "transfer_snapshots"

@@ -17,6 +17,10 @@ from .models import TENANT, Setting
 DEFAULTS: dict[str, dict] = {
     "sso": {},                 # 8.8 single sign-on (app/sso.py holds the defaults)
     "security_monitor": {},    # 8.8 alert limits (app/secmon.py)
+    # 9.0 staff messaging and meetings
+    "messaging": {"retention_days": 365, "edit_minutes": 15, "delete_own": True, "max_file_mb": 10, "department_channels": True},
+    "meetings": {"enabled": True, "max_participants": 50, "waiting_room": True, "record_attendance": True, "screen_share": True, "ring_seconds": 45,
+                 "default_minutes": 30, "join_early_minutes": 10, "max_minutes": 480},
     # 8.9 CRM: reopening, attachments, how a case is closed
     "crm": {"reopen_days": 14, "attachment_max_mb": 10,
             "attachment_types": ["pdf", "jpg", "jpeg", "png", "gif", "txt", "csv", "docx", "xlsx", "eml", "msg"],

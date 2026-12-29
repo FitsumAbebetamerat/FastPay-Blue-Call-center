@@ -21,6 +21,7 @@
 #             backup | backups | restore <file> [--key <file>]   nightly encrypted backups (settings: /etc/fastpay-blue/backup.env)
 #             protect [--status]   block addresses after failed sign-ins (settings: /etc/fastpay-blue/security.env)
 #             https [--show] [--domain …] [--letsencrypt] [--pbx-domain …]   change HTTPS (settings: /etc/fastpay-blue/https.env)
+#             media [--show]   video meetings and the relay for restrictive networks (settings: /etc/fastpay-blue/media.env)
 # =====================================================================================================================
 set -euo pipefail
 
@@ -46,7 +47,12 @@ die()  { echo "${c_bad}ERROR:${c_off} $*" >&2; exit 1; }
 need_root() { [ "$(id -u)" = 0 ] || die "run with sudo"; }
 has_systemd() { [ -d /run/systemd/system ]; }
 mode() { cat "$CONF/mode" 2>/dev/null || echo none; }
-services() { [ "$(mode)" = server ] && echo "$SERVICES_SERVER" || echo "$SERVICES_LAPTOP"; }
+services() {   # 9.0: the video server and the relay run when they are switched on (media.env) and installed
+  local s; if [ "$(mode)" = server ]; then s="$SERVICES_SERVER"; else s="$SERVICES_LAPTOP"; fi
+  if [ "$(mget MEET)" = yes ] && [ -x "$LIVEKIT" ] && [ -f "$CONF/livekit.yaml" ]; then s="$s meet"; fi
+  if [ "$(mode)" = server ] && [ "$(mget TURN)" = yes ] && command -v turnserver >/dev/null && [ -f "$CONF/turnserver.conf" ]; then s="$s turn"; fi
+  echo "$s"
+}
 rand() { openssl rand -hex "${1:-24}"; }
 
 # ------------------------------------------------------------------------------------------------- install
@@ -142,7 +148,8 @@ cmd_install() {
     warn "continuing with a temporary certificate; when the cause above is fixed: sudo fastpay-blue https --letsencrypt"
   fi
 
-  say "8/8  Services, backups and attack protection"
+  say "8/8  Services, video meetings, backups and attack protection"
+  media_setup || warn "video meetings not set up; fix $MEDIA_ENV, then: sudo fastpay-blue media"
   if [ -n "$server" ] && has_systemd; then systemd_units; fi
   backup_setup
   if [ -n "$server" ]; then cmd_protect || warn "attack protection not set up; later: sudo fastpay-blue protect"; fi
@@ -165,6 +172,7 @@ EOF
     echo "   HTTPS settings: $HTTPS_ENV   (sudo fastpay-blue https --show)"
     echo "   Backups: every night at $(bget BACKUP_HOUR):$(printf %02d "$((10#$(bget BACKUP_MINUTE)))") to $(bget BACKUP_DIR) (settings: $BACKUP_ENV)."
     echo "            Keep a copy of $BACKUP_KEY somewhere safe, away from this server: without it backups can't be opened."
+    media_ports
   else
     echo "   Start:  sudo fastpay-blue run            (keep the window open; Ctrl+C stops)"
     echo "   Open:   http://localhost:8080"
@@ -329,7 +337,11 @@ locations() {
     proxy_http_version 1.1; proxy_set_header Connection ""; proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header X-Forwarded-Proto $scheme;
     # only FastCC (on this machine) may use the phone-system paths
-    location ~ ^/api/(telephony/(route|calls|phones|pbx-config|pbx-status)|ivr/(start|[^/]+/(input|hangup)))$ { allow 127.0.0.1; deny all; proxy_pass http://platform; }
+    location ~ ^/api/(telephony/(route|calls|phones|pbx-config|pbx-status)|ivr/(start|[^/]+/(input|hangup))|meetings/events)$ { allow 127.0.0.1; deny all; proxy_pass http://platform; }
+    location /rtc {   # 9.0: video meetings (the video server on this machine)
+      proxy_pass http://127.0.0.1:7880; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";
+      proxy_read_timeout 1h; proxy_send_timeout 1h;
+    }
     location ~ ^/(login|forgot|reset)$ { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
     location = /phone/ws {
       auth_request /_phone_auth;
@@ -344,7 +356,7 @@ EOF
 
 systemd_units() {
   local s
-  for s in $SERVICES_SERVER nginx; do
+  for s in $SERVICES_SERVER meet turn nginx; do
     cat > "/etc/systemd/system/fastpay-blue-$s.service" <<EOF
 [Unit]
 Description=FastCC: $s
@@ -568,9 +580,13 @@ domain_moved() {   # the web address changed: tell the platform (phone settings 
   cur="$(sed -n 's/^CC_PHONE_SERVER=//p' "$CONF/app.env" 2>/dev/null | head -1)"
   if [ -z "$cur" ] || [ "$cur" = "$old" ] || [ "$cur" = "$PLACEHOLDER_DOMAIN" ] || [[ "$cur" =~ ^[0-9.]+$ ]]; then
     sed -i "s|^CC_PHONE_SERVER=.*|CC_PHONE_SERVER=$new|" "$CONF/app.env"
-    if [ "$(mode)" = server ] && has_systemd && systemctl is-active -q fastpay-blue-web; then systemctl restart fastpay-blue-web
-    elif alive web; then stop_one web; start_one web; fi
   fi
+  media_setup >/dev/null 2>&1 || true      # 9.0: the relay's name and realm follow the web address
+  local s
+  for s in web meet turn; do
+    if [ "$(mode)" = server ] && has_systemd && systemctl is-active -q "fastpay-blue-$s"; then systemctl restart "fastpay-blue-$s"
+    elif alive "$s"; then stop_one "$s"; start_one "$s"; fi
+  done
   say "Web address changed from $old to $new"
 }
 
@@ -582,6 +598,7 @@ install_pair() {   # full-chain certificate, key: into place for nginx and the p
     chown asterisk:asterisk /etc/asterisk/keys/pbx.crt /etc/asterisk/keys/pbx.key 2>/dev/null || true
     if /usr/sbin/asterisk -rx "core show uptime" >/dev/null 2>&1; then date +%s > "$CONF/pbx-cert-pending"; fi
   fi
+  turn_cert_reload
 }
 
 own_cert() {
@@ -699,6 +716,11 @@ certs() {   # put the Let's Encrypt certificate in place for nginx and the phone
   if nginx_up; then nginx -c /etc/nginx/fastpay-blue.conf -s reload 2>/dev/null || true; fi
   echo "$(date '+%F %T') certificate in place: $(cert_line "$CONF/tls/fullchain.pem")" >> "$LOGS/letsencrypt.log"
   say "$(cert_line "$CONF/tls/fullchain.pem")"
+}
+
+turn_cert_reload() {   # the relay (coturn) re-reads its certificate on SIGUSR2; restarted if that isn't possible
+  local p; p="$(cat "$RUN/turnserver.pid" 2>/dev/null || true)"
+  if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then kill -USR2 "$p" 2>/dev/null || true; fi
 }
 
 in_window() {   # is this hour inside FROM-TO (overnight when FROM > TO)?
@@ -1042,6 +1064,207 @@ cmd_protect_status() {
 }
 
 # ------------------------------------------------------------------------------------------------- services
+# ------------------------------------------------------------------------------------------------- video and relay (9.0)
+#  Video calls and meetings: the LiveKit video server (open source, Apache 2.0) on this machine; browsers reach it through
+#  nginx (/rtc) and send media straight to its ports. Relay for networks that block direct media (TURN): coturn, with
+#  short-lived credentials FastCC makes from a shared secret (servers only). Settings: /etc/fastpay-blue/media.env
+#  (change a value, then: sudo fastpay-blue media). Secrets stay in app.env.
+MEDIA_ENV="$CONF/media.env"
+LIVEKIT_VERSION=1.9.4
+LIVEKIT="$OPT/livekit/livekit-server"
+LIVEKIT_SHA_amd64=b52f868fafab7ac7f42ad488ed8d7d5b218a2f90da1442096eff234a0d9ec145
+LIVEKIT_SHA_arm64=91ac711830789c0f3f2cbb177695dcae6d5a710a8d6db59c0f4f5cb967f7df17
+MEDIA_KEYS="MEET MEET_TCP_PORT MEET_UDP_PORT PUBLIC_IP TURN TURN_PORT TURN_TLS_PORT TURN_RELAY_MIN TURN_RELAY_MAX TURN_CREDENTIAL_HOURS TURN_ALLOW_PRIVATE"
+
+media_template() {
+  cat <<'EOF'
+# FastCC video calls, meetings and relay (TURN). Change a value, then: sudo fastpay-blue media
+# Video server (LiveKit) on this machine: yes | no
+MEET=yes
+# media ports to open on the firewall (TCP is the fallback when UDP is blocked)
+MEET_TCP_PORT=7881
+MEET_UDP_PORT=7882
+# the address browsers send media to; empty: this machine's address. Behind NAT (most cloud servers): the public address
+PUBLIC_IP=
+# Relay for networks that block direct audio and video (servers only): yes | no
+TURN=yes
+TURN_PORT=3478
+TURN_TLS_PORT=5349
+# relay ports (UDP) to open on the firewall
+TURN_RELAY_MIN=49160
+TURN_RELAY_MAX=49999
+# how long a relay credential stays valid (hours, 1-48)
+TURN_CREDENTIAL_HOURS=12
+# may the relay reach private addresses (10.x, 172.16-31.x, 192.168.x)? yes for an on-premises network, no on the internet
+TURN_ALLOW_PRIVATE=no
+EOF
+}
+
+mget() { local v; v="$( { [ -f "$MEDIA_ENV" ] && sed -n "s/^$1=//p" "$MEDIA_ENV" | tail -1; } || true)"; [ -n "$v" ] || [ "$1" = PUBLIC_IP ] || v="$(media_template | sed -n "s/^$1=//p")"; echo "$v"; }
+envget() { sed -n "s/^$1=//p" "$CONF/app.env" 2>/dev/null | tail -1; }
+envset() {   # one value in app.env (kept private), replacing the old one
+  local k="$1" v="$2" f="$CONF/app.env"
+  if grep -q "^$k=" "$f"; then
+    awk -v k="$k" -v v="$v" 'BEGIN{FS=OFS="="} $1==k {print k "=" v; next} {print}' "$f" > "$f.new" && cat "$f.new" > "$f" && rm -f "$f.new"
+  else printf '%s=%s\n' "$k" "$v" >> "$f"; fi
+}
+
+media_file() {   # the settings file with its defaults; a key added by a later release is appended with its default
+  if [ ! -f "$MEDIA_ENV" ]; then media_template > "$MEDIA_ENV"; chmod 600 "$MEDIA_ENV"; return; fi
+  local k; for k in $MEDIA_KEYS; do grep -q "^$k=" "$MEDIA_ENV" || media_template | grep -B1 "^$k=" >> "$MEDIA_ENV"; done
+}
+
+media_check() {
+  local k v
+  for k in MEET TURN TURN_ALLOW_PRIVATE; do v="$(mget $k)"; [ "$v" = yes ] || [ "$v" = no ] || { echo "$k must be yes or no (now: $v)"; return 1; }; done
+  for k in MEET_TCP_PORT MEET_UDP_PORT TURN_PORT TURN_TLS_PORT TURN_RELAY_MIN TURN_RELAY_MAX; do
+    v="$(mget $k)"; [[ "$v" =~ ^[0-9]+$ ]] && [ "$v" -ge 1024 ] && [ "$v" -le 65535 ] || { echo "$k must be a port number 1024-65535 (now: $v)"; return 1; }
+    case "$v" in 5060|5061|7880|8000|8080|8081|8088|8090|9001|4573|9093) echo "$k: port $v is used by FastCC itself"; return 1 ;; esac
+  done
+  [ "$(mget TURN_RELAY_MIN)" -lt "$(mget TURN_RELAY_MAX)" ] || { echo "TURN_RELAY_MIN must be below TURN_RELAY_MAX"; return 1; }
+  if [ "$(mget TURN_RELAY_MIN)" -le 20000 ] && [ "$(mget TURN_RELAY_MAX)" -ge 10000 ]; then echo "relay ports overlap the phone system's 10000-20000"; return 1; fi
+  v="$(mget TURN_CREDENTIAL_HOURS)"; [[ "$v" =~ ^[0-9]+$ ]] && [ "$v" -ge 1 ] && [ "$v" -le 48 ] || { echo "TURN_CREDENTIAL_HOURS: 1-48"; return 1; }
+  v="$(mget PUBLIC_IP)"; [ -z "$v" ] || [[ "$v" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "PUBLIC_IP must be an IPv4 address (or empty)"; return 1; }
+  return 0
+}
+
+lk_install() {   # the video server, from LiveKit's release (checksum pinned); a copy in the package's vendor folder works offline
+  if [ -x "$LIVEKIT" ] && "$LIVEKIT" --version 2>/dev/null | grep -q " $LIVEKIT_VERSION$"; then return 0; fi
+  local arch sum t f
+  case "$(uname -m)" in x86_64) arch=amd64; sum="$LIVEKIT_SHA_amd64" ;; aarch64|arm64) arch=arm64; sum="$LIVEKIT_SHA_arm64" ;;
+    *) warn "video server: no build for $(uname -m)"; return 1 ;; esac
+  t="$(mktemp -d)"; f="livekit_${LIVEKIT_VERSION}_linux_$arch.tar.gz"
+  if [ -f "$PKG/vendor/$f" ]; then cp "$PKG/vendor/$f" "$t/lk.tgz"
+  elif ! curl -fsSL --retry 3 -o "$t/lk.tgz" "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/$f"; then
+    rm -rf "$t"; warn "video server not downloaded (no internet?). Put $f in $PKG/vendor/ and run: sudo fastpay-blue media"; return 1
+  fi
+  if ! echo "$sum  $t/lk.tgz" | sha256sum -c --quiet - >/dev/null 2>&1; then rm -rf "$t"; warn "video server download didn't match its checksum: not installed"; return 1; fi
+  tar -xzf "$t/lk.tgz" -C "$t" livekit-server LICENSE
+  install -d "$OPT/livekit"; install -m 755 "$t/livekit-server" "$LIVEKIT"; install -m 644 "$t/LICENSE" "$OPT/livekit/LICENSE"
+  rm -rf "$t"
+}
+
+media_host() {   # the name browsers use for the relay: the web address (its certificate covers TLS), else this machine's address
+  local d; d="$( [ "$(mode)" = server ] && hget DOMAIN || true)"
+  if [ -n "$d" ] && [ "$d" != "$PLACEHOLDER_DOMAIN" ]; then echo "$d"; else mget PUBLIC_IP | grep . || local_ip; fi
+}
+
+media_setup() {   # write the video server's and the relay's settings from media.env (install, update, "fastpay-blue media")
+  media_file
+  local err; err="$(media_check)" || { warn "$MEDIA_ENV: $err"; return 1; }
+  local key sec tsec ip lip host server=""
+  [ "$(mode)" = server ] && server=1
+  key="$(envget CC_MEET_API_KEY)"; [ -n "$key" ] || key="FCC$(rand 8)"
+  sec="$(envget CC_MEET_API_SECRET)"; [ -n "$sec" ] || sec="$(rand 32)"
+  tsec="$(envget CC_TURN_SECRET)"; [ -n "$tsec" ] || tsec="$(rand 32)"
+  lip="$(local_ip)"; ip="$(mget PUBLIC_IP)"; ip="${ip:-$lip}"; host="$(media_host)"
+  envset CC_MEET_API_KEY "$key"; envset CC_MEET_API_SECRET "$sec"; envset CC_MEET_INTERNAL "http://127.0.0.1:7880"
+  grep -q '^CC_MEET_URL=' "$CONF/app.env" || envset CC_MEET_URL ""
+  envset CC_TURN_SECRET "$tsec"; envset CC_TURN_HOURS "$(mget TURN_CREDENTIAL_HOURS)"
+  local urls="" turn_yaml=""
+  if [ -n "$server" ] && [ "$(mget TURN)" = yes ]; then
+    urls="turn:$host:$(mget TURN_PORT)?transport=udp,turn:$host:$(mget TURN_PORT)?transport=tcp"
+    [ "$host" != "$lip" ] && [ "$host" != "$ip" ] && urls="$urls,turns:$host:$(mget TURN_TLS_PORT)?transport=tcp"
+    # the video server hands its own relay credential to browsers (made from the same secret, valid for 10 years)
+    local u c; u="$(( $(date +%s) + 315360000 )):livekit"; c="$(printf %s "$u" | openssl dgst -sha1 -hmac "$tsec" -binary | base64)"
+    turn_yaml="  turn_servers:
+    - host: $host
+      port: $(mget TURN_PORT)
+      protocol: udp
+      username: \"$u\"
+      credential: \"$c\""
+  fi
+  envset CC_TURN_URLS "$urls"
+  umask 077
+  cat > "$CONF/livekit.yaml" <<EOF
+# FastCC video server (written by fastpay-blue.sh from media.env; keys from app.env)
+port: 7880
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: $(mget MEET_TCP_PORT)
+  udp_port: $(mget MEET_UDP_PORT)
+  use_external_ip: false
+  node_ip: $ip
+$turn_yaml
+keys:
+  $key: $sec
+webhook:
+  api_key: $key
+  urls: ["http://127.0.0.1:8000/api/meetings/events"]
+room:
+  empty_timeout: 300
+  departure_timeout: 60
+logging:
+  level: info
+EOF
+  if [ -n "$server" ] && [ "$(mget TURN)" = yes ]; then
+    {
+      echo "# FastCC relay (coturn), written by fastpay-blue.sh from media.env"
+      echo "listening-port=$(mget TURN_PORT)"
+      echo "tls-listening-port=$(mget TURN_TLS_PORT)"
+      echo "min-port=$(mget TURN_RELAY_MIN)"
+      echo "max-port=$(mget TURN_RELAY_MAX)"
+      [ "$ip" != "$lip" ] && echo "external-ip=$ip/$lip"
+      echo "use-auth-secret"
+      echo "static-auth-secret=$tsec"
+      echo "realm=$host"
+      echo "cert=$CONF/tls/fullchain.pem"
+      echo "pkey=$CONF/tls/privkey.pem"
+      echo "no-tlsv1"; echo "no-tlsv1_1"; echo "fingerprint"; echo "no-cli"; echo "no-multicast-peers"; echo "no-software-attribute"
+      echo "stale-nonce=600"; echo "user-quota=12"; echo "total-quota=1200"
+      echo "denied-peer-ip=0.0.0.0-0.255.255.255"; echo "denied-peer-ip=127.0.0.0-127.255.255.255"; echo "denied-peer-ip=169.254.0.0-169.254.255.255"
+      echo "denied-peer-ip=100.64.0.0-100.127.255.255"; echo "denied-peer-ip=224.0.0.0-255.255.255.255"; echo "no-loopback-peers"
+      if [ "$(mget TURN_ALLOW_PRIVATE)" != yes ]; then
+        echo "denied-peer-ip=10.0.0.0-10.255.255.255"; echo "denied-peer-ip=172.16.0.0-172.31.255.255"; echo "denied-peer-ip=192.168.0.0-192.168.255.255"
+      fi
+      echo "allowed-peer-ip=$lip"     # this machine (phone system and video server) is always reachable through the relay
+      [ "$ip" != "$lip" ] && echo "allowed-peer-ip=$ip"
+      echo "pidfile=$RUN/turnserver.pid"
+      echo "log-file=$LOGS/turn.log"; echo "simple-log"; echo "no-stdout-log"
+    } > "$CONF/turnserver.conf"
+  fi
+  umask 022
+  chmod 600 "$CONF/livekit.yaml" "$CONF/app.env"; [ -f "$CONF/turnserver.conf" ] && chmod 600 "$CONF/turnserver.conf"
+  if [ "$(mget MEET)" = yes ]; then lk_install || true; fi
+  if [ -n "$server" ] && [ "$(mget TURN)" = yes ] && ! command -v turnserver >/dev/null; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq coturn >/dev/null 2>&1 || warn "relay (coturn) not installed: sudo apt install coturn, then sudo fastpay-blue media"
+  fi
+  if has_systemd; then systemctl disable --now coturn >/dev/null 2>&1 || true; fi   # ours runs as fastpay-blue-turn
+  return 0
+}
+
+media_ports() {
+  echo "   Open on the firewall for video meetings: TCP $(mget MEET_TCP_PORT), UDP $(mget MEET_UDP_PORT)"
+  if [ "$(mode)" = server ] && [ "$(mget TURN)" = yes ]; then
+    echo "   and for the relay: UDP+TCP $(mget TURN_PORT), TCP $(mget TURN_TLS_PORT), UDP $(mget TURN_RELAY_MIN)-$(mget TURN_RELAY_MAX)"
+  fi
+}
+
+cmd_media() {   # sudo fastpay-blue media [--show]
+  need_root; [ "$(mode)" != none ] || die "not installed yet"
+  if [ "${1:-}" = --show ]; then
+    media_file; local k; for k in $MEDIA_KEYS; do printf "%-24s %s\n" "$k" "$(mget "$k")"; done
+    echo "video server: $( [ -x "$LIVEKIT" ] && "$LIVEKIT" --version 2>/dev/null || echo 'not installed')"
+    echo "relay: $(command -v turnserver >/dev/null && echo installed || echo 'not installed')"
+    media_ports; return 0
+  fi
+  media_setup || die "settings not applied: fix $MEDIA_ENV"
+  if [ "$(mode)" = server ] && has_systemd; then
+    systemd_units
+    local s
+    for s in meet turn; do
+      if services | tr ' ' '\n' | grep -qx "$s"; then systemctl enable "fastpay-blue-$s" >/dev/null 2>&1; systemctl restart "fastpay-blue-$s"
+      else systemctl disable --now "fastpay-blue-$s" >/dev/null 2>&1 || true; fi
+    done
+    systemctl restart fastpay-blue-web fastpay-blue-jobs
+  else
+    local s; for s in meet turn web jobs; do stop_one "$s"; done
+    for s in $(services); do start_one "$s"; done
+  fi
+  say "Video and relay settings applied."
+  media_ports
+}
+
 envload() { set -a; . "$CONF/app.env"; set +a; }
 
 cmd_of() {   # the command line of one service, run in the foreground
@@ -1055,6 +1278,8 @@ cmd_of() {   # the command line of one service, run in the foreground
     asterisk) echo "mkdir -p /var/run/asterisk && chown asterisk:asterisk /var/run/asterisk && exec /usr/sbin/asterisk -U asterisk -G asterisk -f" ;;
     pbxsync)  echo "sleep 15; while true; do PBX_ENV=$CONF/pbx.env $APP/infra/asterisk/install-asterisk.sh --sync >/dev/null 2>&1 || true; sleep 60; done" ;;
     nginx)    echo "exec nginx -c /etc/nginx/fastpay-blue.conf -g 'daemon off;'" ;;
+    meet)     echo "exec $LIVEKIT --config $CONF/livekit.yaml" ;;
+    turn)     echo "exec turnserver -c $CONF/turnserver.conf" ;;
     *) die "unknown service $1" ;;
   esac
 }
@@ -1222,6 +1447,8 @@ update() {
   # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
   backup_setup
   [ "$m" = server ] && { cmd_protect || true; }
+  media_setup || warn "video meetings: fix $MEDIA_ENV, then: sudo fastpay-blue media"
+  if [ "$m" = server ] && has_systemd; then systemd_units; fi
   if [ "$m" = server ]; then
     https_file
     web server "$(hget DOMAIN)"
@@ -1261,6 +1488,7 @@ case "${1:-}" in
   protect) shift; if [ "${1:-}" = --status ]; then cmd_protect_status; else cmd_protect; fi ;;
   https) shift; https_cmd "$@" ;;
   certs) shift; certs "${1:-}" ;;
+  media) shift; cmd_media "${1:-}" ;;
   uninstall) uninstall ;;
   _exec) shift; _exec "$1" ;;
   *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;

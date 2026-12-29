@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meetings · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=900">
+<style>
+.mt{list-style:none;margin:0;padding:0}.mt li{display:grid;grid-template-columns:150px 1fr auto;gap:4px 16px;padding:12px 4px;border-bottom:1px solid var(--line);align-items:center}
+.mt .when{font-variant-numeric:tabular-nums;font-size:14px}.mt .sub{font-size:12.5px;color:var(--mute)}.mt .live{color:var(--good);font-weight:700}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 16px}.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.form .wide{grid-column:1/-1}.form label.ck{flex-direction:row;align-items:center;gap:8px}
+.pick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}.pick label{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:5px 6px;font-size:14px;color:var(--ink);align-items:center}
+.pick .mod{font-size:12px;color:var(--mute)}
+.drawer form.form{display:grid;height:auto}dialog.dw{width:min(760px,100vw)}#adB{display:block}
+.att td,.att th{font-size:13.5px}
+.note{font-size:13px;background:var(--soft);border-radius:10px;padding:10px 12px;color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Meetings</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#upcoming">Upcoming</a><a href="#past">Past</a><a href="#settings" data-settings hidden>Meeting rules</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">My work</div><h1 id="title">Meetings</h1></div><div class="tools"><button id="bNow">Meet now</button><button class="ghost" id="bSched">Schedule a meeting</button></div></div>
+ <main class="content">
+  <div class="note" id="warn" hidden></div>
+  <section data-view="upcoming"><div class="card"><ul class="mt" id="up"><li class="sub">Loading…</li></ul></div></section>
+  <section data-view="past" hidden><div class="card"><ul class="mt" id="past"></ul></div></section>
+  <section data-view="settings" hidden><div class="card"><form class="form" id="sf">
+   <label class="ck"><input type="checkbox" name="enabled"> Video calls and meetings on</label>
+   <label class="ck"><input type="checkbox" name="waiting_room"> New meetings have a waiting room</label>
+   <label class="ck"><input type="checkbox" name="screen_share"> Screen sharing allowed</label>
+   <label class="ck"><input type="checkbox" name="record_attendance"> Keep attendance</label>
+   <label>Most people in one meeting<input type="number" name="max_participants" min="2" max="200"></label>
+   <label>Usual length (minutes)<input type="number" name="default_minutes" min="5" max="1440"></label>
+   <label>Longest meeting (minutes)<input type="number" name="max_minutes" min="5" max="1440"></label>
+   <label>Join early (minutes before the start)<input type="number" name="join_early_minutes" min="0" max="60"></label>
+   <label>A video call rings for (seconds)<input type="number" name="ring_seconds" min="15" max="120"></label>
+   <div class="wide small mute" id="srv"></div>
+   <div class="wide savebar"><button>Save rules</button><span id="sm" class="small"></span></div></form></div></section>
+ </main>
+</div>
+</div>
+<dialog class="drawer dw" id="sd"><div class="dh"><h2>Schedule a meeting</h2><button class="ghost" id="sdX">Close</button></div>
+ <form class="db form" id="mf"><label class="wide">Title<input name="title" required maxlength="120" placeholder="Weekly team check-in"></label>
+  <label>Date and time<input type="datetime-local" name="when"></label><label>Length (minutes)<input type="number" name="minutes" min="5" max="1440"></label>
+  <label class="ck"><input type="checkbox" name="waiting_room"> Waiting room (you let people in)</label>
+  <label class="wide">Agenda<textarea name="agenda" rows="3" maxlength="2000"></textarea></label>
+  <div class="wide"><input id="pq" placeholder="Find people to invite" style="width:100%;margin-bottom:8px"><div class="pick" id="pick"></div>
+   <p class="small mute">Tick "moderator" for people who may let others in, mute and remove. Invitations go to each person as a staff message with the link.</p></div>
+  <div class="wide savebar"><button>Schedule</button><span id="mm" class="small"></span></div></form></dialog>
+<dialog class="drawer dw" id="ad"><div class="dh"><h2 id="adT">Attendance</h2><button class="ghost" id="adX">Close</button></div><div class="db" id="adB"></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3600)};
+const local=s=>{if(!s)return'';const d=new Date(s+'Z');return d.toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
+let O=null;
+const row=(m,past)=>`<li><div class="when">${m.status==='live'?'<span class="live">Live now</span>':m.scheduled_for?esc(local(m.scheduled_for)):'Right away'}<div class="sub">${m.minutes} min</div></div>
+ <div><b>${esc(m.title)}</b><div class="sub">Host: ${esc(m.host)} · ${m.people} people${m.waiting_room?' · waiting room':''}${m.my_role&&m.my_role!=='attendee'?' · you are '+esc(m.my_role):''}${m.status==='cancelled'?' · cancelled':''}</div></div>
+ <div>${past?`<button class="ghost" data-att="${m.id}">Attendance</button>`:`<a class="btn" href="/meet/${m.id}">Join</a> <button class="ghost" data-copy="${m.id}">Copy link</button>${m.my_role==='host'||m.my_role==='moderator'?` <button class="ghost" data-end="${m.id}">${m.status==='live'?'End':'Cancel'}</button>`:''}`}</div></li>`;
+const load=async()=>{O=await ccFetch('/api/meetings');
+ $('#up').innerHTML=O.upcoming.map(m=>row(m)).join('')||'<li class="sub">No meetings coming up. Start one now, or schedule one.</li>';
+ $('#past').innerHTML=O.past.map(m=>row(m,true)).join('')||'<li class="sub">No past meetings yet.</li>';
+ const w=!O.allowed?'Video calls and meetings are switched off for you (System settings, or your extension).':!O.ready?'The video server isn\'t set up on this FastCC yet. The system administrator runs: sudo fastpay-blue update':!O.camera?'Your extension allows audio only in meetings.':'';
+ $('#warn').hidden=!w;$('#warn').textContent=w;$('#bNow').disabled=$('#bSched').disabled=!O.allowed};
+const drawPick=q=>{q=(q||'').toLowerCase();$('#pick').innerHTML=O.people.filter(p=>!q||[p.name,p.ext,p.team].join(' ').toLowerCase().includes(q)).slice(0,150).map(p=>`<label><input type="checkbox" name="p" value="${p.id}"><span>${esc(p.name)} <span class="small mute">${esc(p.ext||'')}${p.team?' · '+esc(p.team):''}</span></span><span class="mod"><input type="checkbox" name="mod" value="${p.id}"> moderator</span></label>`).join('')||'<p class="mute small">Nobody found.</p>'};
+$('#pq').addEventListener('input',e=>drawPick(e.target.value));
+$('#bSched').addEventListener('click',()=>{const f=$('#mf');f.reset();f.minutes.value=O.rules.default_minutes;f.waiting_room.checked=O.rules.waiting_room;drawPick('');$('#mm').textContent='';$('#sd').showModal()});
+$('#sdX').addEventListener('click',()=>$('#sd').close());$('#adX').addEventListener('click',()=>$('#ad').close());
+$('#mf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;const ids=[...f.querySelectorAll('input[name=p]:checked')].map(i=>+i.value),mods=[...f.querySelectorAll('input[name=mod]:checked')].map(i=>+i.value);
+ try{const r=await ccFetch('/api/meetings',{method:'POST',body:JSON.stringify({title:f.title.value,when:f.when.value||null,tz_minutes:new Date().getTimezoneOffset(),minutes:+f.minutes.value,waiting_room:f.waiting_room.checked,people:ids,moderators:mods.filter(x=>ids.includes(x)),agenda:f.agenda.value})});
+  $('#sd').close();toast('Scheduled. Invitations sent.');load()}catch(err){$('#mm').textContent=err.message}});
+$('#bNow').addEventListener('click',async()=>{try{const r=await ccFetch('/api/meetings',{method:'POST',body:JSON.stringify({title:'Meeting with '+(CC.user.name||'me'),people:[]})});location.href='/meet/'+r.id}catch(err){toast(err.message)}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.copy){const u=location.origin+'/meet/'+b.dataset.copy;try{await navigator.clipboard.writeText(u);toast('Link copied')}catch(_){prompt('Meeting link',u)}}
+ if(b.dataset.end){if(!confirm('End this meeting for everyone?'))return;try{await ccFetch(`/api/meetings/${b.dataset.end}/end`,{method:'POST'});load()}catch(err){toast(err.message)}}
+ if(b.dataset.att){const d=await ccFetch('/api/meetings/'+b.dataset.att);$('#adT').textContent='Attendance: '+d.title;
+  $('#adB').innerHTML=`<p class="small mute">${d.started_at?'Started '+esc(local(d.started_at)):'Never started'}${d.ended_at?' · ended '+esc(local(d.ended_at)):''}</p><table class="tbl att"><thead><tr><th>Name</th><th>Role</th><th>Attended</th><th>Minutes</th><th>Joins</th></tr></thead><tbody>${(d.attendance||[]).map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.role)}</td><td>${a.attended?'Yes':'No'}</td><td>${a.minutes}</td><td>${a.joins}</td></tr>`).join('')}</tbody></table><p><a class="btn ghost" href="/api/meetings/${d.id}/attendance.csv">Download (CSV)</a></p>`;$('#ad').showModal()}});
+const views=()=>{const v=(location.hash||'#upcoming').slice(1);document.querySelectorAll('[data-view]').forEach(s=>{s.hidden=s.dataset.view!==v;s.classList.toggle('on',s.dataset.view===v)});document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+ $('#title').textContent={upcoming:'Meetings',past:'Past meetings',settings:'Meeting rules'}[v]||'Meetings'};
+window.addEventListener('hashchange',views);
+const settings=async()=>{const s=await ccFetch('/api/meetings/settings');if(!s.can_edit)return;document.querySelector('[data-settings]').hidden=false;const f=$('#sf');
+ for(const[k,v]of Object.entries(s.value)){const i=f.elements[k];if(!i)continue;if(i.type==='checkbox')i.checked=!!v;else i.value=v}
+ $('#srv').textContent=`Video server: ${s.configured?(s.server?'running':'set up, not answering (sudo fastpay-blue status)'):'not set up (sudo fastpay-blue update)'} · Relay for restrictive networks (TURN): ${s.turn?'on':'off'}`;
+ f.onsubmit=async e=>{e.preventDefault();const v={};for(const i of f.elements){if(!i.name)continue;v[i.name]=i.type==='checkbox'?i.checked:+i.value}
+  try{await ccFetch('/api/meetings/settings',{method:'POST',body:JSON.stringify({value:v})});$('#sm').textContent='Saved.'}catch(err){$('#sm').textContent=err.message}}};
+const init=()=>{views();load().catch(e=>toast(e.message));settings().catch(()=>{})};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

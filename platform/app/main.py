@@ -165,6 +165,11 @@ from .api_crm import router as api_crm  # noqa: E402  (8.9 CRM)
 app.include_router(api_crm)
 from .api_extensions import router as api_extensions  # noqa: E402  (8.10 extensions)
 app.include_router(api_extensions)
+from .api_messages import router as api_messages  # noqa: E402  (9.0 staff messaging)
+app.include_router(api_messages)
+from .api_meetings import events as api_meeting_events, router as api_meetings  # noqa: E402  (9.0 video)
+app.include_router(api_meeting_events)
+app.include_router(api_meetings)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -189,7 +194,10 @@ async def security_headers(request: Request, call_next):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
-    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")  # microphone: the browser phone
+    if request.url.path.startswith("/meet/"):    # 9.0: video meetings use the camera and screen sharing
+        resp.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()")
+    else:
+        resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")  # microphone: the browser phone
     if request.url.path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp
@@ -444,7 +452,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
                "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety",
-               "/security": "Security", "/customers": "Customers & cases", "/extensions": "Extensions"}
+               "/security": "Security", "/customers": "Customers & cases", "/extensions": "Extensions", "/messages": "Messages", "/meetings": "Meetings"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -461,7 +469,7 @@ def serve_page(name: str, path: str, user: User) -> HTMLResponse:
         boot |= {"lang": lang, "dir": i18n.LANGUAGES[lang]["dir"]}
         html = regional.apply(html, db, PAGE_LABELS[path])
         inject = ("<link rel='stylesheet' href='/static/ui.css?v=862'>" + regional.boot_script(db, boot)
-                  + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/updates.js?v=861'></script><script src='/static/nav.js?v=861' defer></script>"
+                  + "<script>window.ADAPTER_BASE='/api/fastpay';</script><script src='/static/updates.js?v=861'></script><script src='/static/nav.js?v=900' defer></script>"
                   + "<script src='/static/i18n.js'></script>")
     if path in PHONE_PAGES and user.role in PHONE_ROLES:   # FastCC phone in the page
         inject += "<script src='/static/jssip.min.js' defer></script><script src='/static/phone.js' defer></script>"
@@ -563,6 +571,21 @@ def calls_page(user: User = Depends(current_user)):
 @app.get("/customers", include_in_schema=False)
 def customers_page(user: User = Depends(current_user)):
     return serve_page("customers.html", "/customers", user)
+
+
+@app.get("/meetings", include_in_schema=False)
+def meetings_page(user: User = Depends(current_user)):
+    return serve_page("meetings.html", "/meetings", user)
+
+
+@app.get("/meet/{mid}", include_in_schema=False)
+def meet_page(mid: str, user: User = Depends(current_user)):
+    return serve_page("meet.html", "/meetings", user)
+
+
+@app.get("/messages", include_in_schema=False)
+def messages_page(user: User = Depends(current_user)):
+    return serve_page("messages.html", "/messages", user)
 
 
 @app.get("/extensions", include_in_schema=False)
@@ -675,7 +698,7 @@ def nav_js():
 
 
 PHONE_PAGES = {"/workspace", "/inbox", "/agent", "/supervisor", "/switchboard", "/manager", "/compliance", "/phone", "/pbx"}
-STATIC_JS = {"updates.js", "phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js", "ui.css", "kit.css"}
+STATIC_JS = {"updates.js", "phone.js", "live.js", "jssip.min.js", "inbox.js", "inbox.css", "i18n.js", "ui.css", "kit.css", "livekit-client.umd.js"}
 
 
 @app.get("/static/i18n/{lang}.json", include_in_schema=False)

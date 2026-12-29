@@ -15,6 +15,8 @@ Every network connection the contact center uses, and who may make it. Anything 
 | PBX | 22/tcp | `ADMIN_CIDRS` only | SSH |
 | PBX | 5061/tcp (SIP over TLS) | `CARRIER_SIGNALLING` and `AGENT_CIDRS` | Calls from the SIP carriers; agents' phones |
 | PBX | 10000-20000/udp (RTP) | `CARRIER_MEDIA` and `AGENT_CIDRS` | Voice, including browser phones (encrypted DTLS-SRTP) |
+| PBX | 7881/tcp, 7882/udp (video meetings, 9.0) | `AGENT_CIDRS` | Meeting audio, video and screen sharing (encrypted); ports from `/etc/fastpay-blue/media.env` |
+| PBX | 3478/udp+tcp, 5349/tcp, 49160-49999/udp (relay, 9.0) | any | TURN for staff on networks that block direct media; only with short-lived FastCC credentials |
 | PBX | 8088/tcp (ARI + phone WebSocket) | `APP_IP` only | Click-to-call, queue pause, live board, and browser phones (through nginx on the app server) |
 | PBX | 5060 (plain SIP), 5038 (AMI) | nobody | Closed |
 

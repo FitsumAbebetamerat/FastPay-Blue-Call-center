@@ -24,7 +24,7 @@
     const box = document.createElement('div'); box.className = 'ccnav';
     const initials = C.user.name.split(' ').map(p => p[0]).slice(0, 2).join('');
     // 8.5: the pages grouped by what they are for; the sections of the page you are on open under it
-    const GROUPS = [['My work', ['/workspace', '/agent', '/inbox', '/customers', '/knowledge', '/phone']], ['Supervision and reports', ['/switchboard', '/wallboard', '/supervisor', '/analytics', '/planning', '/campaigns', '/calls', '/activity', '/manager']],
+    const GROUPS = [['My work', ['/workspace', '/agent', '/inbox', '/customers', '/messages', '/meetings', '/knowledge', '/phone']], ['Supervision and reports', ['/switchboard', '/wallboard', '/supervisor', '/analytics', '/planning', '/campaigns', '/calls', '/activity', '/manager']],
       ['Compliance', ['/compliance']], ['Administration', ['/admin', '/staff', '/security', '/pbx', '/extensions', '/ivr', '/ai', '/settings']]];
     const byHref = Object.fromEntries(C.links.map(l => [l.href, l])), used = new Set();
     const grpOf = (GROUPS.find(([, hs]) => hs.includes(C.current)) || [C.current === '/account' ? 'My account' : ''])[0];
@@ -128,4 +128,25 @@
   addEventListener('beforeunload', e => { if ([...dirtyBoxes].some(b => b.isConnected)) { e.preventDefault(); e.returnValue = ''; } });
   const watchCancel = () => { addCancel(); new MutationObserver(() => addCancel()).observe(document.body, {childList: true, subtree: true}); };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', watchCancel) : watchCancel();
+})();
+
+/* 9.0: unread staff messages and incoming video calls, on every page */
+(() => {
+  const C = window.CC; if (!C || !C.user || !window.ccFetch) return;
+  const badge = n => { const a = document.querySelector('.ccnav a[href="/messages"]'); if (!a) return;
+    let b = a.querySelector('.ccunread'); if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'ccunread'; b.style.cssText = 'margin-left:6px;background:#b42318;color:#fff;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700'; a.append(b); }
+    b.textContent = n > 99 ? '99+' : n; };
+  let shown = {};
+  const ring = calls => { (calls || []).forEach(c => { if (shown[c.id]) return; shown[c.id] = 1;
+    const d = document.createElement('div'); d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;background:var(--panel,#fff);color:var(--ink,#111);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:14px 16px;max-width:340px;font-size:14px';
+    d.innerHTML = '<b></b><div style="margin:6px 0 10px;color:var(--mute,#666)">is calling you on video</div><a class="btn" style="margin-right:8px">Join</a><button class="ghost">Not now</button>';
+    d.querySelector('b').textContent = c.from; d.querySelector('a').href = '/meet/' + encodeURIComponent(c.id);
+    d.querySelector('button').onclick = () => { d.remove(); ccFetch('/api/meetings/' + encodeURIComponent(c.id) + '/decline', {method: 'POST'}).catch(() => {}); };
+    document.body.append(d); setTimeout(() => d.remove(), 45000); }); };
+  const tick = () => { if (document.hidden) return;
+    ccFetch('/api/messages/unread').then(r => badge(r.unread)).catch(() => {});
+    ccFetch('/api/meetings/ringing').then(r => ring(r.calls)).catch(() => {}); };
+  setTimeout(tick, 1500); setInterval(tick, 15000);
 })();

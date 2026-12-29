@@ -50,7 +50,9 @@ PAGES = {
     "/settings": {"admin"},
     "/security": {"admin", "auditor"},
     "/customers": {"agent", "supervisor", "manager", "compliance", "admin"},
-    "/extensions": {"admin", "manager", "supervisor", "auditor"},                   # 8.10 extension management   # 8.9 CRM: customers and cases              # 8.8 security centre (narrowed: telephony and security administrators)
+    "/extensions": {"admin", "manager", "supervisor", "auditor"},                   # 8.10 extension management
+    "/messages": {"agent", "supervisor", "manager", "compliance", "admin", "office"},  # 9.0 staff messaging
+    "/meetings": {"agent", "supervisor", "manager", "compliance", "admin", "office"},  # 9.0 video calls and meetings   # 8.9 CRM: customers and cases              # 8.8 security centre (narrowed: telephony and security administrators)
 }
 COOKIE = "cc_session"
 

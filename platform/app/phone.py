@@ -115,7 +115,13 @@ def browser_config(db: Session, user: User, device: dict | None = None) -> dict:
         return {**base, "mode": "desk", "reason": "You use a desk phone or softphone. Calls ring there; this page still shows who is calling."}
     ice = [s.strip() for s in os.environ.get("CC_PHONE_STUN", "").split(",") if s.strip()]
     return {**base, "mode": "browser", "ws_url": os.environ.get("CC_PHONE_WS", "/phone/ws"), "sip_domain": os.environ.get("CC_PHONE_DOMAIN", "fastpay-blue"),
-            "password": sip_password(base["extension"], (e.cred_version or 0) if e else 0), "ice_servers": [{"urls": s} for s in ice]}
+            "password": sip_password(base["extension"], (e.cred_version or 0) if e else 0), "ice_servers": [{"urls": s} for s in ice] + _turn(user)}
+
+
+def _turn(user: User) -> list[dict]:
+    """9.0: the relay (TURN) for networks that block direct audio, with credentials that expire within hours."""
+    from .meetings import turn_servers
+    return turn_servers(user)
 
 
 # ------------------------------------------------------------------ live calls (dialplan events)

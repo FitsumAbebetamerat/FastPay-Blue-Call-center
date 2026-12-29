@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meeting · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=900">
+<script src="/static/livekit-client.umd.js"></script>
+<style>
+.stage{display:grid;grid-template-columns:1fr 300px;gap:14px;min-height:calc(100vh - 150px)}
+@media (max-width:900px){.stage{grid-template-columns:1fr}}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-content:start}
+.grid.focus{grid-template-columns:1fr}.grid.focus .tile.screen{min-height:58vh}
+.tile{position:relative;background:#1d2330;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center;color:#fff}
+.tile video{width:100%;height:100%;object-fit:cover}.tile.screen video{object-fit:contain;background:#000}
+.tile .nm{position:absolute;left:10px;bottom:8px;font-size:13px;background:rgba(0,0,0,.55);padding:3px 9px;border-radius:999px}
+.tile .av{width:72px;height:72px;border-radius:50%;background:#3b4a66;display:grid;place-items:center;font-size:26px;font-weight:700}
+.tile.speaking{outline:3px solid #3fb27f;outline-offset:-3px}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px;position:sticky;bottom:0;background:var(--bg)}
+.bar button[aria-pressed=false]{background:#b42318;color:#fff;border-color:#b42318}
+.side .card{margin-bottom:12px}.ppl{list-style:none;margin:0;padding:0}.ppl li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
+.ppl .acts{display:flex;gap:4px;flex-wrap:wrap}.ppl .acts button{min-height:28px;padding:2px 8px;font-size:12px}
+.pre{max-width:560px;margin:30px auto;text-align:center}.pre video{width:100%;border-radius:14px;background:#1d2330;aspect-ratio:16/9;object-fit:cover}
+.pre .row{display:flex;gap:10px;justify-content:center;margin:14px 0}
+#audio{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Meeting</small></div></aside>
+<div>
+ <div class="topbar"><div><div class="crumb"><a href="/meetings">Meetings</a></div><h1 id="title">Meeting</h1></div><div class="tools" id="tools"></div></div>
+ <main class="content" id="main">
+  <div class="pre" id="pre">
+   <video id="preview" autoplay muted playsinline></video>
+   <div class="row"><label><input type="checkbox" id="wantMic" checked> Microphone</label><label><input type="checkbox" id="wantCam" checked> Camera</label></div>
+   <button id="bJoin">Join</button>
+   <p class="small mute" id="preMsg" role="status"></p>
+  </div>
+  <div class="stage" id="stage" hidden>
+   <div><div class="grid" id="grid"></div>
+    <div class="bar"><button id="bMic" aria-pressed="true">Microphone</button><button id="bCam" aria-pressed="true">Camera</button><button id="bScreen" class="ghost">Share screen</button>
+     <button id="bLeave" class="ghost">Leave</button><button id="bEnd" class="ghost" hidden>End for everyone</button></div></div>
+   <div class="side"><div class="card" id="waitCard" hidden><h3 style="margin-top:0">Waiting to join</h3><ul class="ppl" id="waiting"></ul></div>
+    <div class="card"><h3 style="margin-top:0">People</h3><ul class="ppl" id="people"></ul></div>
+    <div class="card small mute" id="agenda" hidden></div></div>
+  </div>
+ </main>
+</div>
+</div>
+<div id="audio"></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),4000)};
+const MID=decodeURIComponent(location.pathname.split('/').pop());const LK=window.LivekitClient;
+let room=null,INFO=null,J=null,previewStream=null,speaking=new Set(),closing=false;
+const initials=n=>String(n||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+const stopPreview=()=>{if(previewStream){previewStream.getTracks().forEach(t=>t.stop());previewStream=null}};
+const preview=async()=>{stopPreview();if(!$('#wantCam').checked&&!$('#wantMic').checked){$('#preview').srcObject=null;return}
+ try{previewStream=await navigator.mediaDevices.getUserMedia({video:$('#wantCam').checked,audio:$('#wantMic').checked});$('#preview').srcObject=previewStream}catch(e){$('#preMsg').textContent='The browser couldn\'t use your camera or microphone: '+e.message+'. You can still join and listen.'}};
+['#wantCam','#wantMic'].forEach(s=>$(s).addEventListener('change',preview));
+const info=async()=>{INFO=await ccFetch('/api/meetings/'+encodeURIComponent(MID));$('#title').textContent=INFO.title;document.title=INFO.title+' · FastCC';
+ if(INFO.agenda){$('#agenda').hidden=false;$('#agenda').textContent='Agenda: '+INFO.agenda}return INFO};
+const tryJoin=async()=>{$('#bJoin').disabled=true;$('#preMsg').textContent='Joining…';
+ try{J=await ccFetch(`/api/meetings/${encodeURIComponent(MID)}/join`,{method:'POST'})}catch(e){$('#preMsg').textContent=e.message;$('#bJoin').disabled=false;return}
+ if(J.state==='waiting'){$('#preMsg').textContent='You are in the waiting room. A moderator will let you in.';setTimeout(tryJoin,3000);return}
+ if(!J.camera)$('#wantCam').checked=false;connect()};
+$('#bJoin').addEventListener('click',tryJoin);
+const connect=async()=>{stopPreview();
+ room=new LK.Room({adaptiveStream:true,dynacast:true,videoCaptureDefaults:{resolution:LK.VideoPresets.h720.resolution}});
+ const E=LK.RoomEvent;
+ room.on(E.TrackSubscribed,(t)=>{if(t.kind==='audio'){$('#audio').append(t.attach())}draw()})
+  .on(E.TrackUnsubscribed,(t)=>{t.detach().forEach(el=>el.remove());draw()})
+  .on(E.ParticipantConnected,draw).on(E.ParticipantDisconnected,draw).on(E.LocalTrackPublished,draw).on(E.LocalTrackUnpublished,draw)
+  .on(E.TrackMuted,(pub,p)=>{if(p===room.localParticipant&&pub.source===LK.Track.Source.Microphone)toast('You were muted by a moderator (or muted yourself).');draw()}).on(E.TrackUnmuted,draw)
+  .on(E.ActiveSpeakersChanged,ps=>{speaking=new Set(ps.map(p=>p.identity));document.querySelectorAll('.tile').forEach(t=>t.classList.toggle('speaking',speaking.has(t.dataset.id)))})
+  .on(E.Disconnected,reason=>{if(closing)return;const r=String(reason);$('#stage').hidden=true;$('#pre').hidden=false;$('#bJoin').disabled=false;
+   $('#preMsg').textContent=(reason===LK.DisconnectReason?.PARTICIPANT_REMOVED||r==='4')?'A moderator removed you from the meeting.':(reason===LK.DisconnectReason?.ROOM_DELETED||r==='5')?'The meeting has ended.':'You left the meeting (connection closed).'});
+ try{await room.connect(J.url,J.token,{rtcConfig:J.ice_servers&&J.ice_servers.length?{iceServers:J.ice_servers}:undefined})}
+ catch(e){$('#preMsg').textContent='Couldn\'t reach the video server: '+e.message;$('#bJoin').disabled=false;return}
+ $('#pre').hidden=true;$('#stage').hidden=false;$('#bEnd').hidden=!J.moderator;$('#bScreen').hidden=!J.screen;$('#bCam').hidden=!J.camera;
+ try{await room.localParticipant.setMicrophoneEnabled($('#wantMic').checked)}catch(e){toast('Microphone: '+e.message)}
+ if(J.camera&&$('#wantCam').checked){try{await room.localParticipant.setCameraEnabled(true)}catch(e){toast('Camera: '+e.message)}}
+ btns();draw();side();setInterval(side,4000)};
+const btns=()=>{const lp=room.localParticipant;$('#bMic').setAttribute('aria-pressed',String(lp.isMicrophoneEnabled));$('#bMic').textContent=lp.isMicrophoneEnabled?'Mute':'Unmute';
+ $('#bCam').setAttribute('aria-pressed',String(lp.isCameraEnabled));$('#bCam').textContent=lp.isCameraEnabled?'Stop camera':'Start camera';$('#bScreen').textContent=lp.isScreenShareEnabled?'Stop sharing':'Share screen'};
+$('#bMic').onclick=async()=>{await room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled).catch(e=>toast(e.message));btns();draw()};
+$('#bCam').onclick=async()=>{await room.localParticipant.setCameraEnabled(!room.localParticipant.isCameraEnabled).catch(e=>toast(e.message));btns();draw()};
+$('#bScreen').onclick=async()=>{await room.localParticipant.setScreenShareEnabled(!room.localParticipant.isScreenShareEnabled,{audio:true}).catch(e=>toast('Screen sharing: '+e.message));btns();draw()};
+$('#bLeave').onclick=async()=>{closing=true;await room.disconnect();location.href='/meetings'};
+$('#bEnd').onclick=async()=>{if(!confirm('End the meeting for everyone?'))return;try{await ccFetch(`/api/meetings/${encodeURIComponent(MID)}/end`,{method:'POST'});closing=true;await room.disconnect();location.href='/meetings'}catch(e){toast(e.message)}};
+const tile=(p,kind)=>{const pub=p.getTrackPublication(kind==='screen'?LK.Track.Source.ScreenShare:LK.Track.Source.Camera);const d=document.createElement('div');
+ d.className='tile'+(kind==='screen'?' screen':'')+(speaking.has(p.identity)?' speaking':'');d.dataset.id=p.identity;
+ const tr=pub&&pub.track&&!pub.isMuted?pub.track:null;
+ if(tr){const v=tr.attach();v.muted=true;v.playsInline=true;d.append(v)}else{d.insertAdjacentHTML('beforeend',`<div class="av">${esc(initials(p.name||p.identity))}</div>`)}
+ const mic=p.getTrackPublication(LK.Track.Source.Microphone);
+ d.insertAdjacentHTML('beforeend',`<span class="nm">${esc(p.name||p.identity)}${p===room.localParticipant?' (you)':''}${kind==='screen'?' · screen':''}${!mic||mic.isMuted?' · muted':''}</span>`);return d};
+const draw=()=>{if(!room)return;const g=$('#grid');g.querySelectorAll('video').forEach(v=>v.srcObject=null);g.innerHTML='';
+ const all=[room.localParticipant,...room.remoteParticipants.values()];let screen=false;
+ all.forEach(p=>{const s=p.getTrackPublication(LK.Track.Source.ScreenShare);if(s&&s.track){g.append(tile(p,'screen'));screen=true}});
+ all.forEach(p=>g.append(tile(p,'cam')));g.classList.toggle('focus',screen&&all.length<=2);btns()};
+const side=async()=>{let d;try{d=await info()}catch(e){return}
+ if(d.status==='ended'||d.status==='cancelled'){if(room&&!closing){closing=true;room.disconnect();$('#stage').hidden=true;$('#pre').hidden=false;$('#bJoin').hidden=true;$('#preMsg').textContent='The meeting has ended.'}return}
+ const mod=d.moderator;$('#waitCard').hidden=!(mod&&d.waiting.length);
+ $('#waiting').innerHTML=(d.waiting||[]).map(a=>`<li>${esc(a.name)}<span class="acts"><button data-admit="${a.user_id}">Let in</button><button class="ghost" data-deny="${a.user_id}">Refuse</button></span></li>`).join('');
+ $('#people').innerHTML=(d.attendance||[]).filter(a=>a.here||a.state==='admitted').map(a=>`<li><span>${esc(a.name)} <span class="small mute">${a.role!=='attendee'?esc(a.role):''}${a.here?'':' · not here'}</span></span>${mod&&a.role!=='host'?`<span class="acts"><button class="ghost" data-act="mute" data-u="${a.user_id}">Mute</button><button class="ghost" data-act="${a.role==='moderator'?'make_attendee':'make_moderator'}" data-u="${a.user_id}">${a.role==='moderator'?'Attendee':'Moderator'}</button><button class="ghost" data-act="remove" data-u="${a.user_id}">Remove</button></span>`:mod?`<span class="acts"><button class="ghost" data-act="mute" data-u="${a.user_id}">Mute</button></span>`:''}</li>`).join('')};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const base=`/api/meetings/${encodeURIComponent(MID)}`;
+ try{if(b.dataset.admit||b.dataset.deny){await ccFetch(base+'/admit',{method:'POST',body:JSON.stringify({user_id:+(b.dataset.admit||b.dataset.deny),allow:!!b.dataset.admit})});side()}
+  if(b.dataset.act){if(b.dataset.act==='remove'&&!confirm('Remove this person from the meeting?'))return;await ccFetch(base+'/moderate',{method:'POST',body:JSON.stringify({user_id:+b.dataset.u,action:b.dataset.act})});toast('Done');side()}}catch(err){toast(err.message)}});
+window.addEventListener('beforeunload',()=>{if(room){closing=true;room.disconnect()}});
+const init=async()=>{if(!LK){$('#preMsg').textContent='The video library didn\'t load. Reload the page.';return}
+ try{await info()}catch(e){$('#preMsg').textContent=e.message;$('#bJoin').hidden=true;return}
+ if(INFO.status==='ended'||INFO.status==='cancelled'){$('#preMsg').textContent=INFO.status==='ended'?'This meeting has ended.':'This meeting was cancelled.';$('#bJoin').hidden=true;return}
+ if(INFO.kind==='call')$('#preMsg').textContent=INFO.my_role==='host'?'Join to ring them. They see your call on any FastCC page.':'';
+ preview();if(INFO.kind==='call')setTimeout(tryJoin,600)};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

@@ -69,6 +69,21 @@ sudo fastpay-blue restore fastcc-<host>-<time>.tar.gz.enc --key backup.key
 Settings: `/etc/fastpay-blue/security.env` (put your office network and carriers in `PROTECT_IGNOREIP`), then
 `sudo fastpay-blue protect`; `sudo fastpay-blue protect --status` shows who is blocked.
 
+**Video meetings and the relay (9.0).** The installer adds the LiveKit video server (open source, downloaded from its
+release with a pinned checksum; for a server without internet put `livekit_1.9.4_linux_amd64.tar.gz` in the package's
+`vendor/` folder) and, on servers, coturn as a relay (TURN) for staff whose network blocks direct audio and video. Browsers
+reach the video server through the same HTTPS address (`/rtc`); media goes straight to its ports. Open on the firewall:
+
+| Port | For |
+|---|---|
+| TCP 7881, UDP 7882 | Video meetings (from the staff networks) |
+| UDP+TCP 3478, TCP 5349, UDP 49160-49999 | Relay (from anywhere; it only works with FastCC's short-lived credentials, and never relays to this machine's loopback or, by default, to private networks) |
+
+Settings: `/etc/fastpay-blue/media.env` (`MEET`, ports, `PUBLIC_IP`, `TURN`, relay ports, credential lifetime,
+`TURN_ALLOW_PRIVATE`). **Cloud servers behind NAT** (AWS, Azure, GCP): set `PUBLIC_IP` to the public address. Then
+`sudo fastpay-blue media` (`--show` lists the settings and ports). The relay uses the web certificate and picks up renewals
+by itself. Meeting rules (waiting room, screen sharing, size, ringing time) are in the browser: **Meetings › Meeting rules**.
+
 **Changing HTTPS later.** Every setting is in `/etc/fastpay-blue/https.env`, with a note on each one:
 
 | Setting | Default | Meaning |
@@ -110,7 +125,7 @@ demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FAST
 | Command | |
 |---|---|
 | `sudo fastpay-blue status` | what runs |
-| `sudo fastpay-blue logs web` | last log lines of one service (`web ivr voice jobs adapter asterisk pbxsync`) |
+| `sudo fastpay-blue logs web` | last log lines of one service (`web ivr voice jobs adapter asterisk pbxsync meet turn`) |
 | `sudo fastpay-blue restart` | restart everything |
 | `sudo fastpay-blue update` | after unzipping a newer package, run its `installer/fastpay-blue.sh update` |
 | `sudo fastpay-blue uninstall` | remove FastCC, its settings and data |

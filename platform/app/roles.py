@@ -17,7 +17,7 @@ from fastapi import HTTPException, Request
 BASE = ("agent", "supervisor", "manager", "compliance", "admin", "office")
 
 # what any signed-in person needs whatever their role: their own account, phone, language, updates
-COMMON = ("/api/me", "/api/account", "/api/i18n", "/api/updates", "/api/phone", "/api/live", "/api/chat")
+COMMON = ("/api/me", "/api/account", "/api/i18n", "/api/updates", "/api/phone", "/api/live", "/api/chat", "/api/messages", "/api/meetings")
 
 PROFILES: dict[str, dict] = {
     "admin": {"base": "admin", "label": "System administrator"},
@@ -52,7 +52,7 @@ PROFILES: dict[str, dict] = {
 }
 NAMES = tuple(PROFILES)
 # a read-only role may still look after its own account, phone and updates
-SELF_SERVICE = ("/api/account", "/api/me", "/api/updates", "/api/phone", "/api/i18n")
+SELF_SERVICE = ("/api/account", "/api/me", "/api/updates", "/api/phone", "/api/i18n", "/api/messages", "/api/meetings")
 
 
 def profile_name(user) -> str:

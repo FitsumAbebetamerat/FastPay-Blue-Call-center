@@ -20,6 +20,8 @@ automated tests (`platform/tests/test_licensing.py`).
 | Interface font | Inter | SIL OFL 1.1 | repository |
 | Excel / PDF exports | openpyxl (MIT), reportlab (BSD), arabic-reshaper (MIT), python-bidi (LGPL-3.0, used unmodified as a library) | notices kept; LGPL library replaceable by the user | requirements.txt |
 | Browser phone | JsSIP | MIT (`jssip.LICENSE.txt`) | repository |
+| Video calls and meetings (9.0) | LiveKit server 1.9.4 (downloaded by the installer, checksum pinned) and livekit-client 2.26.3 (`livekit-client.LICENSE.txt`) | Apache-2.0 | installer / repository |
+| Relay for restrictive networks (9.0) | coturn (Ubuntu package) | BSD-3-Clause | installer |
 | Translations | Draft translations written for FastCC | Our own; must be reviewed by native speakers before customer use | System settings › Languages |
 
 Not checked automatically: carrier contracts, number portability and emergency-service registration (E911 address per DID

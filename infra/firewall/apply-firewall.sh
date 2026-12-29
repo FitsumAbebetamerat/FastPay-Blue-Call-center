@@ -115,6 +115,12 @@ render_pbx() {
   fi
   : "${CARRIER_SIGNALLING:?}" "${CARRIER_MEDIA:?}" "${AGENT_CIDRS:?}"
   local sip="${SIP_TLS_PORT:-5061}" rs="${RTP_START:-10000}" re="${RTP_END:-20000}" flood="${SIP_FLOOD_PER_MINUTE:-30}"
+  # 9.0: video meetings and the relay (ports from the installer's media.env when FastCC runs on this machine)
+  local me=/etc/fastpay-blue/media.env mv
+  mv() { local v=""; [ -f "$me" ] && v="$(sed -n "s/^$1=//p" "$me" | tail -1)"; echo "${v:-$2}"; }
+  local meet="$(mv MEET no)" mt="$(mv MEET_TCP_PORT 7881)" mu="$(mv MEET_UDP_PORT 7882)" turn="$(mv TURN no)" tp="$(mv TURN_PORT 3478)" \
+        tt="$(mv TURN_TLS_PORT 5349)" r1="$(mv TURN_RELAY_MIN 49160)" r2="$(mv TURN_RELAY_MAX 49999)"
+  for v in "$mt" "$mu" "$tp" "$tt" "$r1" "$r2"; do [[ "$v" =~ ^[0-9]+$ ]] || die "media.env ports must be numbers"; done
   for v in "$sip" "$rs" "$re" "$flood"; do [[ "$v" =~ ^[0-9]+$ ]] || die "SIP/RTP ports and SIP_FLOOD_PER_MINUTE must be numbers"; done
   [ "$rs" -lt "$re" ] || die "RTP_START must be below RTP_END"
   cat <<EOF
@@ -140,6 +146,8 @@ $(common_input)
     # Voice (RTP): carriers' media ranges and agents' phones
     udp dport $rs-$re ip saddr @media accept
     udp dport $rs-$re ip saddr @agents accept
+$( [ "$meet" = yes ] && printf '    # Video meetings: media from staff phones and browsers (signalling goes through HTTPS)\n    tcp dport %s ip saddr @agents accept\n    udp dport %s ip saddr @agents accept\n' "$mt" "$mu")
+$( [ "$turn" = yes ] && printf '    # Relay for staff on restrictive networks (only with short-lived FastCC credentials), from anywhere\n    meta l4proto { tcp, udp } th dport %s accept\n    tcp dport %s accept\n    udp dport %s-%s accept\n' "$tp" "$tt" "$r1" "$r2")
     # ARI for the dial pad and the AI voice agent, AMI (moving calls from the Workspace): the app server only. Plain SIP (5060) stays closed.
     tcp dport { 8088, 5038 } ip saddr $APP_IP accept
     limit rate 5/minute log prefix "fw-in-drop " level info

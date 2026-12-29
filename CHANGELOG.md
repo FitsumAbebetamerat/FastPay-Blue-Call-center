@@ -2,6 +2,78 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 9.0.0 — Staff messaging, video calls and meetings (29 Dec 2026)
+
+**Messages (new page, My work)** for every staff member.
+- **Conversations:** one-to-one, groups (the creator adds people; anyone can leave), and a channel for each team in
+  Staff & access, kept up to date by itself.
+- **Each message shows the sender's extension.** Delivery and read receipts (✓ sent, ✓✓ delivered, ✓✓ read), unread
+  counts on the Messages link on every page, search across your own conversations.
+- **Files** (the CRM's allowed types and size) are stored encrypted. Only members of the conversation can download them,
+  and each download is audited.
+- **Rules** (System and security administrators, on the page's settings):
+  - edit within 15 minutes;
+  - the sender may delete their own messages, and administrators any message;
+  - files up to 10 MB;
+  - messages kept 365 days (0 = for ever), removed by the background worker.
+- **The extension's "Staff messaging" switch (8.10) now takes effect:** off means the person can neither read nor send,
+  and others can't start a conversation with them.
+
+**Video calls and meetings (new pages: Meetings, and a meeting room for each one)**
+- **Video call** from any one-to-one conversation. It rings on whatever FastCC page the other person has open, and they
+  can join or decline.
+- **Meet now, or schedule:** title, time (in your own time zone), length, agenda and invitees. Invitations arrive as a
+  staff message with the link.
+- **Waiting room** (on by default): the host and moderators come straight in; everyone else waits until a moderator lets
+  them in or refuses.
+- **Moderators** (chosen when scheduling, or promoted in the meeting) can mute someone's microphone, remove them (they
+  can't come back) and end the meeting for everyone.
+- **In the meeting:** camera, microphone, screen sharing (with its sound), a speaker highlight, and the agenda.
+- **Attendance** comes from the video server's own reports, not the browser: who attended, how often they joined, and
+  minutes in the meeting. It can be downloaded as CSV by the host, moderators, managers and auditors.
+- **Passes:** FastCC gives each person a pass for one room, valid for 10 minutes to join, and only after the checks
+  above. The video server signs its reports with the shared secret, and FastCC accepts them from this machine only.
+- **New extension switch, "Video calls and meetings" (on by default):** off means no meetings. Department, reception,
+  conference-room and virtual numbers have it off.
+- **Rules** (Meetings › Meeting rules):
+  - on/off;
+  - the waiting room default;
+  - screen sharing;
+  - people per meeting (50);
+  - usual and longest length;
+  - how early people can join;
+  - how long a video call rings.
+
+**Relay for restrictive networks (TURN):** coturn on the server, with credentials that expire after 12 hours.
+- It is used by the browser phone and by meetings.
+- It never relays to the server's own loopback, link-local or multicast addresses, and by default not to private networks.
+- It uses the web certificate (5349/TLS) and re-reads it on renewal.
+
+**Installer**
+- Installs the LiveKit video server (1.9.4, Apache 2.0, checksum pinned for amd64 and arm64; works offline from `vendor/`)
+  and coturn (servers), as the services `meet` and `turn`.
+- Settings: `/etc/fastpay-blue/media.env`. Secrets go to `app.env` (generated, kept on update). Apply with
+  `sudo fastpay-blue media [--show]`.
+- nginx passes `/rtc` to the video server. The video server's reports are accepted from this machine only.
+- A new web address also updates the relay's name.
+- The firewall script opens the video and relay ports from `media.env`.
+
+**Checks done for this release**
+- 12 new automated tests; the full suite passes (299, 3 skipped). Database migration 0021 runs on PostgreSQL with row-level security.
+- **Two real browsers** (Chromium with test camera and microphone) on the test server (PostgreSQL, Asterisk, LiveKit, coturn):
+  - a message was sent and answered, and showed "read";
+  - the meeting's waiting room worked, and the host let the agent in;
+  - both received each other's video (1280 and 640 wide);
+  - screen sharing reached the host;
+  - the moderator's mute switched the agent's microphone off;
+  - attendance was recorded from the video server's reports;
+  - "End for everyone" closed the room for the agent.
+- **Relay:** allocation and data with valid credentials (UDP and TLS). Wrong and expired credentials were refused, and
+  private and loopback destinations were refused (403). A certificate reload was confirmed in the log.
+
+**Not in this release:** guests from outside FastCC in meetings, recording meetings, and meeting chat (use the
+conversation in Messages). Desk phones don't join meetings (they call extensions as before).
+
 ## 8.10.0 — Extension management (29 Dec 2026)
 
 **Extensions (new page, Administration)** for system and telephony administrators and managers; supervisors, security administrators and auditors can view it.
