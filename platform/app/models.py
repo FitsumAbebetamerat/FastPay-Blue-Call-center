@@ -472,6 +472,48 @@ class ShiftSwap(Tenanted, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+# ------------------------------------------------------------------ 9.2: data protection: requests from customers and legal holds
+class DataRequest(Tenanted, Base):
+    """A customer's request about their personal data (access, correction, deletion, objection, a copy to take elsewhere),
+    handled within the legal deadline. Personal Data Protection Proclamation No. 1321/2024 (Ethiopia)."""
+    __tablename__ = "data_requests"
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)          # DSR-XXXXXX
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    customer_id: Mapped[str | None] = mapped_column(String(20), index=True)
+    kind: Mapped[str] = mapped_column(String(12))                          # access | correction | deletion | objection | portability
+    channel: Mapped[str] = mapped_column(String(12), default="phone")      # how it arrived
+    requester: Mapped[str | None] = mapped_column(String(120))             # name as given (before the customer is identified)
+    details: Mapped[str | None] = mapped_column(Text)
+    corrections: Mapped[dict | None] = mapped_column(JSON)                 # {field: new value}
+    status: Mapped[str] = mapped_column(String(20), default="received", index=True)   # received | verified | in_progress | waiting_approval | completed | refused
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    due_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    verified_by: Mapped[str | None] = mapped_column(String(80))
+    verified_how: Mapped[str | None] = mapped_column(String(200))
+    assignee: Mapped[str | None] = mapped_column(String(80))
+    prepared_by: Mapped[str | None] = mapped_column(String(80))            # four eyes: who prepared it, a second person approves
+    outcome: Mapped[str | None] = mapped_column(Text)
+    refusal_reason: Mapped[str | None] = mapped_column(Text)
+    export_file: Mapped[str | None] = mapped_column(String(32))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    closed_by: Mapped[str | None] = mapped_column(String(80))
+    history: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class LegalHold(Tenanted, Base):
+    """Keep everything about a customer, case, conversation or call, whatever the retention rules say, until released."""
+    __tablename__ = "legal_holds"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    scope: Mapped[str] = mapped_column(String(14))                         # customer | case | conversation | call
+    ref: Mapped[str] = mapped_column(String(40), index=True)
+    reason: Mapped[str] = mapped_column(String(300))
+    by: Mapped[str] = mapped_column(String(80))
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime)
+    released_by: Mapped[str | None] = mapped_column(String(80))
+
+
 class TransferSnapshot(Tenanted, Base):
     """Last known Fastpay Connect status of transfers the contact center has looked at or watches."""
     __tablename__ = "transfer_snapshots"
@@ -911,6 +953,8 @@ class Conversation(Tenanted, Base):
     case_id: Mapped[str | None] = mapped_column(String(20))
     ai_state: Mapped[str | None] = mapped_column(String(12))          # 8.6: active | handed_over | off (None = not started)
     ai_turns: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    intent: Mapped[str | None] = mapped_column(String(40))            # 9.2: what the customer wants (detected)
+    mood: Mapped[str | None] = mapped_column(String(10))              # 9.2: calm | upset | angry (detected from the customer's words)
 
 
 class ChannelMessage(Tenanted, Base):

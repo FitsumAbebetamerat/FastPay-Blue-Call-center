@@ -151,7 +151,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3000)};
 const mmss=s=>s==null?'–':`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const left=iso=>{if(!iso)return '';const s=Math.round((new Date(iso)-Date.now())/1000);const a=Math.abs(s),h=Math.floor(a/3600),m=Math.floor(a%3600/60);return (s<0?'overdue by ':'in ')+(h?h+' h ':'')+m+' min'};
-const CH={voice:['☎','Voice'],campaigns:['↗','Campaigns'],whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],sms:['SMS','Text messages'],all:['∑','All messages']};
+const CH={voice:['☎','Voice'],campaigns:['↗','Campaigns'],whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],sms:['SMS','Text messages'],webchat:['WEB','Website chat'],appchat:['APP','App chat'],all:['∑','All messages']};
 const STATUSC={good:'st-good',bad:'st-bad',warn:'st-warn',off:'st-off',unknown:'st-unknown'};
 let W=null,tab='work',chan='voice',sel=null,calls=[],team=null,opsD=null,opsDays=1,vSideCust=null,lastPop=null;
 
@@ -162,7 +162,7 @@ function shell(){
   $('#tabs').innerHTML=tabs.map(([k,l])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-w="tab" data-k="${k}">${l}${k==='team'&&team?` <span class="n ${team.alerts.filter(a=>a.level==='breach').length?'hot':''}" style="font-size:11px;padding:0 6px;border-radius:999px">${team.alerts.length}</span>`:''}</button>`).join('');
   $('#statusBox').innerHTML=W.can.voice?`<span class="sdot ${esc(W.me.status)}"></span><select id="myStatus" aria-label="My status">${Object.entries(W.statuses).map(([k,l])=>k==='break'?(W.pause_reasons||['Break']).map(r=>`<option value="break|${esc(r)}" ${W.me.status==='break'&&(W.me.reason||'Break')===r?'selected':''}>Paused · ${esc(r)}</option>`).join(''):`<option value="${k}" ${k===W.me.status?'selected':''}>${esc(l)}</option>`).join('')}${W.me.status==='on_call'?'<option selected disabled>On a call</option>':''}</select><span class="lim">ext ${esc(W.me.ext)}</span>`:'';
   const c=W.channels,v=c.voice;
-  const MSG=['whatsapp','telegram','email'].concat(c.sms&&c.sms.enabled?['sms']:[]);const items=[['voice',v.waiting,v.waiting>0&&v.longest_wait_s>30,!v.enabled&&false],...(W.campaigns&&W.campaigns.running?[['campaigns',W.campaigns.waiting,false,false]]:[]),...MSG.map(k=>[k,c[k].unread||c[k].unassigned,c[k].unread>0,!c[k].enabled]),['all',MSG.reduce((a,k)=>a+(c[k].unread||0),0),false,false]];
+  const MSG=['whatsapp','telegram','email'].concat(['sms','webchat','appchat'].filter(k=>c[k]&&c[k].enabled));const items=[['voice',v.waiting,v.waiting>0&&v.longest_wait_s>30,!v.enabled&&false],...(W.campaigns&&W.campaigns.running?[['campaigns',W.campaigns.waiting,false,false]]:[]),...MSG.map(k=>[k,c[k].unread||c[k].unassigned,c[k].unread>0,!c[k].enabled]),['all',MSG.reduce((a,k)=>a+(c[k].unread||0),0),false,false]];
   $('#chbar').innerHTML=tab!=='work'?'':items.map(([k,n,hot,off])=>`<button role="tab" aria-selected="${k===chan}" class="${k===chan?'on':''}" data-w="chan" data-k="${k}" ${off?'disabled title="Not connected (System settings › Messaging channels)"':''}><span class="ico ${k}">${CH[k][0]}</span>${CH[k][1]}<span class="n ${hot?'hot':''}" title="${k==='voice'?'callers waiting in your queues':'unread / waiting'}">${n||0}</span></button>`).join('');
   $('#chbar').style.display=tab==='work'?'flex':'none';
   for(const [id,on] of [['vVoice',tab==='work'&&chan==='voice'],['vCamp',tab==='work'&&chan==='campaigns'],['vInbox',tab==='work'&&chan!=='voice'&&chan!=='campaigns'],['vTeam',tab==='team'],['vOps',tab==='ops']])$('#'+id).classList.toggle('on',on);
@@ -414,7 +414,7 @@ document.addEventListener('submit',async e=>{const f=e.target;
 });
 window.addEventListener('ccphone',()=>{if(W&&tab==='work'&&chan==='voice')drawNow()});
 document.addEventListener('DOMContentLoaded',async()=>{try{await loadW()}catch(e){toast(e.message);return}
-  const h=location.hash.slice(1);if(['team','ops'].includes(h)&&(h==='team'?W.can.team:W.can.ops))tab=h;if(['whatsapp','telegram','email','all'].includes(h))chan=h;
+  const h=location.hash.slice(1);if(['team','ops'].includes(h)&&(h==='team'?W.can.team:W.can.ops))tab=h;if(['whatsapp','telegram','email','sms','webchat','appchat','all'].includes(h))chan=h;
   shell();setChan(chan);if(tab==='team')loadTeam();if(tab==='ops')loadOps();else if(W.can.team)loadTeam().catch(()=>{});
   setInterval(refresh,5000);setInterval(()=>{if(W&&tab==='work'&&chan==='voice')drawNow()},1000)});
 })();

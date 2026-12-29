@@ -188,7 +188,9 @@ def test_survey_web_page_low_score_case_and_expiry():
     assert "Thank you" in r.text
     assert "already" in c.post(f"/s/{tok}", data={"rating": "5"}).text
     assert c.get("/s/nope").status_code == 404
-    surveys.run(dbm.system_session())
+    with dbm.system_session() as db:
+        surveys.run(db)
+        db.commit()
     assert "closed" in c.get(f"/s/{otok}").text
     with dbm.system_session() as db:
         inv = db.get(SurveyInvite, tok)

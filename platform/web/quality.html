@@ -29,7 +29,7 @@ dialog.dw{width:min(860px,100vw)}#evB,#fmB{display:block}.drawer form.form{displ
 <body>
 <div class="app">
 <aside><div class="brandbox"><div class="wm">FastCC</div><small>Quality &amp; satisfaction</small></div>
- <nav id="tabs" aria-label="Sections"><a href="#evaluate">Evaluate</a><a href="#evaluations">Evaluations</a><a href="#coaching">Coaching</a><a href="#results">Results</a><a href="#satisfaction">Satisfaction</a><a href="#forms">Forms</a></nav></aside>
+ <nav id="tabs" aria-label="Sections"><a href="#evaluate">Evaluate</a><a href="#evaluations">Evaluations</a><a href="#coaching">Coaching</a><a href="#results">Results</a><a href="#satisfaction">Satisfaction</a><a href="#complaints">Complaints</a><a href="#forms">Forms</a></nav></aside>
 <div>
  <div class="topbar"><div><div class="crumb">Supervision and reports</div><h1 id="title">Evaluate</h1></div></div>
  <main class="content">
@@ -71,6 +71,12 @@ dialog.dw{width:min(860px,100vw)}#evB,#fmB{display:block}.drawer form.form{displ
     <div class="wide savebar"><button>Save rules</button><button type="button" class="ghost" id="appKey">New key for the mobile app</button><span class="small" id="sm"></span></div></form>
     <p class="small mute" id="srv"></p></div>
   </section>
+  <section data-view="complaints">
+   <div class="stats" id="cst"></div>
+   <div class="card"><h2 style="margin-top:0">Customers who keep complaining</h2><p class="small mute" id="crule"></p><ul class="list" id="rep"></ul></div>
+   <div class="card"><h2 style="margin-top:0">Rising case types</h2><p class="small mute">Last 7 days against the weekly average of the 4 weeks before.</p><ul class="list" id="rise"></ul></div>
+   <div class="card"><h2 style="margin-top:0">Cases per week</h2><div style="overflow:auto"><table class="tbl"><thead id="twh"></thead><tbody id="twb"></tbody></table></div></div>
+  </section>
   <section data-view="forms">
    <div class="card"><div class="savebar" style="margin:0 0 10px"><button id="newForm">New form</button></div><ul class="list" id="frows"></ul></div>
   </section>
@@ -89,8 +95,8 @@ const pill=s=>`<span class="pill ${esc(s)}">${esc(ST[s]||s)}</span>`;
 let FORMS=[],PEOPLE=[],CUR=null,CANEDIT=false;
 const views=()=>{let v=(location.hash||'#evaluate').slice(1).split('=')[0];if(v==='eval')v='evaluations';document.querySelectorAll('[data-view]').forEach(s=>{s.hidden=s.dataset.view!==v;s.classList.toggle('on',s.dataset.view===v)});
  document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
- $('#title').textContent={evaluate:'Evaluate',evaluations:'Evaluations',coaching:'Coaching',results:'Quality results',satisfaction:'Customer satisfaction',forms:'Evaluation forms'}[v];
- ({evaluate:loadSample,evaluations:loadEvals,coaching:loadCoaching,results:loadResults,satisfaction:loadSat,forms:loadForms})[v]?.();
+ $('#title').textContent={evaluate:'Evaluate',evaluations:'Evaluations',coaching:'Coaching',results:'Quality results',satisfaction:'Customer satisfaction',complaints:'Complaints',forms:'Evaluation forms'}[v];
+ ({evaluate:loadSample,evaluations:loadEvals,coaching:loadCoaching,results:loadResults,satisfaction:loadSat,complaints:loadComp,forms:loadForms})[v]?.();
  const m=location.hash.match(/eval=(\d+)/);if(m)openEval(+m[1])};
 window.addEventListener('hashchange',views);
 const loadBase=async()=>{FORMS=(await ccFetch('/api/quality/forms')).forms;const o=await ccFetch('/api/self');PEOPLE=o.colleagues;
@@ -158,6 +164,14 @@ const loadSat=async()=>{const r=(await ccFetch('/api/quality/results')).satisfac
 $('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v={};for(const i of f.elements){if(!i.name)continue;v[i.name]=i.type==='checkbox'?i.checked:i.type==='number'?+i.value:i.value}
  try{await post('/api/quality/settings',{surveys:v});$('#sm').textContent='Saved.';loadSat()}catch(err){$('#sm').textContent=err.message}});
 $('#appKey').addEventListener('click',async()=>{if(!confirm('Make a new key for the mobile app? The old key stops working.'))return;try{const r=await post('/api/quality/surveys/app-key');prompt('Give this key to the mobile app team. It is shown only once.',r.key);loadSat()}catch(err){toast(err.message)}});
+const loadComp=async()=>{const r=await ccFetch('/api/complaints');const t=r.trends,mo=t.mood_7d||{};
+ $('#cst').innerHTML=`<div class="stat"><span>Repeat complainants</span><b>${r.repeat.length}</b></div><div class="stat"><span>Angry conversations (7 days)</span><b>${mo.angry||0}</b></div><div class="stat"><span>Upset (7 days)</span><b>${mo.upset||0}</b></div>`+
+  Object.entries(t.reasons_7d||{}).slice(0,3).map(([k,v])=>`<div class="stat"><span>Reason: ${esc(k.replace('_',' '))}</span><b>${v}</b></div>`).join('');
+ $('#crule').textContent=`${r.rules.repeat_count} or more complaints (cases, low survey scores, angry conversations) within ${r.rules.repeat_days} days.`;
+ $('#rep').innerHTML=r.repeat.map(x=>`<li><div><b>${esc(x.name)}</b> · ${x.count} complaints<div class="sub">${esc(x.why.join('; '))}</div></div><div class="acts"><a class="btn ghost" href="/customers#c=${esc(x.customer_id)}">Open customer</a></div></li>`).join('')||'<li class="sub">Nobody at the moment.</li>';
+ $('#rise').innerHTML=t.rising.map(x=>`<li><div><b>${esc(x.category)}</b><div class="sub">${x.last_week} last week, ${x.weekly_before} a week before</div></div><div></div></li>`).join('')||'<li class="sub">Nothing rising.</li>';
+ $('#twh').innerHTML=`<tr><th>Type</th>${[...Array(t.weeks).keys()].map(i=>`<th>${i===t.weeks-1?'This week':`-${t.weeks-1-i}w`}</th>`).join('')}</tr>`;
+ $('#twb').innerHTML=Object.entries(t.categories).sort((a,b)=>b[1][t.weeks-1]-a[1][t.weeks-1]).map(([k,v])=>`<tr><td>${esc(k)}</td>${v.map(n=>`<td>${n||''}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${t.weeks+1}" class="empty">No cases.</td></tr>`};
 const loadForms=async()=>{FORMS=(await ccFetch('/api/quality/forms?all=true')).forms;
  $('#frows').innerHTML=FORMS.map(f=>`<li><div><b>${esc(f.name)}</b> v${f.version} ${f.active?'':'<span class="pill">retired</span>'}<div class="sub">${f.sections.length} sections · ${f.questions} questions · pass mark ${f.pass_mark}% · ${esc(f.channel==='any'?'calls and messages':f.channel==='call'?'calls':'messages')}</div></div>
   <div class="acts">${f.active?`<button class="ghost" data-fedit="${f.id}">Change</button><button class="ghost" data-fret="${f.id}">Retire</button>`:''}</div></li>`).join('')};

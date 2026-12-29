@@ -6,7 +6,7 @@ const ROOT=()=>document.querySelector('[data-inbox-root]')||document.body;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2800)};
-const CH={whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],sms:['SMS','Text message']};
+const CH={whatsapp:['WA','WhatsApp'],telegram:['TG','Telegram'],email:['@','Email'],sms:['SMS','Text message'],webchat:['WEB','Website chat'],appchat:['APP','App chat']};
 const STATUS={open:'Open',pending:'Waiting for customer',closed:'Closed'};
 let L=null,view='mine',chan='',cur=null,C=null,mode='reply',firstLoad=true,qTimer;
 const when=v=>{const d=new Date(v),n=new Date();return ccTime.date(v)===ccTime.date(n)?ccTime.time(v):ccTime.short(v)};
@@ -22,7 +22,7 @@ async function loadList(){
   $('#list').innerHTML=L.items.length?L.items.map(i=>`<button class="item ${i.id===cur?'on':''} ${i.unread?'unread':''}" data-open="${i.id}">
     <span class="ch ${i.channel}" aria-label="${CH[i.channel][1]}">${CH[i.channel][0]}</span>
     <span><div class="nm">${esc(i.name)}</div><div class="pv">${esc(i.subject&&i.channel==='email'?i.subject+' — ':'')}${esc(i.preview)}</div>
-     <div class="who">${i.assigned_to?esc(i.assigned_to===L.me?'You':i.assigned_to):'Unassigned'}${i.customer_id?' · '+esc(i.customer_id):''}${i.window.applies&&!i.window.open&&i.status!=='closed'?' · 24 h window closed':''}</div></span>
+     <div class="who">${i.assigned_to?esc(i.assigned_to===L.me?'You':i.assigned_to):'Unassigned'}${i.customer_id?' · '+esc(i.customer_id):''}${i.mood==='angry'?' · <b style="color:#b42318">angry</b>':i.mood==='upset'?' · <span style="color:#8a5300">upset</span>':''}${i.intent?' · '+esc(i.intent.replace('_',' ')):''}${i.window.applies&&!i.window.open&&i.status!=='closed'?' · 24 h window closed':''}</div></span>
     <span class="tm">${esc(when(i.last_at))}${i.unread?`<br><span class="dot" aria-label="${i.unread} unread">${i.unread}</span>`:''}</span></button>`).join('')
    :`<div class="empty">${none?(CC.user.role==='admin'?'No channels connected yet. Connect WhatsApp, Telegram or email on <a href="/settings#channels">System settings › Messaging channels</a>.':'No messaging channels are connected yet. Ask your administrator.'):view==='mine'?'Nothing assigned to you. Take one from <b>Unassigned</b>.':'No conversations here.'}</div>`;
 }

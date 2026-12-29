@@ -47,7 +47,7 @@ from .models import ChannelMessage, Conversation, Customer
 
 log = logging.getLogger("cc_channels")
 
-NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": "Email", "sms": "Text message (SMS)"}
+NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": "Email", "sms": "Text message (SMS)", "webchat": "Website chat", "appchat": "App chat"}
 SECRET_FIELDS = {"whatsapp": ("access_token", "app_secret", "sip_password"), "telegram": ("bot_token",), "email": ("password",)}
 PBX_SEALED = {"sip_password"}          # sealed with PHONE_SECRET (app/trunks.py) because the PBX must read it, not CC_SECRET_KEY
 BACKOFF_MIN = [1, 5, 15, 60]
@@ -232,6 +232,29 @@ def validate(db: Session, value: dict) -> dict:
                 raise Invalid("Email channel: enter the mailbox username and password (or choose “Same sign-in as System settings > Email”).")
             if not mailer.cfg(db)["enabled"]:
                 raise Invalid("Replies go out through System settings > Email: switch that on first.")
+    if "webchat" in value:
+        v, w = value["webchat"] or {}, new["webchat"]
+        w["enabled"] = bool(v.get("enabled"))
+        origins = []
+        for o in (v.get("allowed_origins", w.get("allowed_origins")) or [])[:20]:
+            o = str(o).strip().rstrip("/")
+            if not o:
+                continue
+            if not re.fullmatch(r"https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:\d{2,5})?", o.lower()):
+                raise Invalid(f"Website address “{o}”: like https://www.fastpay.example (https, no path).")
+            origins.append(o.lower())
+        w["allowed_origins"] = origins
+        for k, n in (("title", 60), ("greeting", 300), ("privacy_note", 500)):
+            w[k] = str(v.get(k, w.get(k)) or "").strip()[:n]
+        col = str(v.get("color", w.get("color")) or "#14213d").strip()
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", col):
+            raise Invalid("Chat colour: like #14213d.")
+        w["color"] = col
+        w["ask_contact"] = bool(v.get("ask_contact", w.get("ask_contact", True)))
+        if w["enabled"] and not origins:
+            raise Invalid("Website chat: add the address of FastPay's website (only those pages may open the chat).")
+    if "appchat" in value:
+        new["appchat"] = {"enabled": bool((value["appchat"] or {}).get("enabled"))}
     if "general" in value:
         v, g = value["general"] or {}, new["general"]
         g["auto_reply"] = bool(v.get("auto_reply"))
@@ -361,6 +384,8 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
     conv.last_inbound_at = now
     if conv.status == "pending":
         conv.status = "open"
+    from . import complaints
+    complaints.on_inbound(db, conv, body)           # 9.2: the customer's mood and reason
     db.flush()
     g = cfg(db)["general"]
     from . import ai_safety
@@ -437,7 +462,8 @@ def attempt(db: Session, c: dict, conv: Conversation, m: ChannelMessage, now: da
     now = now or datetime.utcnow()
     m.attempts = (m.attempts or 0) + 1
     try:
-        m.external_id = {"whatsapp": _wa_send, "telegram": _tg_send, "email": _em_send, "sms": _sms_send}[conv.channel](db, c, conv, m)
+        m.external_id = {"whatsapp": _wa_send, "telegram": _tg_send, "email": _em_send, "sms": _sms_send,
+                         "webchat": _local_send, "appchat": _local_send}[conv.channel](db, c, conv, m)
         m.status, m.sent_at, m.error, m.next_attempt_at = "sent", datetime.utcnow(), None, None
         if conv.channel in CH_CODE:
             problems.resolve_any(db, (CH_CODE[conv.channel],))
@@ -498,6 +524,11 @@ def _wa_raise(r: httpx.Response):
     sub = (err.get("error_data") or {}).get("details") or err.get("message") or r.text[:200]
     retry = r.status_code >= 500 or r.status_code == 429 or code in (131056, 130429, 131000, 2)
     raise SendError(WA_ERRORS.get(code, f"WhatsApp answered {r.status_code}: {sub}")[:300], retry)
+
+
+def _local_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str:
+    """9.2: website and app chat: the visitor's page (or the app) fetches new replies itself."""
+    return "local:" + m.id
 
 
 def _sms_send(db: Session, c: dict, conv: Conversation, m: ChannelMessage) -> str:

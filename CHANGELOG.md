@@ -2,6 +2,64 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 9.2.0 — Data protection, website and app chat, customer mood and repeat complaints (30 Dec 2026)
+
+**Data protection (new page, Compliance)** for compliance officers and administrators. Auditors and security administrators can look.
+- **Customers' requests about their data:** a copy, a correction, deletion, stopping marketing, and data to take elsewhere.
+  - Any staff member records the request; compliance handles it.
+  - The deadline is 30 days (a setting), extendable once with a reason. Alerts go out 5 days before, and every day once it is late.
+  - **Steps:** identity checked (and how) → prepared → approved by a **second person** (four eyes) → completed, or refused with a reason.
+- **A copy of the data** (JSON, encrypted on the server, released only after approval):
+  - it includes profile, contacts, cases and notes, calls (summary and transcript), all conversations, survey answers, consents and the list of documents;
+  - it leaves out anti-money-laundering, sanctions, PEP, fraud and screening information, so the customer can't be tipped off. What was left out is recorded in the request's history.
+- **Corrections** (name, title, phone, language, country) are prepared by one person and applied by another, and show on the customer's timeline. KYC details still go through a KYC review.
+- **Deletion:** what the law lets FastPay erase is erased: survey answers, website and app chats, extra contacts. Marketing stops. Records FastPay must keep (KYC, transfers, cases; 10 years by default) stay, and the request says so. A customer with nothing to keep is anonymised.
+- **Stopping marketing:** marketing consents are withdrawn and the number goes on the marketing do-not-call list.
+- **Legal holds** on a customer (everything about them), a case, a conversation or a call. Held data is kept whatever the retention rules say, until the hold is released. Recordings of a customer on hold are kept too.
+- **Retention for every kind of data**, applied every night:
+  - call transcripts and summaries;
+  - closed conversations with their files;
+  - survey answers;
+  - the SMS log;
+  - closed cases with notes and files;
+  - updates;
+  - meetings;
+  - quality records;
+  - leave and swaps;
+  - closed data requests;
+  - the sign-in log.
+
+  Recordings and staff messages keep their own rules. The audit log stays append-only. Some kinds have a minimum (cases and data requests: one year).
+- **Record of processing:** a starting point for the legal review against Personal Data Protection Proclamation No. 1321/2024, filled in from this system's settings: data, purpose, legal basis, how long it's kept, where it is stored, and who it is shared with. It can be downloaded as CSV. It needs FastPay's lawyers; it isn't legal advice.
+
+**Website chat and app chat (new message channels in the Inbox)**
+- **Website:** add one line to FastPay's pages (`<script src="https://<FastCC address>/chat/widget.js" async>`). Visitors chat with agents in the same Inbox as WhatsApp.
+  - Only the website addresses listed in System settings › Messaging channels may use it. This is checked on every call, and browsers enforce it.
+  - The visitor's chat key stays in their browser; FastCC keeps only its hash.
+  - A phone number typed into the form doesn't link the chat to a customer record: the agent verifies the person first.
+  - Title, greeting, colour and privacy note can be set.
+- **App:** the mobile app's own server sends and fetches messages for a customer it has signed in, with the mobile-app key. The chat is linked to that customer.
+- Both appear in the Workspace and Inbox with their own channel filters, and public addresses are rate-limited.
+
+**Customer mood and reason, angry customers, repeat complaints**
+- **Mood and reason:** each customer message is read with simple rules that stay on the server, and the Inbox shows the mood (calm, upset, angry) and the reason (transfer status, refund, top-up, balance, KYC, sign-in, fees, complaint).
+- **An angry customer** alerts supervisors once per conversation.
+- **Repeat complainants:** 3 or more complaints within 30 days (complaint-type cases, low survey scores, angry conversations). Supervisors are told once a month per customer, and their open complaint cases move up to P2 (both can be switched off).
+- **Quality & satisfaction › Complaints:** repeat complainants, case types that are rising (last week against the 4 weeks before), cases per type per week, and mood and reasons for the last 7 days.
+- The AI assistant (suggested replies and summaries, since 8.x) is unchanged and can still be asked for a fuller reading.
+
+**Checks done for this release**
+- 8 new automated tests; the full suite passes (318, 3 skipped). Migration 0023 was rolled back and forward on PostgreSQL.
+- PostgreSQL found a status value longer than its column; fixed before release (SQLite doesn't check lengths).
+- The app role may delete what retention removes, and can't touch the audit log.
+- **On the test server, in real browsers:**
+  - a visitor on a (fictional) website page started a chat through the widget;
+  - it reached the agent's Inbox, marked "upset" and "transfer status";
+  - the agent's reply appeared in the visitor's chat box.
+- **A copy request on the test server:** the first compliance officer recorded it, checked identity and prepared the copy. The same person couldn't approve it; a second compliance officer approved it, and the copy downloaded (anti-money-laundering fields left out and listed).
+
+**Not in this release:** a widget translated into other languages, file uploads in website chat, and live transcription of calls for the mood rules (calls keep the after-call summary).
+
 ## 9.1.0 — Quality, customer satisfaction surveys, leave and shift swaps (30 Dec 2026)
 
 **Quality & satisfaction (new page, Supervision and reports)** for supervisors, managers and administrators. Auditors can look but not change anything.

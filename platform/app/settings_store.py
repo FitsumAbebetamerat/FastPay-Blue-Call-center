@@ -28,6 +28,13 @@ DEFAULTS: dict[str, dict] = {
     "leave": {"annual_days": 20, "notice_days": 3, "max_off_per_team_day": 2,
               "kinds": {"annual": "Annual leave", "sick": "Sick leave", "unpaid": "Unpaid leave", "training": "Training", "other": "Other"}},
     "swaps": {"min_rest_hours": 11, "notice_days": 1, "planner_approval": True},
+    # 9.2 data protection: deadlines for customers' requests, how long each kind of data is kept (days; 0 = for ever)
+    "privacy": {"response_days": 30, "extension_days": 30, "four_eyes": True, "aml_keep_years": 10,
+                "controller": "FastPay", "dpo_contact": "", "exclude_from_access": ["screening", "aml", "fraud", "internal_notes"]},
+    "retention": {"call_transcripts": 365, "conversations": 1095, "survey_answers": 730, "sms_log": 365, "closed_cases": 3650,
+                  "notices": 180, "meeting_attendance": 365, "quality": 1095, "leave_and_swaps": 1095, "data_requests": 1825, "auth_log": 365},
+    # 9.2 complaints and mood
+    "complaints": {"repeat_count": 3, "repeat_days": 30, "raise_priority": True, "alert_angry": True},
     "meetings": {"enabled": True, "max_participants": 50, "waiting_room": True, "record_attendance": True, "screen_share": True, "ring_seconds": 45,
                  "default_minutes": 30, "join_early_minutes": 10, "max_minutes": 480},
     # 8.9 CRM: reopening, attachments, how a case is closed
@@ -60,6 +67,11 @@ DEFAULTS: dict[str, dict] = {
     "channels": {"whatsapp": {"enabled": False, "phone_number_id": "", "business_account_id": "", "display_number": "", "verify_token": "",
                               "templates": [], "secrets": {}},
                  "telegram": {"enabled": False, "bot_username": "", "secrets": {}},
+                 # 9.2: chat on FastPay's website (a small script on its pages) and in the mobile app (through the app's own server)
+                 "webchat": {"enabled": False, "allowed_origins": [], "title": "Chat with FastPay", "greeting": "Hello! How can we help you today?",
+                             "color": "#14213d", "ask_contact": True,
+                             "privacy_note": "We keep this chat to help you and to improve our service. Please don't share card numbers, PINs or passwords."},
+                 "appchat": {"enabled": False},
                  "email": {"enabled": False, "address": "", "name": "", "imap_host": "", "imap_port": 993, "imap_security": "tls",
                            "auth": "password", "username": "", "folder": "INBOX", "secrets": {}},
                  "general": {"auto_reply": False, "auto_reply_text": "Thank you for contacting FastPay. An agent will answer you shortly.",

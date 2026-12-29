@@ -175,6 +175,11 @@ from .api_selfservice import router as api_self  # noqa: E402  (9.1)
 app.include_router(api_quality_public)
 app.include_router(api_quality)
 app.include_router(api_self)
+from .api_privacy import insights as api_complaints, router as api_privacy  # noqa: E402  (9.2)
+from .api_webchat import router as api_webchat  # noqa: E402  (9.2)
+app.include_router(api_privacy)
+app.include_router(api_complaints)
+app.include_router(api_webchat)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -458,7 +463,7 @@ PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchb
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
                "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety",
                "/security": "Security", "/customers": "Customers & cases", "/extensions": "Extensions", "/messages": "Messages", "/meetings": "Meetings",
-               "/self-service": "My schedule & requests", "/quality": "Quality & satisfaction"}
+               "/self-service": "My schedule & requests", "/quality": "Quality & satisfaction", "/privacy": "Data protection"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -577,6 +582,11 @@ def calls_page(user: User = Depends(current_user)):
 @app.get("/customers", include_in_schema=False)
 def customers_page(user: User = Depends(current_user)):
     return serve_page("customers.html", "/customers", user)
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page(user: User = Depends(current_user)):
+    return serve_page("privacy.html", "/privacy", user)
 
 
 @app.get("/quality", include_in_schema=False)

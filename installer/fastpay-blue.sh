@@ -346,7 +346,7 @@ locations() {
       proxy_read_timeout 1h; proxy_send_timeout 1h;
     }
     location ~ ^/(login|forgot|reset)$ { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
-    location ~ ^/(s/[A-Za-z0-9_-]+|api/public/surveys/app)$ { limit_req zone=public burst=20 nodelay; proxy_pass http://platform; }   # 9.1: survey answers
+    location ~ ^/(s/[A-Za-z0-9_-]+|api/public/surveys/app|api/public/chat/[a-z]+|api/public/app/chat/messages|chat/widget\.js)$ { limit_req zone=public burst=30 nodelay; proxy_pass http://platform; }   # 9.1-9.2: surveys, website and app chat
     location = /phone/ws {
       auth_request /_phone_auth;
       proxy_pass http://fastpay_blue/ws; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";

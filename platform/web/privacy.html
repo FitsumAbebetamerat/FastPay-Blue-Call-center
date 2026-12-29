@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data protection · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=920">
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.stat span{display:block;font-size:12.5px;color:var(--mute)}.stat b{font-size:22px}.stat b.bad{color:var(--bad)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 16px;align-items:end}.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.form .wide{grid-column:1/-1}.form label.ck{flex-direction:row;align-items:center;gap:8px}
+.pill{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.completed{background:#e7f6ee;color:#0f6b3a}.pill.refused,.pill.late{background:#fdecea;color:#b42318}
+.pill.received,.pill.verified,.pill.in_progress,.pill.waiting_approval{background:#fff4e0;color:#8a5300}
+.tbl td,.tbl th{font-size:13.5px;vertical-align:top}tr[data-r]{cursor:pointer}tr[data-r]:hover td{background:var(--soft)}
+dialog.dw{width:min(760px,100vw)}#rdB{display:block}.drawer form.form{display:grid;height:auto}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}.steps span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--mute)}.steps span.on{background:var(--brand);color:#fff}
+.hist div{font-size:12.5px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.ret{display:grid;grid-template-columns:1fr 140px;gap:8px 16px;align-items:center;max-width:720px}.ret label{font-size:14px}.ret input{width:100%}
+.note{font-size:13px;background:var(--soft);border-radius:10px;padding:10px 12px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Data protection</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#requests">Requests</a><a href="#holds">Legal holds</a><a href="#retention">Retention</a><a href="#register">Record of processing</a><a href="#settings">Settings</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Compliance</div><h1 id="title">Data requests</h1></div><div class="tools"><button id="bNew">Record a request</button></div></div>
+ <main class="content">
+  <section data-view="requests">
+   <div class="stats" id="rst"></div>
+   <div class="card"><form class="form" id="rf"><label>Show<select name="status"><option value="open">Open</option><option value="">All</option><option value="completed">Completed</option><option value="refused">Refused</option></select></label></form></div>
+   <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Request</th><th>Kind</th><th>Customer</th><th>Received</th><th>Answer by</th><th>Status</th></tr></thead><tbody id="rrows"></tbody></table></div>
+  </section>
+  <section data-view="holds">
+   <div class="card"><h2 style="margin-top:0">Place a legal hold</h2><form class="form" id="hf"><label>On<select name="scope"><option value="customer">A customer (everything about them)</option><option value="case">A case</option><option value="conversation">A conversation</option><option value="call">A call</option></select></label>
+    <label>Reference<input name="ref" required placeholder="customer ID, case number, call number"></label><label class="wide">Reason<input name="reason" required maxlength="300" placeholder="Court order 123/2026, investigation …"></label>
+    <div class="wide savebar"><button>Place hold</button><span class="small" id="hm"></span></div></form>
+    <p class="small mute">Held data is kept whatever the retention rules say, until the hold is released.</p></div>
+   <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>On</th><th>Reason</th><th>Placed</th><th>Released</th><th></th></tr></thead><tbody id="hrows"></tbody></table></div>
+  </section>
+  <section data-view="retention">
+   <div class="card"><h2 style="margin-top:0">How long each kind of data is kept</h2><p class="small mute">In days; 0 keeps it for ever. Deleted every night, except anything on legal hold.</p>
+    <form id="tf"><div class="ret" id="tret"></div><div class="savebar"><button>Save</button><span class="small" id="tm"></span></div></form></div>
+   <div class="card note" id="tother"></div>
+  </section>
+  <section data-view="register">
+   <div class="card"><p class="note">A starting point for the legal review against Personal Data Protection Proclamation No. 1321/2024, filled in from this system's settings. FastPay's lawyers decide the legal bases and periods; this isn't legal advice.</p>
+    <div style="overflow:auto"><table class="tbl"><thead><tr><th>Data</th><th>Purpose</th><th>Legal basis</th><th>Kept</th><th>Where</th><th>Shared with</th></tr></thead><tbody id="grows"></tbody></table></div>
+    <p><a class="btn ghost" href="/api/privacy/register.csv">Download (CSV)</a></p></div>
+  </section>
+  <section data-view="settings">
+   <div class="card"><form class="form" id="sf"><label>Answer requests within (days)<input type="number" name="response_days" min="1" max="90"></label><label>Extension, once (days)<input type="number" name="extension_days" min="0" max="90"></label>
+    <label>Keep AML records (years)<input type="number" name="aml_keep_years" min="1" max="30"></label><label class="ck"><input type="checkbox" name="four_eyes"> A second person approves (four eyes)</label>
+    <label>Data controller<input name="controller" maxlength="120"></label><label>Data protection contact<input name="dpo_contact" maxlength="200" placeholder="dpo@… or a phone number"></label>
+    <h3 class="wide" style="margin:10px 0 0">Complaints and mood</h3>
+    <label>Repeat complainant after (complaints)<input type="number" name="repeat_count" min="2" max="20"></label><label>within (days)<input type="number" name="repeat_days" min="1" max="365"></label>
+    <label class="ck"><input type="checkbox" name="raise_priority"> Raise their open complaint cases to P2</label><label class="ck"><input type="checkbox" name="alert_angry"> Alert supervisors about angry customers</label>
+    <div class="wide savebar"><button>Save</button><span class="small" id="sm"></span></div></form></div>
+  </section>
+ </main>
+</div>
+</div>
+<dialog class="drawer dw" id="nd"><div class="dh"><h2>Record a data request</h2><button class="ghost" id="ndX">Close</button></div>
+ <form class="db form" id="nf"><label>What the person asks<select name="kind" id="kinds"></select></label><label>Customer ID (if known)<input name="customer_id" maxlength="20"></label>
+  <label>Name as given<input name="requester" maxlength="120"></label><label>Came by<select name="channel"><option>phone</option><option>email</option><option>branch</option><option>letter</option><option>app</option><option>web</option><option>chat</option></select></label>
+  <label class="wide">Details<textarea name="details" rows="3" maxlength="4000"></textarea></label>
+  <div class="wide" id="corr" hidden><p class="small mute">Corrections (leave empty what doesn't change)</p><div class="form" id="corrf"></div></div>
+  <div class="wide savebar"><button>Record</button><span class="small" id="nm"></span></div></form></dialog>
+<dialog class="drawer dw" id="rd"><div class="dh"><h2 id="rdT">Request</h2><button class="ghost" id="rdX">Close</button></div><div class="db" id="rdB"></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3800)};
+const post=(u,b)=>ccFetch(u,{method:'POST',body:JSON.stringify(b||{})});
+const ST={received:'Received',verified:'Identity checked',in_progress:'In progress',waiting_approval:'Waiting for approval',completed:'Completed',refused:'Refused'};
+let K={},CORR=[];
+const views=()=>{let v=(location.hash||'#requests').slice(1).split('=')[0];if(v==='req')v='requests';document.querySelectorAll('[data-view]').forEach(s=>{s.hidden=s.dataset.view!==v;s.classList.toggle('on',s.dataset.view===v)});
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+ $('#title').textContent={requests:'Data requests',holds:'Legal holds',retention:'Retention',register:'Record of processing',settings:'Data protection settings'}[v];
+ ({requests:loadReq,holds:loadHolds,retention:loadRet,register:loadReg,settings:loadSet})[v]?.();const m=location.hash.match(/req=(DSR-[A-F0-9]+)/);if(m)openReq(m[1]);else if($('#rd').open)$('#rd').close()};
+window.addEventListener('hashchange',views);
+const loadReq=async()=>{const r=await ccFetch('/api/privacy/requests?status='+$('#rf').status.value);K=r.kinds;CORR=r.correctable;
+ $('#rst').innerHTML=`<div class="stat"><span>Open requests</span><b>${r.open}</b></div><div class="stat"><span>Late</span><b class="${r.overdue?'bad':''}">${r.overdue}</b></div>`;
+ $('#rrows').innerHTML=r.requests.map(x=>`<tr data-r="${x.id}"><td><b>${esc(x.id)}</b></td><td>${esc(x.kind_label)}</td><td>${esc(x.customer||x.requester||'')}${x.customer_id?' <span class="small mute">'+esc(x.customer_id)+'</span>':''}</td>
+  <td>${esc(x.received_at.slice(0,10))}</td><td>${esc(x.due_at.slice(0,10))}${x.overdue?' <span class="pill late">late</span>':x.days_left!=null?` <span class="small mute">${x.days_left} days</span>`:''}</td><td><span class="pill ${x.status}">${esc(ST[x.status])}</span></td></tr>`).join('')||'<tr><td colspan="6" class="empty">No requests.</td></tr>'};
+$('#rf').addEventListener('change',loadReq);$('#rrows').addEventListener('click',e=>{const t=e.target.closest('[data-r]');if(t)openReq(t.dataset.r)});
+const openReq=async id=>{const r=await ccFetch('/api/privacy/requests/'+id);const order=['received','verified','waiting_approval','completed'];
+ $('#rdT').textContent=`${r.id} · ${r.kind_label}`;
+ $('#rdB').innerHTML=`<div class="steps">${order.map(s=>`<span class="${s===r.status||(r.status==='in_progress'&&s==='verified')?'on':''}">${ST[s]}</span>`).join('')}${r.status==='refused'?'<span class="on">Refused</span>':''}</div>
+  <p>${esc(r.customer||r.requester||'')} ${r.customer_id?`<a href="/customers#c=${esc(r.customer_id)}">${esc(r.customer_id)}</a>`:''} · came by ${esc(r.channel)} · received ${esc(r.received_at.replace('T',' '))} · <b>answer by ${esc(r.due_at.slice(0,10))}</b>${r.overdue?' <span class="pill late">late</span>':''}</p>
+  ${r.details?`<p>${esc(r.details)}</p>`:''}${r.corrections?`<p><b>Corrections asked:</b> ${Object.entries(r.corrections).map(([k,v])=>esc(k)+' → '+esc(v)).join('; ')}</p>`:''}
+  ${r.verified_by?`<p class="small">Identity checked by ${esc(r.verified_by)}: ${esc(r.verified_how)}</p>`:''}${r.plan?`<p class="note"><b>What will happen:</b> ${esc(r.plan)}</p>`:''}
+  ${r.outcome?`<p><b>Outcome:</b> ${esc(r.outcome)}</p>`:''}${r.refusal_reason?`<p><b>Refused:</b> ${esc(r.refusal_reason)}</p>`:''}
+  ${r.status==='received'?`<form class="form" data-step="verify"><label class="wide">How was the person's identity checked?<input name="how" required placeholder="Call-back to the registered number; date of birth and last transfer confirmed"></label><label>Customer ID<input name="customer_id" value="${esc(r.customer_id||'')}"></label><div class="savebar"><button>Identity checked</button></div></form>`:''}
+  ${['verified','in_progress'].includes(r.status)?`<form class="form" data-step="prepare"><div class="savebar wide"><button>${['access','portability'].includes(r.kind)?'Prepare the copy':'Prepare'}</button><span class="small mute">A second person approves next.</span></div></form>`:''}
+  ${r.status==='waiting_approval'?`<form class="form" data-step="approve"><label class="wide">Outcome for the customer<textarea name="outcome" rows="2" placeholder="Leave empty to use the plan above"></textarea></label><div class="savebar wide"><button>Approve and complete</button><span class="small mute">Prepared by ${esc(r.prepared_by)}: someone else approves.</span></div></form>`:''}
+  ${r.has_export&&r.status==='completed'?`<p><a class="btn" href="/api/privacy/requests/${r.id}/copy">Download the copy (JSON)</a> <span class="small mute">Hand it over safely (e.g. encrypted e-mail or in person).</span></p>`:''}
+  ${!['completed','refused'].includes(r.status)?`<details style="margin-top:10px"><summary class="small">Extend the deadline or refuse</summary><form class="form" data-step="extend" style="margin-top:8px"><label class="wide">Reason for more time (told to the customer)<input name="reason"></label><div class="savebar"><button class="ghost">Extend once</button></div></form>
+   <form class="form" data-step="refuse" style="margin-top:8px"><label class="wide">Reason for refusing (told to the customer, who may complain to the regulator)<input name="reason"></label><div class="savebar"><button class="ghost">Refuse</button></div></form></details>`:''}
+  <h3>History</h3><div class="hist">${r.history.map(h=>`<div>${esc(h.at.replace('T',' '))} · ${esc(h.by)} · ${esc(h.what)}</div>`).join('')}</div>`;
+ $('#rdB').querySelectorAll('form[data-step]').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();const b={};for(const i of f.elements)if(i.name)b[i.name]=i.value;
+  try{await post(`/api/privacy/requests/${r.id}/${f.dataset.step}`,b);toast('Saved');openReq(r.id);loadReq()}catch(err){toast(err.message)}}));
+ if(!$('#rd').open)$('#rd').showModal()};
+$('#rdX').addEventListener('click',()=>$('#rd').close());$('#ndX').addEventListener('click',()=>$('#nd').close());
+$('#bNew').addEventListener('click',async()=>{if(!Object.keys(K).length){const r=await ccFetch('/api/privacy/requests?status=open');K=r.kinds;CORR=r.correctable}
+ $('#kinds').innerHTML=Object.entries(K).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');$('#corrf').innerHTML=CORR.map(c=>`<label>${esc(c.replace('_',' '))}<input data-c="${c}"></label>`).join('');
+ $('#nf').reset();$('#corr').hidden=true;$('#nd').showModal()});
+$('#nf').addEventListener('change',e=>{if(e.target.name==='kind')$('#corr').hidden=e.target.value!=='correction'});
+$('#nf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;const corr={};f.querySelectorAll('[data-c]').forEach(i=>{if(i.value.trim())corr[i.dataset.c]=i.value.trim()});
+ try{const r=await post('/api/privacy/requests',{kind:f.kind.value,customer_id:f.customer_id.value.trim()||null,requester:f.requester.value,channel:f.channel.value,details:f.details.value,corrections:f.kind.value==='correction'?corr:null});
+  $('#nd').close();toast('Recorded: '+r.id);loadReq();openReq(r.id)}catch(err){$('#nm').textContent=err.message}});
+const loadHolds=async()=>{const r=await ccFetch('/api/privacy/holds');
+ $('#hrows').innerHTML=r.holds.map(h=>`<tr><td><b>${esc(h.scope)}</b> ${esc(h.ref)}</td><td>${esc(h.reason)}</td><td>${esc(h.by)} · ${esc(h.at.replace('T',' '))}</td><td>${h.released_at?esc(h.released_by)+' · '+esc(h.released_at.replace('T',' ')):'<b>On hold</b>'}</td>
+  <td>${h.released_at?'':`<button class="ghost" data-rel="${h.id}">Release</button>`}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nothing on hold.</td></tr>'};
+$('#hf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;try{await post('/api/privacy/holds',{scope:f.scope.value,ref:f.ref.value,reason:f.reason.value});f.reset();$('#hm').textContent='On hold.';loadHolds()}catch(err){$('#hm').textContent=err.message}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-rel]');if(!b)return;if(!confirm('Release this hold? The retention rules apply again.'))return;try{await post(`/api/privacy/holds/${b.dataset.rel}/release`);loadHolds()}catch(err){toast(err.message)}});
+const loadRet=async()=>{const r=await ccFetch('/api/privacy/retention');
+ $('#tret').innerHTML=Object.entries(r.labels).map(([k,l])=>`<label for="r_${k}">${esc(l)}${r.minimum[k]?` <span class="small mute">(at least ${r.minimum[k]} days, or 0)</span>`:''}</label><input id="r_${k}" type="number" min="0" max="36500" name="${k}" value="${r.value[k]}" ${r.can_edit?'':'disabled'}>`).join('');
+ $('#tother').innerHTML=`Call recordings: <b>${r.recordings_days?r.recordings_days+' days':'for ever'}</b> (Phone system › Queues › Keep recordings). Staff messages: <b>${r.messages_days?r.messages_days+' days':'for ever'}</b> (Messages settings). The audit log can't be deleted from FastCC (append-only).`};
+$('#tf').addEventListener('submit',async e=>{e.preventDefault();const v={};e.target.querySelectorAll('input[name]').forEach(i=>v[i.name]=+i.value);try{await post('/api/privacy/retention',{value:v});$('#tm').textContent='Saved. Applied tonight.'}catch(err){$('#tm').textContent=err.message}});
+const loadReg=async()=>{const r=await ccFetch('/api/privacy/register');$('#grows').innerHTML=r.rows.map(x=>`<tr><td><b>${esc(x.data)}</b></td><td>${esc(x.purpose)}</td><td>${esc(x.basis)}</td><td>${esc(x.kept)}</td><td>${esc(x.where)}</td><td>${esc(x.shared)}</td></tr>`).join('')};
+const loadSet=async()=>{const r=await ccFetch('/api/privacy/settings');const f=$('#sf');for(const[k,v]of Object.entries({...r.value,...r.complaints})){const i=f.elements[k];if(!i)continue;if(i.type==='checkbox')i.checked=!!v;else i.value=v}};
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,g=n=>f.elements[n];
+ try{await post('/api/privacy/settings',{value:{response_days:+g('response_days').value,extension_days:+g('extension_days').value,aml_keep_years:+g('aml_keep_years').value,four_eyes:g('four_eyes').checked,controller:g('controller').value,dpo_contact:g('dpo_contact').value},
+  complaints:{repeat_count:+g('repeat_count').value,repeat_days:+g('repeat_days').value,raise_priority:g('raise_priority').checked,alert_angry:g('alert_angry').checked}});$('#sm').textContent='Saved.'}catch(err){$('#sm').textContent=err.message}});
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',views):views();
+</script>
+</body>
+</html>

@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api")
 ROLES = ("agent", "supervisor", "manager", "admin")
 LEADS = ("supervisor", "manager", "admin")
 OPS = ("manager", "admin")
-CHANNELS = ("whatsapp", "telegram", "email", "sms")
+CHANNELS = ("whatsapp", "telegram", "email", "sms", "webchat", "appchat")
 
 
 def _ip(r: Request):

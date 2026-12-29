@@ -357,6 +357,18 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
        <li>Customers find you at t.me/&lt;username&gt;. Telegram bots can only answer people who wrote first. No public address is needed.</li></ol></details>
       <div class="row"><button type="button" class="ghost" data-test="telegram">Test connection</button></div><p class="msgline" id="msg-telegram" role="status"></p>
      </fieldset>
+     <fieldset><legend>Website and app chat <span class="pill" id="st-webchat"></span></legend>
+      <label class="f sw"><span><input type="checkbox" name="wc_enabled"> <b>Chat on FastPay's website switched on</b></span></label>
+      <label class="f">Website addresses allowed to show the chat <span class="hint">one per line, e.g. https://www.fastpay.example</span><textarea name="wc_origins" rows="2"></textarea></label>
+      <div class="form2"><label class="f">Title<input name="wc_title" maxlength="60"></label><label class="f">Colour<input name="wc_color" maxlength="7" placeholder="#14213d"></label></div>
+      <label class="f">Greeting<input name="wc_greeting" maxlength="300"></label>
+      <label class="f">Privacy note under the form<textarea name="wc_privacy_note" rows="2" maxlength="500"></textarea></label>
+      <label class="f sw"><span><input type="checkbox" name="wc_ask_contact"> Ask for a phone number or e-mail (optional for the visitor)</span></label>
+      <label class="f">Add this line to the website's pages<input id="wcSnippet" readonly onclick="this.select()"></label>
+      <label class="f sw" style="margin-top:10px"><span><input type="checkbox" name="ac_enabled"> <b>Chat in the FastPay mobile app switched on</b></span></label>
+      <p class="mute" style="font-size:13px;margin:4px 0 0">The app's own server sends and fetches messages for a customer it has signed in: <code>POST /api/public/app/chat/messages</code> and
+       <code>GET /api/public/app/chat/messages?customer_id=…</code> with the mobile-app key (made on Quality &amp; satisfaction › Satisfaction). Keep the key on the server, never in the app itself.</p>
+     </fieldset>
      <fieldset><legend>Email inbox <span class="pill" id="st-email"></span></legend>
       <label class="f sw"><span><input type="checkbox" name="em_enabled"> <b>Email inbox switched on</b></span></label>
       <div class="form2">
@@ -507,6 +519,10 @@ const chRender=()=>{const c=CHS.config,f=$('#chForm'),w=c.whatsapp,t=c.telegram,
  f.tg_enabled.checked=t.enabled;f.tg_bot_token.placeholder=t.secrets_set.bot_token?'Saved (leave empty to keep)':'';$('#tgName').innerHTML=t.bot_username?`Bot: <a href="https://t.me/${esc(t.bot_username)}" target="_blank" rel="noopener">@${esc(t.bot_username)}</a>`:'';
  f.em_enabled.checked=m.enabled;['address','name','imap_host','imap_port','imap_security','auth','username','folder'].forEach(k=>f['em_'+k].value=m[k]??'');
  f.em_password.placeholder=m.secrets_set.password?'Saved (leave empty to keep)':'';emAuth();
+ const wc=c.webchat||{};f.wc_enabled.checked=!!wc.enabled;f.wc_origins.value=(wc.allowed_origins||[]).join('\n');f.wc_title.value=wc.title||'';f.wc_color.value=wc.color||'';f.wc_greeting.value=wc.greeting||'';
+ f.wc_privacy_note.value=wc.privacy_note||'';f.wc_ask_contact.checked=wc.ask_contact!==false;f.ac_enabled.checked=!!(c.appchat||{}).enabled;
+ $('#wcSnippet').value=`<script src="${location.origin}/chat/widget.js" async></script>`;
+ for(const k of ['webchat']){const el=$('#st-'+k);el.className='pill '+(wc.enabled||(c.appchat||{}).enabled?'good':'');el.textContent=wc.enabled||(c.appchat||{}).enabled?'On':'Off'}
  f.auto_reply.checked=g.auto_reply;f.auto_reply_text.value=g.auto_reply_text||'';f.quick_replies.value=(g.quick_replies||[]).map(q=>`${q.title} | ${q.text}`).join('\n')};
 const emAuth=()=>{const v=$('#chForm').em_auth.value;document.querySelectorAll('[data-em]').forEach(el=>el.hidden=el.dataset.em!==v)};
 const chLoad=()=>ccFetch('/api/system/channels').then(d=>{CHS=d;chRender()});
@@ -516,6 +532,8 @@ const chValue=extra=>{const f=$('#chForm'),split=(l,n)=>{const p=l.split('|').ma
    templates:f.wa_templates.value.split('\n').map(l=>split(l,3)).filter(Boolean).map(([name,language,body])=>({name,language,body}))},
   telegram:{enabled:f.tg_enabled.checked},
   email:{enabled:f.em_enabled.checked,address:f.em_address.value.trim(),name:f.em_name.value.trim(),imap_host:f.em_imap_host.value.trim(),imap_port:f.em_imap_port.value,imap_security:f.em_imap_security.value,auth:f.em_auth.value,username:f.em_username.value.trim(),folder:f.em_folder.value.trim()},
+  webchat:{enabled:f.wc_enabled.checked,allowed_origins:f.wc_origins.value.split('\n').map(x=>x.trim()).filter(Boolean),title:f.wc_title.value,color:f.wc_color.value.trim()||'#14213d',greeting:f.wc_greeting.value,privacy_note:f.wc_privacy_note.value,ask_contact:f.wc_ask_contact.checked},
+  appchat:{enabled:f.ac_enabled.checked},
   general:{auto_reply:f.auto_reply.checked,auto_reply_text:f.auto_reply_text.value,quick_replies:f.quick_replies.value.split('\n').map(l=>split(l,2)).filter(Boolean).map(([title,text])=>({title,text}))}};
  if(f.wa_access_token.value)v.whatsapp.access_token=f.wa_access_token.value;if(f.wa_sip_password.value)v.whatsapp.sip_password=f.wa_sip_password.value;if(f.wa_app_secret.value)v.whatsapp.app_secret=f.wa_app_secret.value;
  if(f.tg_bot_token.value)v.telegram.bot_token=f.tg_bot_token.value;if(f.em_password.value)v.email.password=f.em_password.value;

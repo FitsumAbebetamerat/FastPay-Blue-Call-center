@@ -86,8 +86,10 @@ def purge(db: Session, now: datetime | None = None) -> dict:
     cutoff = (now or datetime.utcnow()) - timedelta(days=days)
     n = gone = 0
     held = {cid for (cid,) in db.execute(select(Recording.call_id).where(Recording.legal_hold.is_(True)))}
+    from .privacy import held_customers
+    hc = held_customers(db)                            # 9.2: a customer on legal hold keeps all their recordings
     for c in db.scalars(select(Call).where(Call.recording.is_not(None), Call.recording_purged_at.is_(None), Call.started_at < cutoff).limit(5000)):
-        if c.id in held:                                   # legal hold: kept whatever the rule says
+        if c.id in held or (c.customer_id and c.customer_id in hc):   # legal hold: kept whatever the rule says
             continue
         p = path_of(c)
         if p:

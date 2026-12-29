@@ -45,7 +45,7 @@ def _row(db: Session, conv: Conversation, user: User, last: ChannelMessage | Non
             "subject": conv.subject, "status": conv.status, "assigned_to": conv.assigned_to, "unread": conv.unread, "customer_id": conv.customer_id,
             "last_at": conv.last_message_at.isoformat() + "Z", "window": channels.window(conv),
             "preview": _preview(last),
-            "last_dir": last.direction if last else None}
+            "last_dir": last.direction if last else None, "mood": conv.mood, "intent": conv.intent}
 
 
 def _preview(last: ChannelMessage | None) -> str:
@@ -68,7 +68,7 @@ def _get(db: Session, cid: str, user: User) -> Conversation:
 
 
 @router.get("/inbox")
-def inbox(view: str = Query("mine", pattern="^(mine|unassigned|all|closed)$"), channel: str = Query("", pattern="^(|whatsapp|telegram|email|sms)$"),
+def inbox(view: str = Query("mine", pattern="^(mine|unassigned|all|closed)$"), channel: str = Query("", pattern="^(|whatsapp|telegram|email|sms|webchat|appchat)$"),
           q: str = Query("", max_length=80), user: User = Depends(require(*INBOX_ROLES)), db: Session = Depends(get_db)):
     st = select(Conversation).where(channels.visible(user))
     if view == "mine":

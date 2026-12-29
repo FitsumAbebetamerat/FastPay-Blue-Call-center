@@ -54,7 +54,8 @@ PAGES = {
     "/messages": {"agent", "supervisor", "manager", "compliance", "admin", "office"},  # 9.0 staff messaging
     "/meetings": {"agent", "supervisor", "manager", "compliance", "admin", "office"},  # 9.0 video calls and meetings
     "/self-service": {"agent", "supervisor", "manager", "compliance", "admin", "office"},  # 9.1 my schedule, leave, swaps, my quality
-    "/quality": {"supervisor", "manager", "admin", "auditor"},                                    # 9.1 evaluations, coaching, satisfaction   # 8.9 CRM: customers and cases              # 8.8 security centre (narrowed: telephony and security administrators)
+    "/quality": {"supervisor", "manager", "admin", "auditor"},
+    "/privacy": {"compliance", "admin", "auditor"},                                     # 9.2 data requests, holds, retention                                    # 9.1 evaluations, coaching, satisfaction   # 8.9 CRM: customers and cases              # 8.8 security centre (narrowed: telephony and security administrators)
 }
 COOKIE = "cc_session"
 
