@@ -30,6 +30,8 @@ sudo fastpay-blue admin <username> "<Full name>"
 The installer downloads whatever is missing (Python packages, nginx, PostgreSQL on servers) and builds Asterisk 24 from
 the source in `infra/asterisk/source`. `--letsencrypt` gets a free HTTPS certificate that renews by itself (the domain
 must point to the server and port 80 must be open); to use your own instead: `--cert fullchain.pem --key privkey.pem`.
+Without `--domain` the server starts on a placeholder address with a temporary certificate. Every HTTPS setting is in
+`/etc/fastpay-blue/https.env`; change it any time with `sudo fastpay-blue https` (see `INSTALL.md`).
 Details: `INSTALL.md`, Option A.
 
 ## Try it by hand (developers, no installer)

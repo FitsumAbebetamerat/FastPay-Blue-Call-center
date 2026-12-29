@@ -157,6 +157,14 @@ C = {
         "No transfers or changes are possible on this account.", ["The account was restricted, disabled or closed"],
         ["Follow the restricted-account script", "Don't tell the customer about any internal review; offer a case if they need help"], "Agent", ()),
     # ---------------- platform
+    "HTTPS-CERT": ("platform", "warning", "The website's certificate needs attention",
+        "Browsers warn staff, and WhatsApp (messages and calls) won't connect, while the certificate isn't trusted or is about to end.",
+        ["The server still uses the placeholder address and a temporary certificate", "The renewal didn't work (the domain no longer points here, or port 80 is closed)"],
+        ["IT: on the server run sudo fastpay-blue https --show", "To get a free trusted certificate: sudo fastpay-blue https --domain cc.yourdomain.com --letsencrypt"], "IT", ADMINS),
+    "HTTPS-EXPIRED": ("platform", "critical", "The website's certificate has expired",
+        "Browsers block FastCC for staff and WhatsApp stops delivering messages and calls.",
+        ["The renewal didn't work (the domain no longer points here, or port 80 is closed)", "Your own certificate wasn't replaced in time"],
+        ["IT: on the server run sudo fastpay-blue https --show, then sudo fastpay-blue https", "Log: /var/log/fastpay-blue/letsencrypt.log"], "IT", ADMINS),
     "PLATFORM-BUSY": ("platform", "warning", "FastCC was busy for a moment",
         "Another change was being saved at the same time, so this one wasn't. Nothing was lost.", ["Many changes at the same moment (on a laptop installation with the built-in database)"],
         ["Try again in a few seconds", "If it happens often, IT: move to the PostgreSQL database (installation guide, section 'Bigger sites')"], "You; IT if it repeats", ()),
@@ -366,6 +374,40 @@ def validation(errors: list) -> dict:
             "causes": [], "fixes": ["Correct the fields named and try again"], "who": "You", "detail": "", "ref": None, "message": msg}
 
 
+def https_state(cert_file: str | None = None, settings_file: str | None = None) -> tuple[str, str] | None:
+    """The server's web certificate: ("ok" | "temporary" | "ending" | "expired", detail). None on a laptop (no HTTPS)."""
+    import os
+    from pathlib import Path
+    from cryptography import x509
+    f = Path(cert_file or os.environ.get("CC_TLS_CERT", "/etc/fastpay-blue/tls/fullchain.pem"))
+    try:
+        cert = x509.load_pem_x509_certificate(f.read_bytes())
+    except (OSError, ValueError):
+        return None
+    conf = {}
+    try:
+        for line in Path(settings_file or f.parent.parent / "https.env").read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                conf[k.strip()] = v.strip()
+    except OSError:
+        pass
+    end = cert.not_valid_after_utc.replace(tzinfo=None)
+    days = (end - datetime.utcnow()).days
+    domain = conf.get("DOMAIN", "")
+    if end <= datetime.utcnow():
+        return "expired", f"ended {end:%d %b %Y %H:%M} UTC"
+    if cert.issuer == cert.subject or domain == "fastcc.local":
+        where = "the placeholder address fastcc.local" if domain == "fastcc.local" else (domain or "this server")
+        return "temporary", f"a temporary self-signed certificate for {where}"
+    renews = conf.get("CERT_SOURCE") == "letsencrypt"
+    # certbot renews with about a third of the lifetime left (30 days of 90): under a sixth means renewals are failing
+    life = (cert.not_valid_after_utc - cert.not_valid_before_utc).days
+    if days < (max(3, life // 6) if renews else 14):
+        return "ending", f"ends in {days} days ({end:%d %b %Y})" + ("; the automatic renewal hasn't worked" if renews else "")
+    return "ok", f"valid until {end:%d %b %Y}"
+
+
 def check_health(db: Session) -> dict:
     """Every minute (jobs): problems nobody would otherwise notice — a silent phone server, the AI stopped or out of budget."""
     from . import ai_safety, settings_store
@@ -381,6 +423,18 @@ def check_health(db: Session) -> dict:
             out["phone"] = "silent"
         else:
             resolve(db, "PHONE-SILENT")
+    https = https_state()
+    if https:
+        state, detail = https
+        if state == "expired":
+            record(db, "HTTPS-EXPIRED", detail)
+        else:
+            resolve(db, "HTTPS-EXPIRED")
+        if state in ("temporary", "ending"):
+            record(db, "HTTPS-CERT", detail)
+        else:
+            resolve(db, "HTTPS-CERT")
+        out["https"] = state
     a = ai_safety.cfg(db)
     if a.get("kill_switch"):
         record(db, "AI-STOPPED", "emergency stop is on (AI agent & safety)")

@@ -2,22 +2,38 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
-## 8.7.1 — Free HTTPS with Let's Encrypt (29 Dec 2026)
+## 8.7.1 — Free HTTPS with Let's Encrypt, every setting configurable (29 Dec 2026)
 
 **Free HTTPS certificate**
 - **One command:** `install --server --domain cc.yourdomain.com --letsencrypt` gets a free certificate from Let's Encrypt. WhatsApp needs a trusted certificate like this: Meta refuses plain http and self-signed certificates.
 - **WhatsApp calls:** add `--pbx-domain pbx.yourdomain.com`; one certificate covers both names and is also put in place for the phone server (port 5061).
-- **Already installed:** `sudo fastpay-blue https [--pbx-domain …]` adds it to a running server.
-- **Renews by itself:** checked twice a day and renewed 30 days before the end. nginx switches at once without interruption. The phone server reads its certificate only when it starts, so it restarts with the new one only when no call is up, between 01:00 and 05:00 (or by day once it has waited a week).
+- **Renews by itself:** checked twice a day, renewed when about a third of its life is left. nginx switches at once without interruption. The phone server reads its certificate only when it starts, so it restarts with the new one only when no call is up, inside a night-time window (or after waiting a week).
 - certbot runs in its own Python environment (`/opt/fastpay-blue/certbot`), so changes to Ubuntu's Python libraries can't break renewals.
-- `fastpay-blue status` shows the certificate's issuer and end date. If Let's Encrypt can't check the domain, the installer says why (the domain doesn't point here, or port 80 is closed) and continues with a temporary certificate.
-- The WhatsApp calls check and its help text now name the command.
+
+**Works without a domain, configurable later**
+- `install --server` without `--domain` now works: placeholder address `fastcc.local`, a temporary certificate, open by the server's IP meanwhile.
+- **Every HTTPS setting in one file:** `/etc/fastpay-blue/https.env`, written with working defaults and a note on each: web address, phone server name, certificate source (Let's Encrypt, your own, temporary), e-mail, Let's Encrypt service (production, staging or another ACME directory), key type, renewal times, phone restart window and longest wait, HSTS.
+- **`sudo fastpay-blue https`** applies the file. Options change one thing at a time: `--show`, `--domain`, `--pbx-domain` (`none` removes it), `--letsencrypt`, `--cert/--key`, `--self-signed`, `--staging/--production`, `--acme-server`, `--key-type`, `--hsts`, `--email`.
+- Every value is checked first, and nothing changes when a check or the new certificate fails. Examples: an IP address as the domain, a key that doesn't belong to the certificate, a domain not yet pointing here, a placeholder or private name sent to Let's Encrypt. The message says what to correct.
+- A new web address updates the phone settings shown to staff (and restarts only the web service, not calls).
+- Your own certificate is checked: readable, the key matches, not expired, and the name matches (a warning if not).
+- Switching from Let's Encrypt to your own or a temporary certificate stops the renewals, so they can't overwrite it.
+
+**In FastCC:** Admin › System issues raises "The website's certificate needs attention" while the certificate is temporary or ending without renewal, and "has expired" (critical) when it has. Each closes by itself when fixed. The WhatsApp calls check and its help text name the command.
 
 **Fixes**
 - `fastpay-blue update` on a server lost the domain when rewriting the nginx settings, and stopped. (Since 8.4.2.)
 - After `update`, the server message showed a wrong command.
 
-**Checked:** server install, certificate for two names against a local Let's Encrypt test server (Pebble), certificate served on 443 and 5061, forced renewal (web switched at once; phone server waited, then restarted when allowed), `update`, full test suite.
+**Checked:**
+- Server install with no domain (placeholder): opened by IP, System issue raised.
+- Moving to a real domain with Let's Encrypt (local test server, Pebble), for two names: the certificate was served on 443 and 5061, staff phone settings were updated, and the issue closed.
+- Changing the domain and key type: issued again at once.
+- Your own certificate, including the wrong key (refused, nothing changed); back to temporary.
+- Edits in the file (HSTS off, overnight window); bad values refused.
+- A domain that doesn't resolve: refused and the old settings kept.
+- Forced renewal: the web switched at once; the phone server waited, then restarted when allowed.
+- `update`, and the full test suite.
 
 **Not tested here:** the real Let's Encrypt service, which needs a public domain and server; the first real install will show it.
 

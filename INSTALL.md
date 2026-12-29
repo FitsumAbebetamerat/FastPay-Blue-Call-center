@@ -45,12 +45,45 @@ sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for th
 - Before installing, point the domain (a DNS "A" record) to the server's public address and open TCP 80 and 443.
 - For WhatsApp calls, also give the phone server a name and add it: `--pbx-domain pbx.yourdomain.com` (one certificate
   covers both names; open TCP 5061 too).
-- Renewal is automatic: checked twice a day, renewed 30 days before the end. The web server switches to the new
-  certificate at once; the phone server restarts with it only when no call is up, between 01:00 and 05:00.
-- On a server that is already installed: `sudo fastpay-blue https [--pbx-domain pbx.yourdomain.com]`.
-- `sudo fastpay-blue status` shows who issued the certificate and when it ends. Log: `/var/log/fastpay-blue/letsencrypt.log`.
-- To use your own certificate instead: `--cert /path/fullchain.pem --key /path/privkey.pem`. With neither, a temporary
-  self-signed certificate is made: browsers warn, and WhatsApp won't work with it.
+- Renewal is automatic: checked twice a day, renewed when about a third of its life is left (30 days of 90). The web
+  server switches to the new certificate at once; the phone server restarts with it only when no call is up, between
+  01:00 and 05:00 (or after waiting 7 days).
+- **No domain yet?** `install --server` on its own works: the placeholder address `fastcc.local` and a temporary
+  certificate. Open `https://<server IP>` meanwhile (the browser warns). Later:
+  `sudo fastpay-blue https --domain cc.yourdomain.com --letsencrypt`.
+- To use your own certificate instead: `--cert /path/fullchain.pem --key /path/privkey.pem`.
+
+**Changing HTTPS later.** Every setting is in `/etc/fastpay-blue/https.env`, with a note on each one:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DOMAIN` | `fastcc.local` (placeholder) | Web address staff open |
+| `PBX_DOMAIN` | empty | Phone server's name for WhatsApp calls |
+| `CERT_SOURCE` | `self-signed` | `letsencrypt`, `own` or `self-signed` |
+| `EMAIL` | empty | Let's Encrypt account notices (optional) |
+| `ACME_SERVER` | `production` | `production`, `staging` (trials) or another ACME directory URL |
+| `KEY_TYPE` | `ecdsa` | `ecdsa` or `rsa` |
+| `OWN_CERT`, `OWN_KEY` | empty | Your own certificate and key files |
+| `RENEW_HOURS`, `RENEW_MINUTE` | `4,16` and `23` | When renewal is checked |
+| `PBX_RESTART_FROM`, `PBX_RESTART_TO` | `1`, `5` | Hours when the phone server may restart for a new certificate (overnight if FROM > TO) |
+| `PBX_RESTART_MAX_WAIT_DAYS` | `7` | After this, it restarts at any hour (still never during a call) |
+| `HSTS` | `yes` | Tell browsers to use HTTPS only |
+
+Edit the file and run `sudo fastpay-blue https`, or use its options:
+
+```bash
+sudo fastpay-blue https --show                                   # settings and the certificates in use
+sudo fastpay-blue https --domain cc.yourdomain.com --letsencrypt # real domain, free certificate
+sudo fastpay-blue https --pbx-domain pbx.yourdomain.com          # add the phone server's name (none: remove it)
+sudo fastpay-blue https --cert /path/fullchain.pem --key /path/privkey.pem   # your own certificate
+sudo fastpay-blue https --self-signed                            # back to a temporary certificate
+sudo fastpay-blue https --staging | --production | --key-type rsa | --hsts no | --email it@yourdomain.com
+```
+
+Every value is checked first. If a check or the new certificate fails (say the domain doesn't point to the server
+yet), nothing changes and the message says why. A new web address also updates the phone settings shown to staff.
+FastCC raises **Admin › System issues** while the certificate is temporary, ending without renewal, or expired.
+Log: `/var/log/fastpay-blue/letsencrypt.log`.
 
 It installs PostgreSQL (database migrated with Alembic), nginx (HTTPS, HTTP/2, HSTS, http redirected), Asterisk 24 and
 all Python packages, writes settings with fresh secrets to `/etc/fastpay-blue/` (readable by root only) and creates no
