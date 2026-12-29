@@ -161,8 +161,12 @@ input[type=email]{background:var(--panel);border:1px solid var(--line);border-ra
         <label style="margin-top:12px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="dAll"> <span><b>Allow every country</b> (international E.164 to any destination, except blocked prefixes and destinations switched off below). Spend limits and budgets: Admin &amp; API setup › Calling policy.</span></label>
         <div class="row" style="margin-top:6px"><button class="ghost" id="dFraud" type="button">Add the usual fraud blocks (satellite, international premium)</button></div>
         <h3 style="margin:16px 0 6px;font-size:15px">Destinations</h3>
-        <div class="scroll"><table><thead><tr><th>Allowed</th><th>Prefix</th><th>Name</th><th>Carriers (failover order)</th><th></th></tr></thead><tbody id="dRows"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>Allowed</th><th>Prefix</th><th>Name</th><th>Trunk group</th><th>Carriers, in the order tried</th><th></th></tr></thead><tbody id="dRows"></tbody></table></div>
         <div class="row" style="margin-top:8px"><select id="dAddSel" aria-label="Country to add"></select><button class="ghost" id="dAdd">Add country</button></div>
+        <h3 style="margin:18px 0 6px;font-size:15px">Trunk groups</h3>
+        <p class="note">A named set of carriers and how calls are shared between them. Choose a group for a destination above; destinations without a group use every carrier that carries them, in the SIP trunks order. Inside a group, a carrier that fails or is full passes the call to the next.</p>
+        <div id="gRows"></div>
+        <div class="row" style="margin-top:8px"><button class="ghost" id="gAdd" type="button">Add a trunk group</button></div>
         <label class="f" style="margin-top:14px">Blocked prefixes <span class="hint">one per line, e.g. +1900 or +1876</span><textarea id="dBlocked" rows="4" spellcheck="false" style="width:100%;font:inherit;font-size:14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-sizing:border-box"></textarea></label>
         <div class="row" style="margin-top:10px"><button id="dSave">Save outbound dialing</button></div><div class="msgline" id="dMsg" role="status"></div>
         <h3 style="margin:18px 0 6px;font-size:15px">Check a number</h3><p class="note">Which carrier would carry a call, how the number is sent, or why it would be refused.</p>
@@ -504,11 +508,22 @@ const dRender=()=>{if(!DL)return;const cs=DL.countries;
  $('#dHome').innerHTML=Object.entries(cs).map(([k,c])=>`<option value="${k}" ${k===DL.home_country?'selected':''}>${esc(c.name)} (${esc(c.code)})</option>`).join('');
  $('#dMax').value=DL.max_outbound_calls;$('#dBlocked').value=DL.blocked_prefixes.join('\n');$('#dAll').checked=!!DL.all_countries;
  $('#dRows').innerHTML=DL.destinations.map((d,i)=>`<tr><td><input type="checkbox" data-dok="${i}" ${d.enabled?'checked':''} aria-label="Allow ${esc(d.name)}"></td><td><b>${esc(d.prefix)}</b></td><td><input data-dname="${i}" value="${esc(d.name)}" style="min-height:34px"></td>
+  <td><select data-dgrp="${i}" aria-label="Trunk group for ${esc(d.name)}" style="min-height:34px"><option value="">Every carrier that carries it</option>${(DL.trunk_groups||[]).map(g=>`<option value="${esc(g.id)}" ${g.id===d.group?'selected':''}>${esc(g.name)}</option>`).join('')}</select></td>
   <td>${d.trunks&&d.trunks.length?esc(d.trunks.join(' → ')):'<span class="bad">no carrier carries it</span>'}</td><td><button class="x" data-ddel="${i}">Remove</button></td></tr>`).join('');
+ $('#gRows').innerHTML=(DL.trunk_groups||[]).length?(DL.trunk_groups||[]).map((g,i)=>`<div class="card" style="margin:8px 0;padding:12px 14px" data-g="${i}"><div class="grid">
+  <label class="f">Name<input data-gname value="${esc(g.name)}" maxlength="40" placeholder="International"></label>
+  <label class="f">How calls are shared<select data-gstr>${Object.entries(DL.strategies).map(([k,v])=>`<option value="${k}" ${k===g.strategy?'selected':''}>${esc(v)}</option>`).join('')}</select></label></div>
+  <div style="margin-top:8px"><b style="font-size:13.5px">Carriers in this group</b> <span class="hint">ticked in the order they are tried</span><div class="row" style="flex-wrap:wrap;gap:6px 16px;margin-top:4px">
+  ${(()=>{const ord=[...g.trunks,...DL.all_trunks.map(t=>t.id).filter(x=>!g.trunks.includes(x))];return ord.map(id=>{const t=DL.all_trunks.find(x=>x.id===id);if(!t)return'';const k=g.trunks.indexOf(id);
+   return `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-gtr="${esc(id)}" ${k>=0?'checked':''}> ${k>=0?`<b>${k+1}.</b> `:''}${esc(t.name)}</label>`}).join('')})()}</div></div>
+  <div class="row" style="margin-top:8px"><button class="x" type="button" data-gdel="${i}">Remove group</button></div></div>`).join(''):'<p class="note" style="margin:0">No trunk groups yet.</p>';
  const have=new Set(DL.destinations.map(d=>d.prefix));
  $('#dAddSel').innerHTML=Object.entries(cs).filter(([k,c])=>!have.has(c.code)).map(([k,c])=>`<option value="${esc(c.code)}|${esc(c.name)}">${esc(c.name)} (${esc(c.code)})</option>`).join('')};
 const dRead=()=>({all_countries:$('#dAll').checked,home_country:$('#dHome').value,max_outbound_calls:+$('#dMax').value||0,blocked_prefixes:$('#dBlocked').value.split(/[\s,;]+/).filter(Boolean),
- destinations:DL.destinations.map((d,i)=>({prefix:d.prefix,name:(document.querySelector(`[data-dname="${i}"]`)||{}).value||d.name,enabled:!!(document.querySelector(`[data-dok="${i}"]`)||{}).checked}))});
+ destinations:DL.destinations.map((d,i)=>({prefix:d.prefix,name:(document.querySelector(`[data-dname="${i}"]`)||{}).value||d.name,enabled:!!(document.querySelector(`[data-dok="${i}"]`)||{}).checked,group:(document.querySelector(`[data-dgrp="${i}"]`)||{}).value||''})),
+ trunk_groups:gRead()});
+const gRead=()=>[...document.querySelectorAll('#gRows [data-g]')].map(el=>{const g=DL.trunk_groups[+el.dataset.g]||{};const on=[...el.querySelectorAll('[data-gtr]')].filter(x=>x.checked).map(x=>x.dataset.gtr);
+ const keep=g.trunks?g.trunks.filter(x=>on.includes(x)):[];return {id:g.id||'',name:el.querySelector('[data-gname]').value,strategy:el.querySelector('[data-gstr]').value,trunks:[...keep,...on.filter(x=>!keep.includes(x))]}});
 const dLoad=()=>api('/api/pbx/dialing').then(d=>{DL=d;dRender()});
 /* ---- 8.4.7 emergency calling ---- */
 let EM=null;
@@ -540,6 +555,8 @@ document.addEventListener('click',e=>{const b=e.target;if(!EM)return;
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.ef==='country'&&EM){const el=e.target.closest('[data-eloc]');const n=el.querySelector('[data-ef="numbers"]');n.value=(EM.national[e.target.value]||['112']).join(', ')}});
 
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!DL)return;
+ if(b.id==='gAdd'){DL={...DL,...dRead()};DL.trunk_groups.push({id:'',name:'',strategy:'order',trunks:DL.all_trunks.map(t=>t.id)});dRender();return}
+ if(b.dataset.gdel){DL={...DL,...dRead()};const g=DL.trunk_groups.splice(+b.dataset.gdel,1)[0];DL.destinations.forEach(d=>{if(g&&d.group===g.id)d.group=''});dRender();return}
  if(b.id==='dAdd'){const v=$('#dAddSel').value;if(!v)return;const [prefix,name]=v.split('|');DL={...DL,...dRead()};DL.destinations.push({prefix,name,enabled:true,trunks:[]});dRender();return}
  if(b.dataset.ddel){DL={...DL,...dRead()};DL.destinations.splice(+b.dataset.ddel,1);dRender();return}
  if(b.id==='dFraud'){const have=new Set($('#dBlocked').value.split(/[\s,;]+/).filter(Boolean));(DL.fraud_prefixes||[]).forEach(p=>have.add(p));$('#dBlocked').value=[...have].sort().join('\n');return}

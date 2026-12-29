@@ -53,7 +53,7 @@ def ingest_call_event(db: Session, ev: dict) -> Call:
         c = Call(external_id=ext, started_at=started, language=ev.get("language", "English"), queue=ev.get("queue", "CS-English"), intent=ev.get("intent", "Unknown"),
                  handled_by=ev.get("handled_by", "abandoned"), wait_s=0, handle_s=0)
         db.add(c)
-    for k in ("language", "queue", "intent", "handled_by", "disposition", "transcript", "summary", "service_line"):
+    for k in ("language", "queue", "intent", "handled_by", "disposition", "transcript", "summary", "service_line", "recording"):
         if ev.get(k) is not None:
             setattr(c, k, ev[k])
     for k in ("wait_s", "handle_s", "csat"):
@@ -64,6 +64,8 @@ def ingest_call_event(db: Session, ev: dict) -> Call:
     if ev.get("agent_username"):
         u = db.scalar(select(User).where(User.username == ev["agent_username"]))
         c.agent_id = u.id if u else None
+    if ev.get("caller_phone") and not c.caller:
+        c.caller = str(ev["caller_phone"])[:32]
     if ev.get("caller_phone") and not c.customer_id:
         cu = db.scalar(select(Customer).where(Customer.phone == ev["caller_phone"]))
         c.customer_id = cu.id if cu else None
@@ -186,6 +188,9 @@ def is_test_caller(cfg: dict, caller: str | None) -> bool:
     return len(digits) <= 6 or digits in tests or any(t and digits.endswith(t[-9:]) for t in tests if len(t) >= 9)
 
 
+REC_RE = re.compile(r"^\d{4}/\d{2}/\d{2}/[A-Za-z0-9._-]{1,100}\.(wav|WAV|mp3|ogg)$")
+
+
 def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
     """Turn the facts Asterisk knows at hang-up (sent by the [cc-report] hangup handler through FastAGI) into a call record.
     Keys: uniqueid, direction (in|out), caller, queue, member (e.g. PJSIP/1001), agent_ext, t0, qstart, holdtime, end,
@@ -208,6 +213,8 @@ def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
         talk = _int(d.get("answered"))
         ev.update(handled_by="human", queue="Outbound", intent=d.get("intent") or "Outbound call", wait_s=0, handle_s=talk,
                   disposition="answered" if talk else "no_answer")
+        if d.get("caller"):
+            ev["caller_phone"] = d["caller"]
     else:
         ai_used = str(d.get("ai_used") or "") == "1"
         hold = _int(d.get("holdtime"))
@@ -236,6 +243,9 @@ def ingest_pbx_hangup(db: Session, d: dict) -> Call | None:
             ev["caller_phone"] = d["caller"]
     if d.get("service"):
         ev["service_line"] = re.sub(r"[^A-Za-z0-9 &/().,'-]", "", d["service"])[:40]
+    rec = (d.get("recording") or "").strip()
+    if REC_RE.match(rec):                                # 8.6.3: the recording, so it can be played from the platform
+        ev["recording"] = rec
     if agent:
         ev["agent_username"] = agent.username
     existing = db.scalar(select(Call).where(Call.external_id == uid[:80]))

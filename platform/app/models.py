@@ -114,6 +114,9 @@ class Call(Tenanted, Base):
     summary: Mapped[str | None] = mapped_column(Text)
     transcript: Mapped[str | None] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(String(80), index=True)  # telephony unique id
+    caller: Mapped[str | None] = mapped_column(String(32))                 # 8.6.3: the caller's number (E.164), for finding a call
+    recording: Mapped[str | None] = mapped_column(String(160))            # 8.6.3: the call's recording on the phone server (YYYY/MM/DD/<id>.wav)
+    recording_purged_at: Mapped[datetime | None] = mapped_column(DateTime)  # deleted by the keep-recordings rule
     __table_args__ = (Index("ix_calls_time", "tenant_id", "started_at"),)
 
 

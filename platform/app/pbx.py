@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import logging
 import re
 from datetime import date, timedelta
 
@@ -19,6 +20,8 @@ from sqlalchemy.orm import Session
 
 from . import settings_store
 from .models import User
+
+log = logging.getLogger("cc_pbx")
 
 DEST_TYPES = ("ivr", "queue", "ring_group", "extension", "voicemail", "external", "message")
 STRATEGIES = {"ringall": "Ring everyone at once", "hunt": "One after another", "memoryhunt": "One after another, adding each"}
@@ -145,6 +148,28 @@ def check_dest(db: Session, d: dict, c: dict) -> dict:
     return {"type": t, "target": target}
 
 
+def _number_owner(db: Session, number: str) -> str | None:
+    """Another tenant on this phone server that already has this number (8.6.3). None when it's free."""
+    from . import db as dbm
+    from .models import Setting
+    me = dbm.tenant_of(db)
+    if not me:
+        return None
+    with dbm.system_session() as sdb:
+        for row in sdb.scalars(select(Setting).where(Setting.key == "pbx", Setting.tenant_id != me)):
+            if any(dialing_did_safe(x.get("number")) == number for x in (row.value or {}).get("numbers") or []):
+                return row.tenant_id
+    return None
+
+
+def dialing_did_safe(n):
+    from . import dialing
+    try:
+        return dialing.did(n)
+    except (ValueError, TypeError):
+        return n
+
+
 def check(db: Session, c: dict) -> dict:
     """Validate the whole PBX configuration; raises Invalid with a reason a person can act on."""
     exts = extensions(db)
@@ -215,6 +240,10 @@ def check(db: Session, c: dict) -> dict:
         if n["number"] in nums:
             raise Invalid(f"Number {n['number']} is listed twice")
         nums.add(n["number"])
+        other = _number_owner(db, n["number"])
+        if other:
+            raise Invalid(f"Number {n['number']} already belongs to another organisation on this phone server ({other}). "
+                          "One number can ring in one place only: remove it there first, or check the number with your carrier.")
         n["open"], n["closed"] = check_dest(db, n.get("open") or {"type": "ivr"}, c), check_dest(db, n.get("closed") or {"type": "ivr"}, c)
     def _bl(x):
         try:
@@ -670,6 +699,22 @@ def _merge(db: Session, parts: list[dict]) -> dict[str, str]:
                 pre.append(line)
             else:
                 chunks[cur].append(line)
+    if "cc-numbers" in chunks:                   # 8.6.3: one number rings in one place; a clash is reported, not silently lost
+        seen, keep, skip = set(), [], False
+        for line in chunks["cc-numbers"]:
+            m = re.match(r"^exten => ([+0-9]+),1,", line)
+            if m:
+                skip = m.group(1) in seen
+                seen.add(m.group(1))
+                if skip:
+                    log.warning("Number %s is set up in more than one organisation: only the first is used", m.group(1))
+                    from . import problems
+                    problems.record(db, "PBX-NUMBER-CLASH", f"{m.group(1)} is in more than one organisation's Phone system › Numbers", key=m.group(1))
+            elif not line.startswith(" same =>"):
+                skip = False
+            if not skip:
+                keep.append(line)
+        chunks["cc-numbers"] = keep
     dp = pre + [x for c in order for x in chunks[c]]
     any_trunks = sorted({e for p in parts for e in p["out_trunks"]})
     dp += [""] + trunks.global_dialplan(db) + [""] + emergency.call_context(any_trunks)

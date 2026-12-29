@@ -126,7 +126,10 @@ def _ai_after(db, vid):
     from .models import VoiceSession
     v = db.get(VoiceSession, vid) if vid else None
     if not v or v.status == "handover" or v.outcome in (None, "not_available"):
-        return {"AI_ROUTE": "human", "AI_QUEUE": (v.queue if v and v.queue else "CS-English"), "AI_PRIORITY": (v.priority if v else 5)}
+        out = {"AI_ROUTE": "human", "AI_QUEUE": (v.queue if v and v.queue else "CS-English"), "AI_PRIORITY": (v.priority if v else 5)}
+        if not v or v.outcome in (None, "not_available"):
+            out["CC_AI_USED"] = ""        # 8.6.3: the AI couldn't take the call, so reports count it as handled by a person
+        return out
     return {"AI_ROUTE": "end", "AI_QUEUE": "", "AI_PRIORITY": 0}
 
 
@@ -139,7 +142,9 @@ def _call_end(db, facts):
             talk = int(float(facts.get("talk") or facts.get("answered") or 0))
         except ValueError:
             talk = 0
-        ended(db, facts["uniqueid"], talk, facts.get("peer", ""))     # the call's cost, against the budgets
+        oc = ended(db, facts["uniqueid"], talk, facts.get("peer", ""))     # the call's cost, against the budgets
+        if oc and oc.number:
+            facts = {**facts, "caller": oc.number}       # 8.6.3: the number called, so the call can be found later
     from .models import LiveCall
     lc = db.get(LiveCall, (facts.get("uniqueid") or "")[:80])
     if lc and lc.caller and not facts.get("caller"):

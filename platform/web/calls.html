@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calls &amp; recordings · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=863">
+<style>
+.filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:end}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.filters .ck{flex-direction:row;align-items:center;gap:8px;color:var(--ink);padding-bottom:9px}
+.tbl td.when{white-space:nowrap}.tbl td .sub{display:block;font-size:12px;color:var(--mute)}
+.dir{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:13px;font-weight:700;background:var(--soft);color:var(--mute)}
+.dir.in{color:var(--brand);background:var(--tint)}
+.rec{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rec audio{height:34px;width:260px;max-width:100%}
+.rec .none{font-size:12.5px;color:var(--mute)}
+tr.playing td{background:var(--tint)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;font-size:13px;color:var(--mute)}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.setgrid fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0}.setgrid legend{font-weight:600;padding:0 4px;font-size:14px}
+.setgrid label.r{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Calls &amp; recordings</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#calls">Calls</a><a href="#settings" data-admin hidden>Recording settings</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Supervision and reports</div><h1 id="title">Calls</h1></div><div class="tools" id="tools"></div></div>
+ <main class="content">
+
+  <section data-view="calls">
+   <p class="lead" id="lead">Every call, newest first: who called, where it went, who answered, how long it took, and its recording. Times are in the system time zone.</p>
+   <div class="card">
+    <form class="filters" id="f">
+     <label>From<input type="date" name="day_from"></label>
+     <label>To<input type="date" name="day_to"></label>
+     <label>Number, customer or call ID<input name="q" placeholder="+251 91… or C-100231"></label>
+     <label data-lead>Agent<select name="agent"><option value="">Everyone</option></select></label>
+     <label>Queue<select name="queue"><option value="">All queues</option></select></label>
+     <label>Direction<select name="direction"><option value="">In and out</option><option value="inbound">Incoming</option><option value="outbound">Outgoing</option></select></label>
+     <label>Outcome<select name="outcome"><option value="">Any outcome</option></select></label>
+     <label class="ck"><input type="checkbox" name="recorded"> With a recording</label>
+     <button type="submit">Show calls</button>
+    </form>
+   </div>
+   <div class="kpis" id="kpis"></div>
+   <div class="card" style="padding:0"><div class="scroll"><table class="tbl" id="tbl">
+    <thead><tr><th></th><th>When</th><th>Caller / number</th><th>Queue</th><th>Outcome</th><th>Agent</th><th class="n">Wait</th><th class="n">Talk</th><th>Recording</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody></table></div></div>
+   <div class="pager" id="pager"></div>
+  </section>
+
+  <section data-view="settings">
+   <p class="lead">Who may listen to and download recordings, and how long they are kept. Every play and download is written to the audit log with the person and the call.</p>
+   <form class="card" id="sf">
+    <div class="setgrid">
+     <fieldset><legend>Listen</legend><div id="sl"></div><label class="r"><input type="checkbox" name="agents_hear_own"> Agents can listen to their own calls</label></fieldset>
+     <fieldset><legend>Download</legend><div id="sd"></div></fieldset>
+     <fieldset><legend>Keep recordings</legend><label class="r" style="flex-direction:column;align-items:flex-start">Days to keep (0 = for ever)<input type="number" name="keep_days" min="0" max="3650" style="width:140px"></label>
+      <p class="mute small" style="margin:6px 0 0">Older recordings are deleted automatically every 6 hours. Check your regulator's rule first: financial services often must keep recordings for several years.</p></fieldset>
+    </div>
+    <div class="savebar"><button type="submit">Save recording settings</button></div>
+   </form>
+  </section>
+ </main>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3200)};
+const me=(window.CC&&window.CC.user)||{};const role=me.role||'';
+const ROLES={supervisor:'Supervisors',manager:'Managers',admin:'Administrators',compliance:'Compliance officers'};
+const mmss=s=>s==null?'—':s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0');
+let S={page:1},R=null;
+const views=()=>{const v=(location.hash||'#calls').slice(1);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
+ $('#title').textContent=v==='settings'?'Recording settings':'Calls';document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+v?'page':'false'));if(v==='settings')loadSet()};
+window.addEventListener('hashchange',views);
+if(role==='admin')document.querySelectorAll('[data-admin]').forEach(x=>x.hidden=false);
+if(role==='agent'){document.querySelectorAll('[data-lead]').forEach(x=>x.hidden=true);$('#lead').textContent='Your calls, newest first, with their recordings if your administrator allows agents to listen to their own calls.'}
+const params=()=>{const f=new FormData($('#f')),p=new URLSearchParams();for(const [k,v] of f){if(v)p.set(k,v==='on'?'true':v)}p.set('page',S.page);return p};
+const kpis=r=>{const L=r.rows;if(!L.length){$('#kpis').innerHTML='';return}
+ const ans=L.filter(x=>x.handled_by!=='abandoned'),ab=L.length-ans.length,rec=L.filter(x=>x.recording==='ready').length;
+ const avg=a=>a.length?Math.round(a.reduce((s,x)=>s+(x||0),0)/a.length):0;
+ $('#kpis').innerHTML=[['Calls found',r.total],['On this page answered',ans.length],['Caller hung up waiting',ab],['Average wait',mmss(avg(L.map(x=>x.wait_s)))],['Average talk',mmss(avg(ans.map(x=>x.talk_s)))],['With a recording',rec]]
+  .map(([k,v])=>`<div class="kpi"><span>${k}</span><b>${esc(v)}</b></div>`).join('')};
+const recCell=x=>x.recording==='ready'?(x.can_play?`<div class="rec"><button class="sm ghost" data-play="${x.id}" aria-label="Play the recording">▶ Play</button>${R.can_download?`<a class="sm" href="/api/calls/${x.id}/recording?download=true" data-dl>Download</a>`:''}</div>`:'<span class="none">Recorded (no access)</span>')
+ :`<span class="none">${{none:'Not recorded',deleted:'Deleted (keep rule)',missing:'File not on this server'}[x.recording]||''}</span>`;
+const draw=()=>{const L=R.rows;
+ $('#rows').innerHTML=L.length?L.map(x=>`<tr data-id="${x.id}"><td><span class="dir ${x.direction==='inbound'?'in':''}" title="${x.direction==='inbound'?'Incoming':'Outgoing'}">${x.direction==='inbound'?'↓':'↑'}</span></td>
+  <td class="when">${esc(ccTime.dt(x.at))}<span class="sub">${esc(x.call_id||'')}</span></td>
+  <td>${esc(x.number||'—')}<span class="sub">${x.customer?esc(x.customer):''}${x.service?' · '+esc(x.service):''}</span></td>
+  <td>${esc(x.queue||'')}<span class="sub">${esc(x.language||'')}</span></td>
+  <td><span class="chip ${x.handled_by==='abandoned'?'warn':x.handled_by==='human'?'good':'plain'}">${esc(x.outcome)}</span>${x.wrap_up?`<span class="sub">${esc(x.wrap_up)}</span>`:''}</td>
+  <td>${esc(x.agent||'—')}</td><td class="n">${mmss(x.wait_s)}</td><td class="n">${x.handled_by==='abandoned'?'—':mmss(x.talk_s)}</td><td>${recCell(x)}</td></tr>`).join('')
+  :`<tr><td colspan="9" class="empty"><b>No calls match</b><br>Widen the dates or clear a filter.</td></tr>`;
+ $('#pager').innerHTML=R.pages>1?`<span>Page ${R.page} of ${R.pages} · ${R.total} calls</span><button class="ghost sm" data-pg="-1" ${R.page<=1?'disabled':''}>Newer</button><button class="ghost sm" data-pg="1" ${R.page>=R.pages?'disabled':''}>Older</button>`:`<span>${R.total} call${R.total===1?'':'s'}</span>`;
+ kpis(R)};
+const load=async()=>{try{R=await ccFetch('/api/calls?'+params());const f=$('#f');if(!f.day_from.value){f.day_from.value=R.from;f.day_to.value=R.to}draw()}catch(e){$('#rows').innerHTML=`<tr><td colspan="9" class="empty">${esc(e.message)}</td></tr>`}};
+$('#f').addEventListener('submit',e=>{e.preventDefault();S.page=1;load()});
+document.addEventListener('click',e=>{const pg=e.target.closest('[data-pg]');if(pg){S.page+=+pg.dataset.pg;load();return}
+ const pl=e.target.closest('[data-play]');if(pl){const id=pl.dataset.play,box=pl.parentElement;document.querySelectorAll('tr.playing').forEach(t=>t.classList.remove('playing'));document.querySelectorAll('.rec audio').forEach(a=>{a.pause();a.replaceWith(Object.assign(document.createElement('button'),{className:'sm ghost',textContent:'▶ Play',ariaLabel:'Play the recording'}))});
+  const a=document.createElement('audio');a.controls=true;a.autoplay=true;a.preload='none';a.src=`/api/calls/${id}/recording`;a.onerror=()=>toast('The recording could not be played: it may have been deleted or the file is not on this server.');
+  pl.replaceWith(a);box.closest('tr').classList.add('playing');document.querySelectorAll('.rec button:not([data-play])').forEach(b=>{const r=b.closest('tr');if(r)b.dataset.play=r.dataset.id})}});
+const loadFilters=()=>ccFetch('/api/calls/filters').then(F=>{const f=$('#f');f.agent.innerHTML+=F.agents.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');
+ f.queue.innerHTML+=F.queues.map(q=>`<option>${esc(q)}</option>`).join('');f.outcome.innerHTML+=Object.entries(F.outcomes).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}).catch(()=>{});
+/* settings (administrators) */
+const loadSet=async()=>{const s=await ccFetch('/api/recordings/settings'),f=$('#sf');
+ $('#sl').innerHTML=Object.entries(ROLES).map(([k,v])=>`<label class="r"><input type="checkbox" name="listen" value="${k}" ${s.listen_roles.includes(k)?'checked':''} ${k==='compliance'?'disabled checked':''}> ${v}</label>`).join('');
+ $('#sd').innerHTML=Object.entries(ROLES).map(([k,v])=>`<label class="r"><input type="checkbox" name="download" value="${k}" ${s.download_roles.includes(k)?'checked':''}> ${v}</label>`).join('');
+ f.agents_hear_own.checked=!!s.agents_hear_own;f.keep_days.value=s.keep_days};
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+ const v={listen_roles:[...f.querySelectorAll('[name=listen]:checked')].map(x=>x.value),download_roles:[...f.querySelectorAll('[name=download]:checked')].map(x=>x.value),agents_hear_own:f.agents_hear_own.checked,keep_days:+f.keep_days.value};
+ try{await ccFetch('/api/recordings/settings',{method:'POST',body:JSON.stringify({value:v})});toast('Recording settings saved')}catch(err){toast(err.message)}});
+const init=()=>{loadFilters();views();load()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

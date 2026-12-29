@@ -130,7 +130,8 @@ def validate(v: dict, trunks: list[dict]) -> dict:
             raise ValueError(f"Destination {p} is listed twice.")
         seen.add(p)
         c = country_of(p + "0000000")
-        out.append({"prefix": p, "name": (str(d.get("name") or "").strip() or (c[1] if c else p))[:60], "enabled": bool(d.get("enabled"))})
+        out.append({"prefix": p, "name": (str(d.get("name") or "").strip() or (c[1] if c else p))[:60], "enabled": bool(d.get("enabled")),
+                    "group": str(d.get("group") or "")[:30]})
     bl = []
     for b in v.get("blocked_prefixes") or []:
         raw = str(b).replace(" ", "")
@@ -145,8 +146,41 @@ def validate(v: dict, trunks: list[dict]) -> dict:
         raise ValueError("Most outside calls at once: a number (0 = no limit).")
     if not 0 <= mx <= 10000:
         raise ValueError("Most outside calls at once: 0 to 10000.")
+    groups = validate_groups(v.get("trunk_groups") or [], trunks)
+    ids = {g["id"] for g in groups}
+    for d in out:
+        if d["group"] and d["group"] not in ids:
+            raise ValueError(f"Destination {d['prefix']}: the trunk group no longer exists. Choose another group or 'Every carrier that carries it'.")
     return {"home_country": home, "destinations": sorted(out, key=lambda d: d["prefix"]), "blocked_prefixes": sorted(bl), "max_outbound_calls": mx,
-            "all_countries": bool(v.get("all_countries"))}
+            "all_countries": bool(v.get("all_countries")), "trunk_groups": groups}
+
+
+GROUP_STRATEGIES = {"order": "In order (failover): the first carrier, the next only if it fails",
+                    "round_robin": "Take turns: each call starts with the next carrier, then fails over",
+                    "least_busy": "Least busy first: the carrier with the fewest live calls, then fails over"}
+
+
+def validate_groups(groups: list, trunks: list[dict]) -> list[dict]:
+    """8.6.3 trunk groups: named sets of carriers with a strategy, chosen per destination (Outbound dialing)."""
+    known = {t["id"]: t for t in trunks}
+    out, seen = [], set()
+    for g in groups[:50]:
+        name = re.sub(r"[^A-Za-z0-9 &/().,'-]", "", str(g.get("name") or "")).strip()[:40]
+        if not name:
+            raise ValueError("Trunk group: give it a name, e.g. 'International' or 'Ethiopia local'.")
+        gid = re.sub(r"[^a-z0-9]+", "-", str(g.get("id") or name).lower()).strip("-")[:30] or "group"
+        if gid in seen:
+            raise ValueError(f"Trunk group '{name}' is listed twice.")
+        seen.add(gid)
+        st = g.get("strategy") or "order"
+        if st not in GROUP_STRATEGIES:
+            raise ValueError(f"Trunk group '{name}': choose how calls are shared ({', '.join(GROUP_STRATEGIES)}).")
+        members = [str(x) for x in g.get("trunks") or [] if str(x) in known]
+        members = list(dict.fromkeys(members))
+        if not members:
+            raise ValueError(f"Trunk group '{name}': tick at least one carrier.")
+        out.append({"id": gid, "name": name, "strategy": st, "trunks": members})
+    return out
 
 
 # International premium / satellite / shared-cost ranges: suggested blocks when every country is allowed (Outbound dialing).

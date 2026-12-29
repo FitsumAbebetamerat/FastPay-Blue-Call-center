@@ -76,7 +76,7 @@ def cc_daily(db: Session, p: dict, user: User):
     q = (select(d.label("day"), func.count(), func.sum(case((Call.handled_by == "human", 1), else_=0)), func.sum(case((Call.handled_by == "ai", 1), else_=0)),
                 func.sum(case((Call.handled_by == "ai_then_human", 1), else_=0)), func.sum(case((Call.handled_by == "abandoned", 1), else_=0)),
                 func.avg(case((Call.handled_by == "human", Call.wait_s))), func.avg(case((Call.handled_by != "abandoned", Call.handle_s))), func.avg(Call.csat))
-         .where(Call.started_at.between(fr, to)).group_by(d).order_by(d))
+         .where(Call.started_at.between(fr, to), Call.direction != "outbound", Call.is_test.is_not(True)).group_by(d).order_by(d))
     rows = []
     for day, n, h, ai, aih, ab, wait, aht, csat in db.execute(q):
         answered = n - ab
@@ -92,6 +92,67 @@ def cc_daily(db: Session, p: dict, user: User):
                         col("csat", "CSAT (1-5)", "num")],
             "rows": rows, "summary": {"Calls": tot, "AI containment %": pct(ai, tot - ab), "Abandon %": pct(ab, tot)},
             "chart": {"type": "line", "x": "day", "series": [["human", "People"], ["ai", "AI"], ["ai_then_human", "AI then person"], ["abandoned", "Abandoned"]]}}
+
+
+def _queue_sl(db: Session) -> dict:
+    from .pbx import cfg
+    try:
+        return {q["name"]: int(q.get("service_level_seconds") or 30) for q in cfg(db).get("queues") or []}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _inbound(db: Session, fr, to):
+    return db.scalars(select(Call).where(Call.started_at.between(fr, to), Call.direction != "outbound", Call.is_test.is_not(True)).limit(200000))
+
+
+def _stats(cs: list, sl_s) -> dict:
+    n = len(cs)
+    ab = sum(1 for c in cs if c.handled_by == "abandoned")
+    ppl = [c for c in cs if c.handled_by in ("human", "ai_then_human")]
+    ai = sum(1 for c in cs if c.handled_by == "ai")
+    in_sl = sum(1 for c in ppl if (c.wait_s or 0) <= sl_s(c))
+    talk = [c.handle_s or 0 for c in cs if c.handled_by != "abandoned"]
+    waits = [c.wait_s or 0 for c in ppl]
+    return {"offered": n, "answered": len(ppl), "ai": ai, "abandoned": ab, "abandon_rate": pct(ab, n),
+            "sl": pct(in_sl, len(ppl) + ab), "avg_wait_s": round(sum(waits) / len(waits)) if waits else 0, "max_wait_s": max([c.wait_s or 0 for c in cs], default=0),
+            "aht_s": round(sum(talk) / len(talk)) if talk else 0}
+
+
+QCOLS = [col("offered", "Calls offered", "int"), col("answered", "Answered by people", "int"), col("ai", "Handled by AI", "int"), col("abandoned", "Abandoned", "int"),
+         col("abandon_rate", "Abandon %", "pct"), col("sl", "Service level %", "pct"), col("avg_wait_s", "Avg wait (s)", "int"),
+         col("max_wait_s", "Longest wait (s)", "int"), col("aht_s", "Avg handle (s)", "int")]
+
+
+def cc_queues(db: Session, p: dict, user: User):
+    """8.6.3: each queue's offered, answered, abandoned and service level (answered by a person within the queue's target,
+    out of calls answered by people or abandoned)."""
+    fr, to = _range(p)
+    sls = _queue_sl(db)
+    by = {}
+    for c in _inbound(db, fr, to):
+        by.setdefault(c.queue or "-", []).append(c)
+    sl_of = lambda c: sls.get(c.queue, 30)  # noqa: E731
+    rows = [{"queue": q, "target_s": sls.get(q, 30), **_stats(cs, sl_of)} for q, cs in sorted(by.items())]
+    allc = [c for cs in by.values() for c in cs]
+    tot = _stats(allc, sl_of) if allc else {}
+    return {"columns": [col("queue", "Queue"), col("target_s", "Target (s)", "int")] + QCOLS, "rows": rows,
+            "summary": {"Calls offered": tot.get("offered", 0), "Service level %": tot.get("sl"), "Abandon %": tot.get("abandon_rate")},
+            "chart": {"type": "bar", "x": "queue", "series": [["answered", "Answered by people"], ["ai", "AI"], ["abandoned", "Abandoned"]]}}
+
+
+def cc_hourly(db: Session, p: dict, user: User):
+    """8.6.3: calls by hour of the day (system time zone) over the period: when customers call and when service suffers."""
+    fr, to = _range(p)
+    zone = _zone(p)
+    sls = _queue_sl(db)
+    by = {h: [] for h in range(24)}
+    for c in _inbound(db, fr, to):
+        by[to_local(c.started_at, zone).hour].append(c)
+    sl_of = lambda c: sls.get(c.queue, 30)  # noqa: E731
+    rows = [{"hour": f"{h:02d}:00-{h:02d}:59", **_stats(cs, sl_of)} for h, cs in by.items() if cs]
+    return {"columns": [col("hour", "Hour")] + QCOLS, "rows": rows, "summary": {"Busiest hour": max(rows, key=lambda r: r["offered"])["hour"] if rows else "-"},
+            "chart": {"type": "bar", "x": "hour", "series": [["offered", "Calls offered"], ["abandoned", "Abandoned"]]}}
 
 
 def cc_agents(db: Session, p: dict, user: User):
@@ -407,6 +468,8 @@ REPORTS: dict[str, Report] = {r.id: r for r in [
     Report("tickets", "Cases (tickets) and SLA", "Contact center", "Every case opened in the period, with its due time and whether the SLA was met.", MGMT | {"compliance"}, tickets),
     Report("outside_calls", "Outside calls and spend", "Contact center", "Outside calls with carrier, billed time and cost; refused and emergency calls.", {"manager", "admin"}, outside_calls),
     Report("cc_daily", "Daily calls and handling", "Contact center", "Calls per day: who handled them, AI containment, waiting, handle time, satisfaction.", MGMT, cc_daily),
+    Report("cc_queues", "Queues and service level", "Contact center", "Each queue: calls offered, answered, abandoned, service level against its target, waits and handle time.", MGMT, cc_queues),
+    Report("cc_hourly", "Calls by hour of day", "Contact center", "When customers call: calls, abandons, service level and waits for each hour of the day.", MGMT, cc_hourly),
     Report("cc_agents", "Agent performance", "Contact center", "Calls, handle time, first-time resolution and satisfaction per agent.", {"manager", "supervisor"}, cc_agents),
     Report("cc_language", "Calls by language", "Contact center", "Volume, AI share, waiting and abandonment per language.", MGMT, cc_language),
     Report("cc_intents", "Why customers call", "Contact center", "Call reasons, first-time resolution and how many the AI handled alone.", MGMT, cc_intents),

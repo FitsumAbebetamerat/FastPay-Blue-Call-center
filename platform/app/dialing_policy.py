@@ -289,9 +289,11 @@ def decide(db: Session, ext: str, raw: str, uniqueid: str = "", channel: str = "
                         max_s, cap_why = s, f"{'daily' if kind == 'day' else 'monthly'} budget for {label(lim)}"
         dest_trunks = [t for t in trunks.active(db) if t["outbound"] and trunks.carries(t, number)]
         dest = next((d for d in dialing.destinations(tel) if d["prefix"] == prefix), None)
-        order = (dest or {}).get("carriers") or []
-        if order:
-            dest_trunks.sort(key=lambda t: order.index(t["id"]) if t["id"] in order else len(order))
+        group = next((g for g in tel.get("trunk_groups") or [] if dest and g["id"] == dest.get("group")), None)
+        if group:                                            # 8.6.3: the destination's trunk group, shared by its strategy
+            dest_trunks = order_group(db, group, dest_trunks)
+            if not dest_trunks:
+                raise Refused(f"No carrier in the trunk group '{group['name']}' is enabled and carries this destination (Phone system > Outbound dialing).")
         if not dest_trunks:
             raise Refused("No carrier is set up for this destination (Phone system > SIP carriers).")
     except Refused as e:
@@ -312,6 +314,28 @@ def decide(db: Session, ext: str, raw: str, uniqueid: str = "", channel: str = "
         out[f"CC_OUT_CID_{i}"] = t["caller_id"] or ""
         out[f"CC_OUT_TRUNK_{i}"] = trunks.endpoint(t)
     return out
+
+
+def order_group(db: Session, group: dict, carrying: list[dict]) -> list[dict]:
+    """The group's carriers that carry this number, in the order this call tries them (8.6.3)."""
+    by_id = {t["id"]: t for t in carrying}
+    ts = [by_id[i] for i in group["trunks"] if i in by_id]
+    if len(ts) < 2:
+        return ts
+    if group["strategy"] == "round_robin":
+        rr = dict(settings_store.get(db, "trunk_rr") or {})
+        n = int(rr.get(group["id"], 0))
+        rr[group["id"]] = (n + 1) % 1000000
+        settings_store.put(db, "trunk_rr", rr, "system")
+        k = n % len(ts)
+        return ts[k:] + ts[:k]
+    if group["strategy"] == "least_busy":
+        live = {}
+        for (carrier,) in db.execute(select(OutboundCall.carrier).where(OutboundCall.status == "live",
+                                                                      OutboundCall.started_at >= datetime.utcnow() - timedelta(hours=4))):
+            live[carrier] = live.get(carrier, 0) + 1
+        return sorted(ts, key=lambda t: (live.get(t["name"], 0), ts.index(t)))
+    return ts
 
 
 def ended(db: Session, uniqueid: str, billsec: int, carrier: str = "", now: datetime | None = None) -> OutboundCall | None:

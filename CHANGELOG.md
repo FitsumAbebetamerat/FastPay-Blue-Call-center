@@ -2,6 +2,24 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.6.3 — Check of the core call centre, and what it found (29 Dec 2026)
+
+Checked end to end on the phone server with a simulated carrier: a customer's call through the carrier, the IVR (English, then "agent"), the queue and the agent's browser phone, with two-way audio; an agent's outside call through the carrier; a queue with nobody free; a break pausing the agent in every queue; recordings written for both calls. What was missing or wrong is fixed here.
+
+**Calls & recordings (new page, Supervision and reports).** Recordings were made on the phone server but couldn't be found or played in FastCC. Now:
+- Every call keeps its recording and the caller's number. Find calls by date, number, customer, call ID, agent, queue, direction and outcome; play the recording in the page; download it if your role may.
+- Who may listen and download is set under Recording settings (supervisors, managers, compliance and administrators listen by default; compliance always can; agents only their own calls, if allowed). Every play and download is in the audit log.
+- Keep recordings: the existing "recording retention" setting is now applied. Older recordings are deleted automatically (0 = keep for ever). Set it to your regulator's rule.
+- Managers, compliance and administrators see full numbers; others see them shortened.
+
+**Trunk groups.** Outbound calls could only use every carrier that carries a destination, in one order. Now named trunk groups (Phone system › Outbound dialing) share calls three ways: in order (failover), take turns (round robin) or least busy first, still failing over inside the group. Each destination can use a group; "Check a number" shows the group and order.
+
+**Reports.** New "Queues and service level" (offered, answered, abandoned, service level against each queue's target, average and longest wait, handle time) and "Calls by hour of day". The daily report no longer counts outgoing calls and staff test calls as customer calls.
+
+**Fixes.**
+- A call the AI couldn't take (no speech service) was counted as "AI, then a person": it now counts as answered by a person.
+- The same phone number in two organisations made the second one silently lose its calls: FastCC now refuses it on Phone system › Numbers and reports a clash found in the phone server's set-up under System issues.
+
 ## 8.6.2 — New name: FastCC (28 Dec 2026)
 
 **The product is now FastCC, Customer Contact Centre.** "Every Customer. Every Connection. Every Time." Powered by FastPay.

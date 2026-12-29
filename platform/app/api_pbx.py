@@ -304,7 +304,14 @@ def _dialing_state(db: Session) -> dict:
     dests = []
     for d in dialing.destinations(tel):
         dests.append({**d, "trunks": [t["name"] for t in ts if tk.carries(t, d["prefix"])]})
-    return {"home_country": tel.get("home_country") or "US", "destinations": dests, "blocked_prefixes": dialing.blocked(tel),
+    groups = tel.get("trunk_groups") or []
+    gname = {g["id"]: g for g in groups}
+    for d in dests:                                       # 8.6.3: a destination sent to a trunk group shows the group's order
+        g = gname.get(d.get("group") or "")
+        if g:
+            d["trunks"] = [t["name"] for i in g["trunks"] for t in ts if t["id"] == i and tk.carries(t, d["prefix"])]
+    return {"trunk_groups": groups, "all_trunks": [{"id": t["id"], "name": t["name"]} for t in ts], "strategies": dialing.GROUP_STRATEGIES,
+            "home_country": tel.get("home_country") or "US", "destinations": dests, "blocked_prefixes": dialing.blocked(tel),
             "max_outbound_calls": int(tel.get("max_outbound_calls") or 0), "all_countries": bool(tel.get("all_countries")),
             "fraud_prefixes": dialing.FRAUD_PREFIXES,
             "countries": {k: {"name": v[0], "code": "+" + v[1]} for k, v in dialing.COUNTRIES.items()}}
@@ -326,7 +333,7 @@ def put_dialing(request: Request, value: dict = Body(..., embed=True), user: Use
     on = lambda c: {d["prefix"] for d in dialing.destinations(c) if d["enabled"]}
     added, removed = sorted(on(new) - on(old)), sorted(on(old) - on(new))
     audit(db, user, "dialing_changed", "telephony", f"home {new['home_country']}; on: {', '.join(added) or '-'}; off: {', '.join(removed) or '-'}; "
-          f"blocked {len(new['blocked_prefixes'])}; max calls {new['max_outbound_calls']}", _ip(request))
+          f"blocked {len(new['blocked_prefixes'])}; max calls {new['max_outbound_calls']}; trunk groups {', '.join(g['name'] for g in new['trunk_groups']) or '-'}", _ip(request))
     db.commit()
     return _dialing_state(db)
 
@@ -345,12 +352,19 @@ def route_check(number: str, user: User = Depends(require("admin", "manager")), 
     except ValueError as e:
         return {"ok": False, "number": n, "country": co[1] if co else None, "detail": str(e)}
     ts = [t for t in tk.active(db) if t["outbound"] and tk.carries(t, n)]
+    dest = next((d for d in dialing.destinations(tel) if n.startswith(d["prefix"])), None)
+    group = next((g for g in tel.get("trunk_groups") or [] if dest and g["id"] == dest.get("group")), None)
+    if group:
+        ts = [t for i in group["trunks"] for t in ts if t["id"] == i]
+        if not ts:
+            return {"ok": False, "number": n, "country": co[1] if co else None, "detail": f"Allowed ({rule}), but no enabled carrier in the trunk group '{group['name']}' carries it."}
     if not ts:
         return {"ok": False, "number": n, "country": co[1] if co else None, "detail": f"Allowed ({rule}), but no enabled carrier carries it: add {rule} to a carrier's destinations."}
     st = settings_store.get(db, "pbx_status")
     return {"ok": True, "number": n, "country": co[1] if co else None, "rule": rule,
             "trunks": [{"name": t["name"], "status": tk.status_for(t, st)["text"], "sends": tk.render_number(t, n)} for t in ts],
-            "detail": f"{n} ({co[1] if co else 'unknown country'}) goes out through " + " → ".join(t["name"] for t in ts) + " (failover order)."}
+            "detail": f"{n} ({co[1] if co else 'unknown country'}) goes out through " + " → ".join(t["name"] for t in ts)
+                      + (f" (trunk group '{group['name']}': {dialing.GROUP_STRATEGIES[group['strategy']].split(':')[0].lower()})." if group else " (failover order).")}
 
 
 @trunk_router.post("/pbx/trunks/{tid}/test-call")
