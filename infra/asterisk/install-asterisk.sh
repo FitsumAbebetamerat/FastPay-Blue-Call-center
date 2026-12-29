@@ -229,8 +229,8 @@ import base64, hashlib, hmac, json, os, re, sys
 bundle = json.load(open(sys.argv[1])); stage = sys.argv[2]; secret = os.environ["PHONE_SECRET_VALUE"].encode()
 allowed = {"fastpay_pjsip.conf", "fastpay_globals.conf", "fastpay_queues.conf", "fastpay_dialplan.conf", "fastpay_voicemail.conf", "res_parking.conf",
            "fastpay_voicemail_tenants.conf", "fastpay_geolocation.conf"}
-def pw(ext):
-    mac = hmac.new(secret, f"fastpay-phone:{ext}".encode(), hashlib.sha256).digest()
+def pw(ext, version=None):   # 8.10: a replaced (revoked) password adds the extension's version
+    mac = hmac.new(secret, (f"fastpay-phone:{ext}" if not version else f"fastpay-phone:{ext}:{version}").encode(), hashlib.sha256).digest()
     return "".join(c for c in base64.b64encode(mac).decode() if c.isalnum())[:24]
 def unseal(blob):   # carrier passwords: same construction as the platform (app/trunks.py)
     ke = hmac.new(secret, b"fastpay-trunk-enc", hashlib.sha256).digest(); km = hmac.new(secret, b"fastpay-trunk-mac", hashlib.sha256).digest()
@@ -257,7 +257,7 @@ for name, text in bundle["files"].items():
         sys.exit(f"unexpected file {name}")
     if re.search(r"^\s*#(exec|include|tryinclude)", text, re.M):
         sys.exit(f"{name}: includes are not allowed in generated files")
-    text = re.sub(r"@@PW:(\d{4})@@", lambda m: pw(m.group(1)), text)
+    text = re.sub(r"@@PW:(\d{4})(?::(\d{1,6}))?@@", lambda m: pw(m.group(1), m.group(2)), text)
     text = re.sub(r"@@PIN:(\d{4})@@", lambda m: pin(m.group(1)), text)
     text = re.sub(r"@@SECRET:([A-Za-z0-9_-]+)@@", lambda m: unseal(m.group(1)), text)
     text = re.sub(r"@@ENV:([A-Z_]+)@@", lambda m: env(m.group(1)), text)

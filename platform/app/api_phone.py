@@ -23,11 +23,21 @@ def _ip(request: Request) -> str | None:
 
 @router.get("/phone/me")
 def my_phone(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    cfg = phone.browser_config(db, user)
+    import re
+    import secrets
+    from fastapi.responses import JSONResponse
+    key = request.cookies.get("cc_dev", "")            # 8.10: this browser, for device approval and revocation
+    new = not re.fullmatch(r"[0-9a-f]{32}", key)
+    if new:
+        key = secrets.token_hex(16)
+    cfg = phone.browser_config(db, user, {"key": key, "ip": _ip(request), "agent": request.headers.get("user-agent", "")[:300]})
     if cfg.get("password"):
         audit(db, user, "phone_signin", cfg["extension"], "browser phone settings issued", _ip(request))
-        db.commit()
-    return cfg
+    db.commit()
+    resp = JSONResponse(cfg)
+    if new:
+        resp.set_cookie("cc_dev", key, httponly=True, samesite="strict", secure=request.url.scheme == "https", max_age=400 * 86400, path="/api/phone")
+    return resp
 
 
 @router.get("/phone/auth", include_in_schema=False)

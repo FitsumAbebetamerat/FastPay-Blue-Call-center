@@ -242,6 +242,20 @@ def decide(db: Session, ext: str, raw: str, uniqueid: str = "", channel: str = "
     try:
         if c is None:
             raise Refused("This phone isn't a staff phone.")
+        if user is not None:                      # 8.10: the extension's own permission for outside calls
+            from . import extmgr
+            xe = extmgr.for_user(db, user, create=False)
+            xs, xl, _ = extmgr.effective(xe)
+            if not xs["voice_external"] or xl["outside_calls"] == "none":
+                raise Refused("Your extension can't call outside numbers. Ask a telephony administrator.")
+            if xl["outside_calls"] == "national":
+                home = (tel.get("home_country") or "US").upper()
+                try:
+                    hc = dialing.country_of(dialing.e164(raw, home))
+                except ValueError:
+                    hc = None
+                if hc and hc[0] != home:
+                    raise Refused("Your extension can only call numbers in this country.")
         if not raw or len(raw) > 24:
             raise Refused("Not a phone number.")
         try:

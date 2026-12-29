@@ -37,10 +37,11 @@ def configured() -> bool:
     return len(secret()) >= 16
 
 
-def sip_password(ext: str) -> str:
+def sip_password(ext: str, version: int = 0) -> str:
     """24 letters and digits. install-asterisk.sh computes the same value:
-    printf 'fastpay-phone:%s' EXT | openssl dgst -sha256 -hmac SECRET -binary | base64 | tr -dc 'A-Za-z0-9' | head -c 24"""
-    mac = hmac.new(secret().encode(), f"fastpay-phone:{ext}".encode(), hashlib.sha256).digest()
+    printf 'fastpay-phone:%s' EXT | openssl dgst -sha256 -hmac SECRET -binary | base64 | tr -dc 'A-Za-z0-9' | head -c 24
+    8.10: after the password is replaced (revoked) the extension's version is added: fastpay-phone:EXT:VERSION."""
+    mac = hmac.new(secret().encode(), (f"fastpay-phone:{ext}" if not version else f"fastpay-phone:{ext}:{version}").encode(), hashlib.sha256).digest()
     return "".join(c for c in base64.b64encode(mac).decode() if c.isalnum())[:24]
 
 
@@ -74,24 +75,47 @@ def directory(db: Session) -> list[dict]:
     for u in db.scalars(select(User).where(User.active.is_(True), User.role.in_(PHONE_ROLES)).order_by(User.id)):
         if not has_phone(u):
             continue
+        from . import extmgr
+        if not extmgr.active(extmgr.for_user(db, u, create=False)):
+            continue
         rows.append({"extension": extension(db, u), "name": "".join(c for c in u.full_name if c.isalnum() or c in " .'-")[:40] or u.username,
                      "role": "supervisor" if u.role in SUPERVISE else "agent", "queues": queues_for_db(db, u), "phone": u.phone_type or "browser"})
     return rows
 
 
-def browser_config(db: Session, user: User) -> dict:
-    """Everything the browser phone needs to sign in. Only for the signed-in user, only for browser phones."""
+def browser_config(db: Session, user: User, device: dict | None = None) -> dict:
+    """Everything the browser phone needs to sign in. Only for the signed-in user, only for browser phones.
+    device (8.10): {"key", "ip", "agent"} of this browser, for device approval, revocation and allowed networks."""
+    from . import extmgr
     base = {"extension": extension(db, user), "phone_type": user.phone_type or "browser", "can_supervise": user.role in SUPERVISE,
             "name": user.full_name}
     if not has_phone(user):
         return {**base, "mode": "none", "reason": "Your role has no phone." if user.role not in PHONE_ROLES else "Your phone is switched off in Staff & access."}
+    e = extmgr.for_user(db, user)
+    s, lim, _ = extmgr.effective(e)
+    if not extmgr.active(e):
+        return {**base, "mode": "none", "reason": "Your extension is switched off. Ask a telephony administrator."}
+    if not s["voice_internal"]:
+        return {**base, "mode": "none", "reason": "Calls are switched off for your extension."}
+    base["video"] = bool(s["video"])
+    if (user.phone_type or "browser") == "browser":
+        if not s["browser_phone"]:
+            return {**base, "mode": "none", "reason": "The browser phone is switched off for your extension: use your desk phone."}
+        if device is not None:
+            if not extmgr.ip_allowed(lim, device.get("ip")):
+                return {**base, "mode": "none", "reason": "Your extension can only be used from the office network."}
+            d = extmgr.browser_device(db, e, base["extension"], device["key"], device.get("ip"), device.get("agent", ""))
+            if d.status == "pending":
+                return {**base, "mode": "none", "reason": "This browser is new for your extension and waits for an administrator's approval (Phone system › Extensions)."}
+            if d.status == "revoked":
+                return {**base, "mode": "none", "reason": "This browser was removed from your extension. Ask a telephony administrator."}
     if not configured():
         return {**base, "mode": "practice", "reason": "FastCC isn't connected yet (CC_PHONE_SECRET is not set). Calls are practice only."}
     if (user.phone_type or "browser") != "browser":
         return {**base, "mode": "desk", "reason": "You use a desk phone or softphone. Calls ring there; this page still shows who is calling."}
     ice = [s.strip() for s in os.environ.get("CC_PHONE_STUN", "").split(",") if s.strip()]
     return {**base, "mode": "browser", "ws_url": os.environ.get("CC_PHONE_WS", "/phone/ws"), "sip_domain": os.environ.get("CC_PHONE_DOMAIN", "fastpay-blue"),
-            "password": sip_password(base["extension"]), "ice_servers": [{"urls": s} for s in ice]}
+            "password": sip_password(base["extension"], (e.cred_version or 0) if e else 0), "ice_servers": [{"urls": s} for s in ice]}
 
 
 # ------------------------------------------------------------------ live calls (dialplan events)

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extensions · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=8100">
+<style>
+.filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:end}
+.filters label,.f label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.tbl td .sub{display:block;font-size:12px;color:var(--mute)}tr[data-id]{cursor:pointer}tr[data-id]:hover td{background:var(--soft)}
+.chip{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--soft)}.chip.off{background:#fdecea;color:#b42318}.chip.warn{background:#fff4e0;color:#8a5300}
+dialog.dw{width:min(900px,100vw)}#dB{display:block}#dB>*+*{margin-top:14px}
+.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 16px}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 16px}
+.sw label{display:flex;gap:8px;align-items:flex-start;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.sw label small{display:block;color:var(--mute);font-size:12px}
+.prow{display:grid;grid-template-columns:200px 1fr auto;gap:8px;margin:6px 0}
+.drawer form.row,.row{display:flex;flex-direction:row;height:auto;gap:8px;flex-wrap:wrap;align-items:end}.row label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+h3{margin:0 0 8px}.ro{font-size:12.5px;color:var(--mute);background:var(--soft);border-radius:8px;padding:8px 10px}
+.diff td{font-size:13px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Extensions</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#list">Extensions</a><a href="#templates">Templates</a><a href="#import" data-edit hidden>Import and export</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Administration</div><h1 id="title">Extensions</h1></div><div class="tools"><button id="bNew" data-edit hidden>New number</button></div></div>
+ <main class="content">
+  <section data-view="list">
+   <p class="lead">Every internal number and what it may do. Turning one service off never removes the extension or its other services; every change is kept as a version you can compare and restore. The phone system picks changes up within a minute.</p>
+   <div class="card"><form class="filters" id="ff"><label>Search<input name="q" placeholder="number, name, department, location"></label>
+    <label>Category<select name="category"><option value="">All</option></select></label><label>Status<select name="status"><option value="">All</option><option value="active">Active</option><option value="disabled">Switched off</option></select></label></form></div>
+   <div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Number</th><th>Name</th><th>Category</th><th>Department</th><th>Services off</th><th>Status</th><th>Version</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div></div>
+  </section>
+  <section data-view="templates">
+   <p class="lead">A template holds services, limits and parameters. Save one from any extension, then apply it to chosen extensions or to a whole category or department. Each extension is checked on its own.</p>
+   <div class="card" id="tl"></div>
+  </section>
+  <section data-view="import">
+   <p class="lead">Export every extension as a spreadsheet file, change it, and import it back. Import checks every line first and changes nothing if any line is wrong. Staff extensions are created in Staff &amp; access, not from a file.</p>
+   <div class="card"><div class="row"><a class="btn" href="/api/extensions.csv">Export (CSV)</a></div>
+    <form class="row" id="imf" style="margin-top:14px"><label>CSV file<input type="file" name="file" accept=".csv,text/csv" required></label><button class="ghost" name="check" value="1">Check</button><button name="apply" value="1">Import</button></form>
+    <div id="imo" style="margin-top:10px"></div></div>
+  </section>
+ </main>
+</div>
+</div>
+<dialog class="drawer dw" id="d" aria-labelledby="dT"><div class="dh"><div><h2 id="dT">Extension</h2><div class="mute small" id="dS"></div></div><button class="ghost" id="dX">Close</button></div><div class="db" id="dB"></div></dialog>
+<dialog class="drawer dw" id="nd" aria-labelledby="ndT"><div class="dh"><h2 id="ndT">New number</h2><button class="ghost" id="ndX">Close</button></div>
+ <form class="db f" id="nf" style="display:grid;height:auto"><label>Kind<select name="category"><option value="department">Department line (rings several people)</option><option value="reception">Reception</option><option value="conference_room">Conference room</option><option value="virtual">Virtual number (forwards)</option></select></label>
+  <label>Number<input name="number" required pattern="[1-9][0-9]{2,5}" placeholder="2001"></label><label>Name<input name="name" required maxlength="80"></label>
+  <label data-tg>Rings / forwards to (extensions or a number, space-separated)<input name="targets" placeholder="1012 1013"></label>
+  <label>Department<input name="department" maxlength="60"></label><label>Location<input name="location" maxlength="60"></label>
+  <label>Template<select name="template_id"><option value="">None</option></select></label>
+  <div class="savebar" style="grid-column:1/-1"><button>Create</button><span id="nm" class="small"></span></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),4000)};
+const dt=s=>s?(window.ccTime&&ccTime.dt?ccTime.dt(s):s.replace('T',' ')):'–';
+let L=null,X=null;
+const views=()=>{const v=(location.hash||'#list').slice(1);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));$('#title').textContent={list:'Extensions',templates:'Templates',import:'Import and export'}[v]||'Extensions';if(v==='templates')drawT()};
+window.addEventListener('hashchange',views);
+const load=async()=>{const f=$('#ff'),q=new URLSearchParams([...new FormData(f)].filter(([,v])=>v));
+ try{L=await ccFetch('/api/extensions?'+q)}catch(e){$('#rows').innerHTML=`<tr><td colspan="7" class="empty bad">${esc(e.message)}</td></tr>`;return}
+ document.querySelectorAll('[data-edit]').forEach(x=>x.hidden=!L.can_edit);
+ if(f.category.options.length<2)f.category.innerHTML+=Object.entries(L.categories).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
+ $('#nf').template_id.innerHTML='<option value="">None</option>'+L.templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+ $('#rows').innerHTML=L.extensions.length?L.extensions.map(e=>{const off=Object.entries(e.services).filter(([,v])=>!v).map(([k])=>k.replace(/_/g,' '));
+  return `<tr data-id="${e.id}"><td><b>${esc(e.number)}</b></td><td>${esc(e.name)}${e.user?`<span class="sub">${esc(e.user.username)} · ${esc(e.user.phone)} phone</span>`:''}</td><td>${esc(e.category_label)}</td><td>${esc(e.department||'–')}</td>
+   <td class="small">${off.length?esc(off.join(', ')):'–'}</td><td>${e.active?'Active':'<span class="chip off">Switched off</span>'}${e.devices_waiting?` <span class="chip warn">${e.devices_waiting} device waiting</span>`:''}</td><td>v${e.version}</td></tr>`}).join(''):'<tr><td colspan="7" class="empty">None.</td></tr>'};
+$('#ff').addEventListener('input',()=>{clearTimeout(load._t);load._t=setTimeout(load,250)});
+document.addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr)openX(+tr.dataset.id)});
+const openX=async id=>{try{X=await ccFetch('/api/extensions/'+id)}catch(err){toast(err.message);return}drawX();if(!$('#d').open)$('#d').showModal()};
+const drawX=()=>{const e=X,ed=L.can_edit,dis=ed?'':'disabled';$('#dT').textContent=`${e.number} · ${e.name}`;$('#dS').textContent=`${e.category_label} · version ${e.version} · changed ${dt(e.updated_at)} by ${e.updated_by||'–'}`;
+ const lim=e.limits;
+ $('#dB').innerHTML=`<form id="xf"><h3>Details</h3><div class="f"><label>Name<input name="name" value="${esc(e.name)}" ${dis}></label><label>Department<input name="department" value="${esc(e.department||'')}" ${dis}></label>
+   <label>Designation<input name="designation" value="${esc(e.designation||'')}" ${dis}></label><label>Location<input name="location" value="${esc(e.location||'')}" ${dis}></label>
+   <label>Status<select name="status" ${dis}><option value="active" ${e.status==='active'?'selected':''}>Active</option><option value="disabled" ${e.status==='disabled'?'selected':''}>Switched off</option></select></label>
+   <label>Valid until (temporary)<input type="datetime-local" name="valid_until" value="${esc((e.valid_until||'').slice(0,16))}" ${dis}></label>
+   ${e.category==='department'||e.category==='reception'||e.category==='virtual'?`<label style="grid-column:1/-1">${e.category==='virtual'?'Forwards to':'Rings'}<input name="targets" value="${esc(e.targets.join(' '))}" ${dis}></label>`:''}
+   <label style="grid-column:1/-1">Notes<input name="notes" value="${esc(e.notes||'')}" maxlength="300" ${dis}></label></div>
+  <h3 style="margin-top:16px">Services</h3><div class="sw">${Object.entries(L.services).map(([k,d])=>`<label><input type="checkbox" data-s="${k}" ${e.services[k]?'checked':''} ${dis}><span>${esc(k.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()))}<small>${esc(d)}</small></span></label>`).join('')}</div>
+  <h3 style="margin-top:16px">Limits and security</h3><div class="f"><label>Phones at the same time<input type="number" min="1" max="5" name="max_devices" value="${lim.max_devices}" ${dis}></label>
+   <label>Outside calls<select name="outside_calls" ${dis}>${['none','national','international'].map(o=>`<option ${o===lim.outside_calls?'selected':''}>${o}</option>`).join('')}</select></label>
+   <label>Voice encryption<select name="encryption" ${dis}><option value="required" ${lim.encryption==='required'?'selected':''}>Required</option><option value="optional" ${lim.encryption==='optional'?'selected':''}>Optional (old desk phones)</option></select></label>
+   <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="device_approval" ${lim.device_approval?'checked':''} ${dis}> New browsers need approval</label>
+   <label style="grid-column:1/-1">Only from these networks (addresses or ranges; empty: anywhere)<input name="allowed_networks" value="${esc((lim.allowed_networks||[]).join(' '))}" placeholder="10.20.0.0/16 196.188.10.5" ${dis}></label></div>
+  <h3 style="margin-top:16px">Extra phone-system parameters</h3><p class="small mute" style="margin:0 0 6px">Add or remove one at a time; removing one changes nothing else.</p><div id="prs">${Object.entries(e.params).map(([k,v])=>`<div class="prow"><b>${esc(k)}</b><input data-pv="${esc(k)}" value="${esc(v)}" ${dis}>${ed?`<button type="button" class="ghost" data-prm="${esc(k)}">Remove</button>`:''}</div>`).join('')||'<p class="mute small">None.</p>'}</div>
+  ${ed?`<div class="row"><label>Parameter<select id="pk">${L.params.filter(p=>!(p in e.params)).map(p=>`<option>${p}</option>`).join('')}</select></label><label>Value<input id="pvv"></label><button type="button" class="ghost" id="padd">Add</button></div>`:''}
+  ${ed?`<div class="savebar"><label style="flex:1;display:flex;flex-direction:column;font-size:13px;color:var(--mute)">Why (kept with the version)<input name="reason" maxlength="200"></label><button>Save changes</button></div>`:''}</form>
+  <div><h3>Devices</h3>${e.devices.length?`<table class="tbl"><thead><tr><th>Device</th><th>Status</th><th>Address</th><th>Last seen</th><th></th></tr></thead><tbody>${e.devices.map(d=>`<tr><td>${esc(d.label||d.kind)}<span class="sub">${esc(d.kind)} · first ${esc(dt(d.first_seen))}</span></td><td>${d.status==='pending'?'<span class="chip warn">waiting</span>':d.status==='revoked'?'<span class="chip off">removed</span>':'approved'}</td><td>${esc(d.last_ip||'')}</td><td>${esc(dt(d.last_seen))}</td><td>${ed?(d.status!=='approved'?`<button class="ghost" data-dev="${d.id}" data-a="approve">Approve</button>`:'')+(d.status!=='revoked'?`<button class="ghost" data-dev="${d.id}" data-a="revoke">Remove</button>`:''):''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute small">No browser has signed in yet.</p>'}
+   ${e.user&&ed?`<div class="row" style="margin-top:8px"><label style="flex:1">Reason<input id="rvr" maxlength="200" placeholder="lost phone, staff left the team…"></label><button class="ghost" id="rv">Replace the phone password</button></div><p class="small mute">Cuts off every phone using the old password within a minute (password replaced ${e.credentials_replaced}×).</p>`:''}</div>
+  <div><h3>Versions</h3><table class="tbl"><thead><tr><th>Version</th><th>When</th><th>Who</th><th>What</th><th></th></tr></thead><tbody>${e.versions.map(v=>`<tr><td>v${v.version}</td><td>${esc(dt(v.at))}</td><td>${esc(v.by)}</td><td>${esc(v.reason||'')}</td><td>${v.version!==e.version?`<button class="ghost" data-cmp="${v.version}">Compare with now</button>${ed?` <button class="ghost" data-rst="${v.version}">Restore</button>`:''}`:'<span class="mute small">current</span>'}</td></tr>`).join('')}</tbody></table><div id="cmp"></div></div>
+  ${ed?`<div><h3>Reuse</h3><div class="row"><label>Save as template<input id="tn" placeholder="Agents, day shift"></label><button class="ghost" id="tsave">Save</button><label>Copy services to extensions<input id="cpn" placeholder="1012 1013"></label><button class="ghost" id="cpy">Copy</button></div></div>`:''}`};
+document.addEventListener('submit',async ev=>{if(ev.target.id!=='xf')return;ev.preventDefault();const f=ev.target,e=X,v={};
+ ['name','department','designation','location','status','notes'].forEach(k=>{if(f[k]&&f[k].value!==(e[k]??''))v[k]=f[k].value});
+ const vu=f.valid_until.value;if(vu!==(e.valid_until||'').slice(0,16))v.valid_until=vu||null;
+ if(f.targets&&f.targets.value!==e.targets.join(' '))v.targets=f.targets.value.split(/\s+/).filter(Boolean);
+ const sv={};document.querySelectorAll('[data-s]').forEach(i=>{if(i.checked!==!!e.services[i.dataset.s])sv[i.dataset.s]=i.checked});if(Object.keys(sv).length)v.services=sv;
+ const lm={max_devices:+f.max_devices.value,outside_calls:f.outside_calls.value,encryption:f.encryption.value,device_approval:f.device_approval.checked,allowed_networks:f.allowed_networks.value};
+ if(lm.max_devices!==e.limits.max_devices||lm.outside_calls!==e.limits.outside_calls||lm.encryption!==e.limits.encryption||lm.device_approval!==!!e.limits.device_approval||lm.allowed_networks.trim()!==(e.limits.allowed_networks||[]).join(' '))v.limits=lm;
+ const pv={};document.querySelectorAll('[data-pv]').forEach(i=>{if(i.value!==e.params[i.dataset.pv])pv[i.dataset.pv]=i.value});if(Object.keys(pv).length)v.params=pv;
+ if(!Object.keys(v).length){toast('Nothing changed');return}
+ try{const r=await ccFetch('/api/extensions/'+e.id,{method:'POST',body:JSON.stringify({value:v,reason:f.reason.value})});toast(r.changed.length?'Saved: '+r.changed.join(', '):'Nothing changed');openX(e.id);load()}catch(err){toast(err.message)}});
+const one=async(v,msg)=>{try{const r=await ccFetch('/api/extensions/'+X.id,{method:'POST',body:JSON.stringify({value:v})});toast(msg+(r.changed.length?'':' (no change)'));openX(X.id);load()}catch(err){toast(err.message)}};
+document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b||!X)return;
+ if(b.dataset.prm){one({params:{[b.dataset.prm]:''}},`Removed ${b.dataset.prm}`)}
+ if(b.id==='padd'){one({params:{[$('#pk').value]:$('#pvv').value}},`Added ${$('#pk').value}`)}
+ if(b.dataset.cmp){const r=await ccFetch(`/api/extensions/${X.id}/compare?a=${b.dataset.cmp}&b=${X.version}`);$('#cmp').innerHTML=r.differences.length?`<table class="tbl diff"><thead><tr><th>Setting</th><th>v${r.a}</th><th>Now (v${r.b})</th></tr></thead><tbody>${r.differences.map(d=>`<tr><td>${esc(d.field)}</td><td>${esc(JSON.stringify(d.from))}</td><td>${esc(JSON.stringify(d.to))}</td></tr>`).join('')}</tbody></table>`:'<p class="mute small">Same as now.</p>'}
+ if(b.dataset.rst){try{const r=await ccFetch(`/api/extensions/${X.id}/restore`,{method:'POST',body:JSON.stringify({version:+b.dataset.rst})});toast(`Version ${b.dataset.rst} restored (${r.changed.join(', ')||'no difference'})`);openX(X.id);load()}catch(err){toast(err.message)}}
+ if(b.dataset.dev){try{await ccFetch('/api/extensions/devices/'+b.dataset.dev,{method:'POST',body:JSON.stringify({action:b.dataset.a})});openX(X.id);load()}catch(err){toast(err.message)}}
+ if(b.id==='rv'){const why=$('#rvr').value.trim();if(why.length<5){toast('Give a reason (at least 5 characters)');return}try{const r=await ccFetch(`/api/extensions/${X.id}/revoke-password`,{method:'POST',body:JSON.stringify({reason:why})});toast(r.message);openX(X.id)}catch(err){toast(err.message)}}
+ if(b.id==='tsave'){try{await ccFetch('/api/extensions/templates',{method:'POST',body:JSON.stringify({from_id:X.id,name:$('#tn').value})});toast('Template saved');load()}catch(err){toast(err.message)}}
+ if(b.id==='cpy'){try{const r=await ccFetch(`/api/extensions/${X.id}/copy-to`,{method:'POST',body:JSON.stringify({numbers:$('#cpn').value.split(/[\s,]+/).filter(Boolean)})});toast(`Copied to ${r.applied.length}`+(Object.keys(r.refused).length?`; refused: ${Object.entries(r.refused).map(([n,w])=>n+' ('+w+')').join('; ')}`:''));load()}catch(err){toast(err.message)}}});
+$('#dX').addEventListener('click',()=>$('#d').close());
+const drawT=()=>{if(!L)return;$('#tl').innerHTML=L.templates.length?`<table class="tbl"><thead><tr><th>Template</th><th>Made from</th><th>By</th><th></th></tr></thead><tbody>${L.templates.map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(L.categories[t.category]||'')}</td><td>${esc(t.by)}</td><td>${L.can_edit?`<form class="row" data-ta="${t.id}"><select name="category"><option value="">Category…</option>${Object.entries(L.categories).map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select><input name="numbers" placeholder="or numbers"><button class="ghost">Apply</button><button type="button" class="ghost" data-td="${t.id}">Delete</button></form>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No templates yet: open an extension and save its settings as a template.</p>'};
+document.addEventListener('submit',async ev=>{const f=ev.target.closest('[data-ta]');if(!f)return;ev.preventDefault();
+ try{const r=await ccFetch(`/api/extensions/templates/${f.dataset.ta}/apply`,{method:'POST',body:JSON.stringify({category:f.category.value,numbers:f.numbers.value.split(/[\s,]+/).filter(Boolean)})});
+  toast(`Applied to ${r.applied.length}`+(Object.keys(r.refused).length?`; refused ${Object.keys(r.refused).length}: ${Object.entries(r.refused).slice(0,3).map(([n,w])=>n+' ('+w+')').join('; ')}`:''));load()}catch(err){toast(err.message)}});
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-td]');if(!b)return;try{await ccFetch('/api/extensions/templates/'+b.dataset.td,{method:'DELETE'});await load();drawT()}catch(err){toast(err.message)}});
+$('#imf').addEventListener('submit',async ev=>{ev.preventDefault();const apply=ev.submitter&&ev.submitter.name==='apply';const fd=new FormData(ev.target);
+ try{const r=await fetch('/api/extensions/import?apply='+(apply?'true':'false'),{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'cc-web'}}).then(async x=>{const j=await x.json();if(!x.ok)throw new Error(j.error||'Failed');return j});
+  $('#imo').innerHTML=r.ok?`<p class="ok-line">${apply?`Imported: ${r.created} created, ${r.updated} changed.`:`All lines are fine: ${r.would_create} would be created, ${r.would_update} checked for changes. Press Import to apply.`}</p>`:`<p class="bad-line">Nothing was changed. Fix these lines:</p><ul>${Object.entries(r.errors).map(([l,w])=>`<li>${esc(l)}: ${esc(w)}</li>`).join('')}</ul>`;if(apply&&r.ok)load()}catch(err){$('#imo').innerHTML=`<p class="bad">${esc(err.message)}</p>`}});
+$('#bNew').addEventListener('click',()=>{$('#nf').reset();$('#nm').textContent='';$('#nd').showModal()});$('#ndX').addEventListener('click',()=>$('#nd').close());
+$('#nf').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target;
+ try{const e=await ccFetch('/api/extensions',{method:'POST',body:JSON.stringify({number:f.number.value.trim(),category:f.category.value,name:f.name.value,targets:f.targets.value.split(/\s+/).filter(Boolean),department:f.department.value,location:f.location.value,template_id:f.template_id.value?+f.template_id.value:null})});
+  $('#nd').close();toast(`${e.number} created`);await load();openX(e.id)}catch(err){$('#nm').className='small bad-line';$('#nm').textContent=err.message}});
+const init=()=>{views();load()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

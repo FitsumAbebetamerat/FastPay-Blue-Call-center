@@ -2,6 +2,45 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.10.0 — Extension management (29 Dec 2026)
+
+**Extensions (new page, Administration)** for system and telephony administrators and managers; supervisors, security administrators and auditors can view it.
+- **Every staff phone now has an extension record**, made automatically with the number it already had. The phone system behaves as before until someone changes a setting.
+- **New kinds of number** (not 1000-1999, which stay staff phones):
+  - **department and reception lines** ring several extensions together, then play FastCC's own "nobody can answer" prompt;
+  - **conference rooms**;
+  - **virtual numbers** forward to an extension, another line or an outside number;
+  - **temporary extensions** switch themselves off after their date.
+
+  Clashes with team lines, ring groups, parking, conference rooms and emergency numbers are refused.
+- **Details** for each extension: category (employee, agent, supervisor, management, department, reception, conference room, virtual, temporary), person, department, designation, location, status and notes.
+
+**Services, each on its own switch**
+- **Switches:** internal calls, outside calls, voicemail, forwarding and follow-me, call pickup, intercom, presence, recording, video, staff messaging, browser phone and desk phone.
+- **Switching one off never removes the extension or the other services.** For example, video off leaves voice, voicemail and messaging working.
+- **The switches change the phone system itself:**
+  - the endpoint's presence subscription and pickup group;
+  - the recording opt-out and intercom refusal;
+  - video codecs;
+  - voicemail and forwarding settings;
+  - outside calls are refused by the dialling rules.
+- **Dependencies are checked**, e.g. outside calls need internal calls, and a staff extension with calls needs a phone.
+
+**Limits and security**
+- **Limits:** phones signed in at the same time, outside calls (none, this country only, international), voice encryption (required, or optional for old desk phones), the networks a phone may be used from (desk phones: SIP permit and deny; browser phones: checked by FastCC), and approval for new browsers.
+- **Devices:** every browser that signs in to an extension is listed. A new one can wait for approval, and any can be removed.
+- **Replacing the phone password** for an extension cuts off every phone using the old one within a minute. The phone server and FastCC derive the new password the same way, and no password crosses the network.
+
+**Extra parameters, versions, templates, files**
+- **Extra phone-system parameters** from an allowed list (DTMF mode, language, RTP time-outs, session timers, caller-ID privacy, etc.). Each value is checked, and they are added or removed one at a time.
+- **Versions:** every change is a version with who, when and why. Any version can be compared with the current one and restored exactly; the restore is itself a new version.
+- **Templates:** save one from any extension, then apply it to chosen extensions, a whole category or a department. Each extension is checked on its own, so one refusal doesn't stop the rest. An extension's settings can also be copied to others.
+- **Export and import (CSV):** the import checks every line first and changes nothing if any line is wrong. Staff extensions are created in Staff & access, not from a file.
+
+**Checked:**
+- 287 automated tests, 11 of them new: every switch's effect on the generated phone-system files, disabling without deleting, outside-call limits, dependency, parameter and network checks, single-parameter removal, compare and exact restore, templates on a category, shared lines and number clashes, all-or-nothing import, device approval and removal, the password replacement (old browser cut off, new password issued), office-network limits, temporary expiry, and who may change what.
+- On the live phone server (Asterisk 24): the extension's DTMF mode, language, presence and phone limit applied; the department line rings its people; and after replacing the password, the phone server holds exactly the new password FastCC derives (the old one is gone).
+
 ## 8.9.0 — CRM core: Customer 360, case lifecycle, SLAs, search, duplicates and merging (29 Dec 2026)
 
 **Customers & cases (new page, My work)**

@@ -202,6 +202,74 @@ class CustomerMerge(Tenanted, Base):
     undone_by: Mapped[str | None] = mapped_column(String(80))
 
 
+class Extension(Tenanted, Base):
+    """8.10: one internal number and how it may be used. Staff extensions keep their number (base + user id); other kinds
+    (department, reception, conference room, virtual, temporary) get their own. Every change is versioned."""
+    __tablename__ = "extensions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    number: Mapped[str] = mapped_column(String(10), unique=True, index=True)
+    category: Mapped[str] = mapped_column(String(20))   # employee | agent | supervisor | management | department | reception | conference_room | virtual | temporary
+    user_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    department: Mapped[str | None] = mapped_column(String(60))
+    designation: Mapped[str | None] = mapped_column(String(60))
+    location: Mapped[str | None] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(12), default="active")   # active | disabled
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime)       # temporary extensions switch off by themselves
+    services: Mapped[dict] = mapped_column(JSON, default=dict)
+    limits: Mapped[dict] = mapped_column(JSON, default=dict)
+    params: Mapped[dict] = mapped_column(JSON, default=dict)             # extra phone-system parameters (allowed list)
+    targets: Mapped[list] = mapped_column(JSON, default=list)            # department/reception: who rings; virtual: where it goes
+    cred_version: Mapped[int] = mapped_column(Integer, default=0)        # raised to revoke the phone password
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    notes: Mapped[str | None] = mapped_column(String(300))
+    updated_by: Mapped[str | None] = mapped_column(String(80))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ExtensionVersion(Tenanted, Base):
+    __tablename__ = "extension_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    extension_id: Mapped[int] = mapped_column(Integer, index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    reason: Mapped[str | None] = mapped_column(String(200))
+    by: Mapped[str] = mapped_column(String(80))
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ExtensionTemplate(Tenanted, Base):
+    __tablename__ = "extension_templates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    category: Mapped[str | None] = mapped_column(String(20))
+    services: Mapped[dict] = mapped_column(JSON, default=dict)
+    limits: Mapped[dict] = mapped_column(JSON, default=dict)
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    by: Mapped[str] = mapped_column(String(80))
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PhoneDevice(Tenanted, Base):
+    """8.10: a browser or phone that signed in to an extension; can need approval and can be revoked."""
+    __tablename__ = "phone_devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    extension: Mapped[str] = mapped_column(String(10), index=True)
+    device_key: Mapped[str] = mapped_column(String(64), index=True)       # browser: random id kept in a cookie; desk: user agent + address
+    kind: Mapped[str] = mapped_column(String(12))                         # browser | desk
+    label: Mapped[str | None] = mapped_column(String(120))
+    first_ip: Mapped[str | None] = mapped_column(String(45))
+    last_ip: Mapped[str | None] = mapped_column(String(45))
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    status: Mapped[str] = mapped_column(String(12), default="approved")   # pending | approved | revoked
+    decided_by: Mapped[str | None] = mapped_column(String(80))
+
+
 class TransferSnapshot(Tenanted, Base):
     """Last known Fastpay Connect status of transfers the contact center has looked at or watches."""
     __tablename__ = "transfer_snapshots"

@@ -110,6 +110,9 @@ def _run_one(db, name: str):
         elif name == "health":                    # 8.6.1: silent phone server, AI stopped or out of budget -> system issues
             from . import problems
             out = problems.check_health(db)
+        elif name == "extensions":                # 8.10: temporary extensions past their date switch off; new staff get records
+            from . import extmgr
+            out = {"expired": extmgr.expire_temporary(db), "created": extmgr.ensure_all(db)}
         elif name == "security":                  # 8.8: attacks, bulk exports, mass viewing, backups -> system issues
             from . import secmon
             out = secmon.check(db)
@@ -129,7 +132,7 @@ def _run_one(db, name: str):
         return out
 
 
-SCHEDULE = [("spend", timedelta(seconds=15)), ("health", timedelta(minutes=1)), ("security", timedelta(minutes=5)), ("recordings", timedelta(hours=6)), ("recordings_process", timedelta(seconds=30)), ("callbacks", timedelta(seconds=30)), ("ai_messages", timedelta(seconds=10)), ("campaigns", timedelta(minutes=5)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
+SCHEDULE = [("spend", timedelta(seconds=15)), ("health", timedelta(minutes=1)), ("security", timedelta(minutes=5)), ("extensions", timedelta(minutes=15)), ("recordings", timedelta(hours=6)), ("recordings_process", timedelta(seconds=30)), ("callbacks", timedelta(seconds=30)), ("ai_messages", timedelta(seconds=10)), ("campaigns", timedelta(minutes=5)), ("email", timedelta(seconds=25)), ("channels", timedelta(seconds=25)), ("live_sweep", timedelta(minutes=2)), ("email_cleanup", timedelta(days=1)), ("escalations", timedelta(minutes=5)), ("reports", timedelta(minutes=5)), ("aml", timedelta(hours=1)), ("fraud", timedelta(hours=1)),
             ("screening", timedelta(days=1)), ("adverse_media", timedelta(days=1)), ("kyc_lifecycle", timedelta(days=1)), ("risk", timedelta(days=1))]
 
 

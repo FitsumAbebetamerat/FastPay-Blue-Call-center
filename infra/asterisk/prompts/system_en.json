@@ -1,6 +1,7 @@
 {
  "license": "Original wording written for FastCC (no third-party text). Audio is generated on the phone server with espeak-ng; replace with studio recordings for production quality.",
  "prompts": {
+  "cc-line-no-answer": "Nobody on this line can answer right now. Please try again later.",
   "cc-call-not-allowed": "This call isn't allowed. Please check the number, or ask your supervisor.",
   "cc-all-carriers-busy": "All outside lines are busy. Please try again in a moment.",
   "cc-emergency-failed": "The emergency call could not be connected. Use a mobile phone to call the emergency services now.",

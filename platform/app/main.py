@@ -100,6 +100,15 @@ async def lifespan(app: FastAPI):
         if regional.upgrade_brand(db):   # 8.6.2: the product is now FastCC
             log.warning("Branding: product renamed to FastCC")
         db.commit()
+        try:                             # 8.10: every staff phone has an extension record (keeps its number and today's behaviour)
+            from . import extmgr
+            with dbm.system_session() as xdb:
+                n = extmgr.ensure_all(xdb)
+                xdb.commit()
+            if n:
+                log.warning("Extensions: %d extension records created for existing staff phones", n)
+        except Exception as e:  # noqa: BLE001 - never stop the platform starting for this
+            log.warning("Extensions: records not created yet (%s)", type(e).__name__)
         zone = regional.settle_zone(db)
         if zone:
             log.warning("System time zone set to %s (kept from before 8.4; change it on System settings)", zone)
@@ -154,6 +163,8 @@ from .api_security import router as api_security  # noqa: E402  (8.8 security ce
 app.include_router(api_security)
 from .api_crm import router as api_crm  # noqa: E402  (8.9 CRM)
 app.include_router(api_crm)
+from .api_extensions import router as api_extensions  # noqa: E402  (8.10 extensions)
+app.include_router(api_extensions)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -433,7 +444,7 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
                "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety",
-               "/security": "Security", "/customers": "Customers & cases"}
+               "/security": "Security", "/customers": "Customers & cases", "/extensions": "Extensions"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -552,6 +563,11 @@ def calls_page(user: User = Depends(current_user)):
 @app.get("/customers", include_in_schema=False)
 def customers_page(user: User = Depends(current_user)):
     return serve_page("customers.html", "/customers", user)
+
+
+@app.get("/extensions", include_in_schema=False)
+def extensions_page(user: User = Depends(current_user)):
+    return serve_page("extensions.html", "/extensions", user)
 
 
 @app.get("/security", include_in_schema=False)
