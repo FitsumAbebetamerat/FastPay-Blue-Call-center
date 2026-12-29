@@ -2,6 +2,72 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.8.0 — Production safety: backups, attack protection, the eleven roles, single sign-on, Security page (29 Dec 2026)
+
+**Backups (server and laptop installs)**
+- **Every night at 02:17:** the database, all settings, secrets and keys, and the recordings and voicemail go into one encrypted file (AES-256). The file has a SHA-256 fingerprint, and the database is copied while FastCC keeps running.
+- **Settings** are in `/etc/fastpay-blue/backup.env`, with defaults that work: whether backups run, the folder, the time, how many days to keep, whether to include recordings, and a copy elsewhere (`BACKUP_COPY_TO`: a mounted folder or `user@host:/path`).
+- **Commands:**
+  - `sudo fastpay-blue backup` makes one now;
+  - `sudo fastpay-blue backups` lists them and checks each fingerprint;
+  - `sudo fastpay-blue restore <file> [--key <file>]` puts one back, on this server or a new one.
+- **Restore safety:**
+  - it refuses a wrong key, a changed or damaged file, and a backup from the other install type;
+  - it keeps a safety copy of the current settings first;
+  - it applies newer database migrations afterwards.
+- **The key** (`/etc/fastpay-blue/backup.key`) must be kept somewhere else: without it no backup can be opened. The installer says so.
+- **In FastCC:** "Last night's backup failed" and "No recent backup" appear in System issues. The Security page shows the last backup and has a **Back up now** button.
+
+**Attack protection (server installs)**
+- **fail2ban blocks addresses** after repeated failed SIP sign-ins (Asterisk's security log) or failed FastCC sign-ins (new `auth.log`, never with passwords).
+- **Settings** are in `/etc/fastpay-blue/security.env`: attempts, period, how long to block, and addresses never to block. Apply them with `sudo fastpay-blue protect`; `--status` shows who is blocked.
+- Each setting applies only to FastCC's own rules. Other rules on the server (ssh) are left alone.
+
+**The eleven roles of the specification**
+- **New roles:** Telephony administrator, Security administrator, CRM administrator, KYC officer, Auditor and Management. They join System administrator, Contact centre manager, Supervisor, Agent and Compliance officer (plus Office, phone only).
+- **How they work:** each new role acts as one of the existing levels and is narrowed to its own pages and APIs. For example, a telephony administrator manages only the phone system, and a KYC officer sees KYC but not screening hits or alerts.
+- **Auditor and Management** can look but not change anything. Their pages say "View only".
+- **Only a system administrator** gives or removes administrator-level roles. A security administrator manages everyone else.
+- **The "keep one administrator" rule** counts only full system administrators.
+
+**Single sign-on (Microsoft Entra ID, Google Workspace, any OpenID Connect)**
+- **Security › Single sign-on** takes the tenant or issuer, client ID, client secret (sealed) and the button text, and shows the redirect address to register.
+- **Secure flow:**
+  - authorization code with PKCE, state and nonce;
+  - the ID token is checked against the provider's published keys (issuer, audience, expiry);
+  - nothing from the token is logged except who signed in.
+- **Matching:** by the linked provider account, then by e-mail on an active FastCC account. Nobody gets in without an account, unless account creation is switched on for named e-mail domains with a group-to-role mapping.
+- **Optional extras:**
+  - provider groups or app roles can set FastCC roles at each sign-in (a full administrator is never lowered);
+  - the provider's MFA can count as the second step;
+  - "passwords for administrators only" makes everyone else use single sign-on, with administrators kept as break-glass.
+
+**Security page (administrators, security and telephony administrators, auditors)**
+- **Figures:** failed sign-ins and phone sign-ins, locked accounts, missing two-step sign-in, administrator accounts, single sign-on links, exports, and changes to access and settings.
+- **Lists:** open security alerts, failed sign-ins by address, blocked addresses, every administrator-level account, and recent access and setting changes.
+- **Audit log:** search and filter, then download it as CSV (the download is itself recorded).
+- **Monitoring every 5 minutes**, with editable limits:
+  - many failed sign-ins or SIP sign-ins from one address;
+  - one person exporting a lot, or opening an unusual number of customer records, in an hour;
+  - backups failed or too old.
+
+  Alerts go to administrators and close by themselves.
+
+**Fixes**
+- The sign-in page no longer inserts the message text from the address bar as HTML.
+
+**Checked:**
+- 265 automated tests, 12 of them new for this release. They include a stand-in OpenID provider that signs real tokens: correct sign-in, an unknown person, a forged state, the wrong audience, a refused code, group roles, account creation and passwords for administrators only.
+- On a live server install:
+  - backup with an off-site copy; list with fingerprints;
+  - a wrong key and a damaged file both refused;
+  - data changed after a backup came back as it was, with the site answering and database protections intact;
+  - fail2ban blocked a test address for SIP and for web sign-ins;
+  - migration 0018 rolled back and forward on PostgreSQL;
+  - the Security page and the view-only banner checked on screen.
+
+**Not tested here:** a real Microsoft or Google tenant (it needs FastPay's own).
+
 ## 8.7.1 — Free HTTPS with Let's Encrypt, every setting configurable (29 Dec 2026)
 
 **Free HTTPS certificate**

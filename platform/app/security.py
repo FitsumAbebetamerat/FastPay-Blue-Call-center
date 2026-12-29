@@ -48,6 +48,7 @@ PAGES = {
     "/phone": {"agent", "supervisor", "manager", "compliance", "office"},
     "/pbx": {"admin", "manager"},          # phone system pages: admin and manager only (decision 1, 23 Dec 2026)
     "/settings": {"admin"},
+    "/security": {"admin", "auditor"},              # 8.8 security centre (narrowed: telephony and security administrators)
 }
 COOKIE = "cc_session"
 
@@ -87,14 +88,14 @@ def clear_failures(key: str) -> None:
 
 
 # ---------- sessions ----------
-def make_session(user: User, s: Settings, db: Session | None = None, mfa: bool = False, iat: datetime | None = None) -> str:
+def make_session(user: User, s: Settings, db: Session | None = None, mfa: bool = False, iat: datetime | None = None, sso: bool = False) -> str:
     """Session token: sv = session version (sign out everywhere), m = two-step code entered, la = last activity (idle timeout),
     exp = absolute limit from the security settings."""
     from . import access
     now = datetime.now(timezone.utc)
     iat = iat or now
     hours = int(access.cfg(db)["absolute_hours"]) if db is not None else s.session_hours
-    return jwt.encode({"sub": str(user.id), "u": user.username, "r": user.role, "t": user.tenant_id, "sv": user.session_version or 0, "m": bool(mfa),
+    return jwt.encode({"sub": str(user.id), "u": user.username, "r": user.role, "t": user.tenant_id, "sv": user.session_version or 0, "m": bool(mfa), **({"sso": True} if sso else {}),
                        "iat": iat, "la": int(now.timestamp()), "exp": iat + timedelta(hours=hours)},
                       s.secret_key.get_secret_value(), algorithm="HS256")
 
@@ -131,10 +132,12 @@ def current_user(request: Request, db: Session = Depends(get_db), s: Settings = 
         raise HTTPException(403, "Admin accounts can only be used from the office network.")
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and not same_origin(request):
         raise HTTPException(403, "Request blocked: not from this site")  # CSRF guard together with SameSite=Strict cookies
-    b = access.blocker(db, user)
+    b = access.blocker(db, user, data)
     if b and not request.url.path.startswith(access.ALWAYS_OPEN):
         raise HTTPException(428, {"change_password": "Change your temporary password first.", "password_expired": "Your password has expired. Choose a new one.",
                                   "mfa_setup": "Set up two-step sign-in first."}[b])
+    from . import roles
+    roles.check_api(user, request)                     # 8.8: narrower roles (telephony admin, auditor, ...)
     request.state.session = data
     db.info["user"] = user.full_name or user.username   # 8.6.1: who changed a customer's status (customer timeline)
     return user
@@ -150,7 +153,8 @@ def same_origin(request: Request) -> bool:
 
 def require(*roles: str):
     def dep(user: User = Depends(current_user)) -> User:
-        if user.role not in roles:
+        from . import roles as _roles
+        if user.role not in roles and _roles.profile_name(user) not in roles:
             raise HTTPException(403, f"Your role ({user.role}) can't do this: it needs {' or '.join(r for r in roles)}. Ask an administrator if your work needs it.")
         return user
     return dep

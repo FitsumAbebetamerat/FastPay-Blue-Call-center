@@ -1,6 +1,13 @@
 /* Added to every signed-in page: who is signed in, links to the pages this role may open, sign out. */
 (() => {
   const C = window.CC; if (!C) return;
+  if (C.user && C.user.read_only) {   // 8.8: auditors and management look but don't change anything
+    const ro = () => { if (document.getElementById('ccRO')) return; const n = document.createElement('div'); n.id = 'ccRO'; n.setAttribute('role', 'note');
+      n.textContent = `View only: as ${C.user.role_label}, you can look at everything on this page but not change it.`;
+      n.style.cssText = 'background:#fff7e6;color:#7a4b00;border-bottom:1px solid #f0d59c;padding:8px 16px;font-size:13px;text-align:center';
+      document.body.prepend(n); };
+    document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ro) : ro();
+  }
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const ROLE = {agent:'Agent', supervisor:'Supervisor', manager:'Manager', compliance:'Compliance officer', admin:'Administrator', office:'Office'};
   window.ccFetch = (url, opt = {}) => fetch(url, {...opt, credentials:'same-origin', headers:{'X-Requested-With':'cc-web', ...(opt.body ? {'Content-Type':'application/json'} : {}), ...(opt.headers || {})}})
@@ -18,7 +25,7 @@
     const initials = C.user.name.split(' ').map(p => p[0]).slice(0, 2).join('');
     // 8.5: the pages grouped by what they are for; the sections of the page you are on open under it
     const GROUPS = [['My work', ['/workspace', '/agent', '/inbox', '/knowledge', '/phone']], ['Supervision and reports', ['/switchboard', '/wallboard', '/supervisor', '/analytics', '/planning', '/campaigns', '/calls', '/activity', '/manager']],
-      ['Compliance', ['/compliance']], ['Administration', ['/admin', '/staff', '/pbx', '/ivr', '/ai', '/settings']]];
+      ['Compliance', ['/compliance']], ['Administration', ['/admin', '/staff', '/security', '/pbx', '/ivr', '/ai', '/settings']]];
     const byHref = Object.fromEntries(C.links.map(l => [l.href, l])), used = new Set();
     const grpOf = (GROUPS.find(([, hs]) => hs.includes(C.current)) || [C.current === '/account' ? 'My account' : ''])[0];
     const crumb = document.querySelector('.topbar .crumb'); if (crumb && grpOf && C.current !== '/admin') crumb.textContent = grpOf;   // the same words as the side menu
@@ -29,7 +36,7 @@
         links += `<div class="ccgrp" role="group" aria-label="${esc(g)}"><span>${esc(g)}</span>${ls.map(h => link(byHref[h])).join('')}</div>`; });
       const rest = C.links.filter(l => !used.has(l.href)); if (rest.length) links += `<div class="ccgrp">${rest.map(link).join('')}</div>`;
     }
-    box.innerHTML = `<div class="who"><span style="display:flex;gap:10px;align-items:center"><span class="av">${esc(initials)}</span><span><b>${esc(C.user.name)}</b><span>${esc(ROLE[C.user.role] || C.user.role)}</span></span></span><button type="button" class="ghost menu" aria-expanded="false">Menu</button></div>` +
+    box.innerHTML = `<div class="who"><span style="display:flex;gap:10px;align-items:center"><span class="av">${esc(initials)}</span><span><b>${esc(C.user.name)}</b><span>${esc(C.user.role_label || ROLE[C.user.role] || C.user.role)}</span></span></span><button type="button" class="ghost menu" aria-expanded="false">Menu</button></div>` +
       `<div class="links">${links}<div class="ccgrp"><a href="/account" class="${C.current === '/account' ? 'on' : ''}">My account</a><a href="/logout" class="out">Sign out</a></div></div>`;
     if (window.ccUpdates) { const sp = document.createElement('span'); sp.style.cssText = 'display:flex;gap:8px;align-items:center;margin-left:auto'; box.querySelector('.who').append(sp); sp.append(box.querySelector('.menu')); window.ccUpdates.mount(sp); }
     box.querySelector('.menu').addEventListener('click', e => { const o = box.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o)); });
@@ -43,7 +50,7 @@
       place(); matchMedia('(min-width: 901px)').addEventListener('change', place);
     }
     const addTool = el => { const l = box.querySelector('.links'); l.insertBefore(el, l.lastElementChild); };
-    const who = document.getElementById('who'); if (who && !who.value) { who.value = C.user.name + ' (' + (ROLE[C.user.role] || C.user.role) + ')'; who.dispatchEvent(new Event('change')); }
+    const who = document.getElementById('who'); if (who && !who.value) { who.value = C.user.name + ' (' + (C.user.role_label || ROLE[C.user.role] || C.user.role) + ')'; who.dispatchEvent(new Event('change')); }
     const an = document.getElementById('agentName'); if (an) an.value = C.user.name;
 
     if (C.current === '/agent') {

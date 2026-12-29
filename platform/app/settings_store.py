@@ -15,6 +15,8 @@ from .db import tenant_of
 from .models import TENANT, Setting
 
 DEFAULTS: dict[str, dict] = {
+    "sso": {},                 # 8.8 single sign-on (app/sso.py holds the defaults)
+    "security_monitor": {},    # 8.8 alert limits (app/secmon.py)
     # Product name, logo and colour (white-label). Shown in every page title, header, sign-in page, emails and exports.
     "trunk_rr": {},                                       # 8.6.3: take-turns position of each trunk group
     "recordings": {"notice": True, "pause_auto_resume_min": 3, "transcribe": True, "encrypt": True, "compress": True, "agents_hear_own": False, "download_roles": ["manager", "admin", "compliance"],

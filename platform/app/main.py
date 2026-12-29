@@ -148,6 +148,10 @@ app.include_router(api_ai)
 app.include_router(api_updates)
 app.include_router(api_recordings)
 app.include_router(api_insights)
+from .api_sso import router as api_sso  # noqa: E402  (8.8 single sign-on)
+app.include_router(api_sso)
+from .api_security import router as api_security  # noqa: E402  (8.8 security centre)
+app.include_router(api_security)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -270,7 +274,8 @@ def root(request: Request, db: Session = Depends(get_db), s: Settings = Depends(
         user = current_user(request, db, s)
     except HTTPException as e:
         return RedirectResponse("/account" if e.status_code == 428 else "/login", 303)
-    return RedirectResponse(HOME[user.role], 303)
+    from . import roles
+    return RedirectResponse(roles.home(user, HOME), 303)
 
 
 @app.get("/login", include_in_schema=False)
@@ -285,7 +290,13 @@ def login_page(request: Request, s: Settings = Depends(get_settings), db: Sessio
     b = regional.brand(db)
     for k, v in (("{{COMPANY}}", b["short"]), ("{{DESCRIPTOR}}", b["descriptor"]), ("{{TAGLINE}}", b["tagline"]), ("{{POWERED}}", b["powered_by"])):
         html = html.replace(k, html_escape(v))
-    return HTMLResponse(html.replace("<!--DEMO-->", demo))
+    from . import sso
+    sc = sso.cfg(db)
+    btn = (f'<a class="sso" href="/auth/sso/start" style="display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;margin-top:10px;'
+           f'border:1px solid var(--line,#d0d5dd);border-radius:8px;color:inherit;text-decoration:none;font-weight:600">{html_escape(sso.label(sc))}</a>'
+           + ('<p class="foot" style="margin-top:8px">Staff sign in with single sign-on. The form above is for administrators only.</p>' if sc["passwords"] == "admins_only" else "")
+           ) if sc["enabled"] else ""
+    return HTMLResponse(html.replace("<!--DEMO-->", btn + demo))
 
 
 def _session_cookie(resp, token: str, s: Settings, db: Session):
@@ -294,7 +305,8 @@ def _session_cookie(resp, token: str, s: Settings, db: Session):
 
 
 def _dest(next_: str, user: User) -> str:
-    return next_ if next_ in PAGES and user.role in PAGES[next_] else HOME[user.role]
+    from . import roles
+    return next_ if roles.can_page(user, next_, PAGES) else roles.home(user, HOME)
 
 
 @app.post("/login", include_in_schema=False)
@@ -309,11 +321,19 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         audit(db, user, "login_refused_locked", ip=ip)
         db.commit()
         return RedirectResponse("/login?error=locked", 303)
+    from . import sso as _sso
+    sc = _sso.cfg(db)
+    if user and user.active and sc["enabled"] and sc["passwords"] == "admins_only" and user.role != "admin":
+        audit(db, user, "login_refused_sso_only", ip=ip)
+        db.commit()
+        return RedirectResponse("/login?error=sso&why=" + quote("Use the single sign-on button: passwords are for administrators only."), 303)
     if not user or not user.active or not verify_password(password, user.password_hash):
         record_failure(key)
         if user and user.active and access.register_failure(db, user):
             audit(db, user, "account_locked", detail=f"{access.cfg(db)['lockout_attempts']} wrong passwords", ip=ip)
         audit(db, None, "login_failed", username[:80], ip=ip)
+        from . import authlog
+        authlog.failed(username, ip)
         db.commit()
         return RedirectResponse("/login?error=1", 303)
     if not access.admin_ip_ok(db, user, ip):
@@ -374,6 +394,8 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
     if step is None:
         locked = access.register_failure(db, user)
         audit(db, user, "mfa_failed", ip=ip)
+        from . import authlog
+        authlog.failed(user.username, ip)
         db.commit()
         return RedirectResponse("/login?error=locked" if locked else f"/login/mfa?error=1&next={quote(next)}", 303)
     user.mfa_last_step = step
@@ -382,7 +404,11 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
     db.commit()
     resp = RedirectResponse(_dest(next, user), 303)
     resp.delete_cookie("cc_mfa", path="/login")
-    _session_cookie(resp, make_session(user, s, db, mfa=True), s, db)
+    try:   # 8.8: the two-step code after single sign-on keeps the session marked as single sign-on
+        via_sso = bool(jwt.decode(request.cookies.get("cc_mfa", ""), s.secret_key.get_secret_value(), algorithms=["HS256"]).get("sso"))
+    except jwt.PyJWTError:
+        via_sso = False
+    _session_cookie(resp, make_session(user, s, db, mfa=True, sso=via_sso), s, db)
     return resp
 
 
@@ -404,15 +430,18 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
-               "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety"}
+               "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety",
+               "/security": "Security"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
-    if user.role not in PAGES[path]:
-        raise HTTPException(403, f"This page is for: {', '.join(sorted(PAGES[path]))}.")
+    from . import roles as _roles
+    if not _roles.can_page(user, path, PAGES):
+        raise HTTPException(403, f"Your role ({_roles.label(user)}) can't open this page.")
     html = (WEB / name).read_text()
-    links = [{"href": p, "label": PAGE_LABELS[p]} for p, roles in PAGES.items() if user.role in roles and p != "/account"]
-    boot = {"user": {"name": user.full_name, "username": user.username, "role": user.role}, "links": links, "current": path}
+    links = [{"href": p, "label": PAGE_LABELS[p]} for p in PAGES if p != "/account" and _roles.can_page(user, p, PAGES)]
+    boot = {"user": {"name": user.full_name, "username": user.username, "role": user.role, "profile": _roles.profile_name(user),
+                     "role_label": _roles.label(user), "read_only": bool(_roles.profile(user).get("read_only"))}, "links": links, "current": path}
     with _session() as db:
         from . import i18n
         lang = i18n.lang_of(db, user)
@@ -516,6 +545,11 @@ def analytics_page(user: User = Depends(current_user)):
 @app.get("/calls", include_in_schema=False)
 def calls_page(user: User = Depends(current_user)):
     return serve_page("calls.html", "/calls", user)
+
+
+@app.get("/security", include_in_schema=False)
+def security_page(user: User = Depends(current_user)):
+    return serve_page("security.html", "/security", user)
 
 
 @app.get("/planning", include_in_schema=False)
@@ -641,7 +675,9 @@ def static_js(name: str):
 
 @app.get("/api/me")
 def me(user: User = Depends(current_user)):
-    return {"name": user.full_name, "username": user.username, "role": user.role, "home": HOME[user.role]}
+    from . import roles
+    return {"name": user.full_name, "username": user.username, "role": user.role, "profile": roles.profile_name(user), "role_label": roles.label(user),
+            "home": roles.home(user, HOME)}
 
 
 # ------------------------------------------------------------------ reports

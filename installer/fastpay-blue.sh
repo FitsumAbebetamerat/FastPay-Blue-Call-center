@@ -18,6 +18,8 @@
 #     sudo ./fastpay-blue.sh admin <username> "<Full name>"     first administrator (asks for the password)
 #
 #  Any time:  status | stop | restart | logs [service] | update | uninstall
+#             backup | backups | restore <file> [--key <file>]   nightly encrypted backups (settings: /etc/fastpay-blue/backup.env)
+#             protect [--status]   block addresses after failed sign-ins (settings: /etc/fastpay-blue/security.env)
 #             https [--show] [--domain …] [--letsencrypt] [--pbx-domain …]   change HTTPS (settings: /etc/fastpay-blue/https.env)
 # =====================================================================================================================
 set -euo pipefail
@@ -140,8 +142,10 @@ cmd_install() {
     warn "continuing with a temporary certificate; when the cause above is fixed: sudo fastpay-blue https --letsencrypt"
   fi
 
-  say "8/8  Services"
+  say "8/8  Services, backups and attack protection"
   if [ -n "$server" ] && has_systemd; then systemd_units; fi
+  backup_setup
+  if [ -n "$server" ]; then cmd_protect || warn "attack protection not set up; later: sudo fastpay-blue protect"; fi
   cat > /usr/local/bin/fastpay-blue <<EOF
 #!/bin/sh
 exec "$APP/installer/fastpay-blue.sh" "\$@"
@@ -159,6 +163,8 @@ EOF
       echo "            sudo fastpay-blue https --domain cc.yourdomain.com --letsencrypt)"
     fi
     echo "   HTTPS settings: $HTTPS_ENV   (sudo fastpay-blue https --show)"
+    echo "   Backups: every night at $(bget BACKUP_HOUR):$(printf %02d "$((10#$(bget BACKUP_MINUTE)))") to $(bget BACKUP_DIR) (settings: $BACKUP_ENV)."
+    echo "            Keep a copy of $BACKUP_KEY somewhere safe, away from this server: without it backups can't be opened."
   else
     echo "   Start:  sudo fastpay-blue run            (keep the window open; Ctrl+C stops)"
     echo "   Open:   http://localhost:8080"
@@ -729,6 +735,312 @@ cert_line() {   # who issued a certificate file and until when
   else printf '%sEXPIRED%s on %s\n' "$c_bad" "$c_off" "$end"; fi
 }
 
+# ------------------------------------------------------------------------------------------------- backups (8.8)
+#  Every night: the database, all settings and secrets, recordings and voicemail, in one encrypted file (AES-256, key in
+#  /etc/fastpay-blue/backup.key: keep a copy of the key somewhere else, or the backups can't be opened). Kept for
+#  BACKUP_KEEP_DAYS, copied to BACKUP_COPY_TO when set. Settings: /etc/fastpay-blue/backup.env.
+#     sudo fastpay-blue backup                 make one now
+#     sudo fastpay-blue backups                list them (and check each one's fingerprint)
+#     sudo fastpay-blue restore <file> [--key <file>] [--yes]    put one back (this server or a new one)
+BACKUP_ENV="$CONF/backup.env"
+BACKUP_KEY="$CONF/backup.key"
+BACKUP_STATUS="$DATA/backup-status.json"
+
+backup_template() {
+  cat <<'T'
+# FastCC backups (written by fastpay-blue.sh). Readable by root only.
+# Change a value, then run:  sudo fastpay-blue backup --apply     (makes no backup, only applies the schedule)
+
+# yes: a backup every night; no: only when you run "sudo fastpay-blue backup"
+BACKUP_ENABLED=yes
+# Where backups are kept on this server
+BACKUP_DIR=/var/backups/fastcc
+# When (server time)
+BACKUP_HOUR=2
+BACKUP_MINUTE=17
+# How many days of backups to keep here
+BACKUP_KEEP_DAYS=14
+# yes: include call recordings and voicemail (much bigger); no: database and settings only
+BACKUP_RECORDINGS=yes
+# A copy somewhere else after each backup (strongly advised): a mounted folder such as /mnt/backup/fastcc, or
+# user@host:/path over ssh (root's ssh key must be allowed there). Empty: no copy.
+BACKUP_COPY_TO=
+T
+}
+
+bget() {
+  local v=""
+  if [ -f "$BACKUP_ENV" ] && grep -q "^$1=" "$BACKUP_ENV"; then v="$(sed -n "s/^$1=//p" "$BACKUP_ENV" | head -1)"
+  else v="$(backup_template | sed -n "s/^$1=//p" | head -1)"; fi
+  printf '%s' "$v"
+}
+
+backup_setup() {   # settings file, key and schedule (install and update)
+  install -d -m 700 "$CONF"
+  [ -f "$BACKUP_ENV" ] || ( umask 077; backup_template > "$BACKUP_ENV" )
+  [ -f "$BACKUP_KEY" ] || ( umask 077; openssl rand -hex 32 > "$BACKUP_KEY" )
+  backup_check
+  install -d -m 700 "$(bget BACKUP_DIR)"
+  if [ "$(bget BACKUP_ENABLED)" = yes ]; then
+    cat > /etc/cron.d/fastcc-backup <<CRON
+# FastCC nightly backup (written by fastpay-blue.sh; settings in $BACKUP_ENV)
+$((10#$(bget BACKUP_MINUTE))) $((10#$(bget BACKUP_HOUR))) * * * root [ -x /usr/local/bin/fastpay-blue ] && /usr/local/bin/fastpay-blue backup --quiet >> $LOGS/backup.log 2>&1
+CRON
+    chmod 644 /etc/cron.d/fastcc-backup
+    command -v cron >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cron > /dev/null 2>&1 || true
+    if has_systemd; then systemctl enable --now cron >/dev/null 2>&1 || true; fi
+  else
+    rm -f /etc/cron.d/fastcc-backup
+  fi
+}
+
+backup_check() {
+  local v
+  v="$(bget BACKUP_ENABLED)"; case "$v" in yes|no) ;; *) die "BACKUP_ENABLED=$v: yes or no" ;; esac
+  v="$(bget BACKUP_DIR)"; [[ "$v" =~ ^/[A-Za-z0-9._/-]+$ ]] && [ "$v" != / ] || die "BACKUP_DIR=$v: a full folder path, e.g. /var/backups/fastcc"
+  v="$(bget BACKUP_HOUR)"; [[ "$v" =~ ^[0-9]{1,2}$ ]] && [ "$((10#$v))" -le 23 ] || die "BACKUP_HOUR=$v: 0-23"
+  v="$(bget BACKUP_MINUTE)"; [[ "$v" =~ ^[0-9]{1,2}$ ]] && [ "$((10#$v))" -le 59 ] || die "BACKUP_MINUTE=$v: 0-59"
+  v="$(bget BACKUP_KEEP_DAYS)"; [[ "$v" =~ ^[0-9]{1,3}$ ]] && [ "$((10#$v))" -ge 1 ] && [ "$((10#$v))" -le 365 ] || die "BACKUP_KEEP_DAYS=$v: 1-365"
+  v="$(bget BACKUP_RECORDINGS)"; case "$v" in yes|no) ;; *) die "BACKUP_RECORDINGS=$v: yes or no" ;; esac
+  v="$(bget BACKUP_COPY_TO)"; [ -z "$v" ] || [[ "$v" =~ ^(/[A-Za-z0-9._/-]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._/~-]+)$ ]] \
+    || die "BACKUP_COPY_TO=$v: a folder (/mnt/backup/fastcc) or user@host:/path"
+}
+
+backup_status() {   # ok|failed, file, bytes, copy result, message → JSON the platform shows (System issues, Security page)
+  local now; now="$(date -u +%FT%TZ)"
+  python3 - "$BACKUP_STATUS" "$now" "$@" <<'PY'
+import json, sys, os
+f, now, state, file, size, copied, msg = sys.argv[1:8]
+try:
+    old = json.load(open(f))
+except Exception:
+    old = {}
+d = {"at": now, "state": state, "file": os.path.basename(file), "bytes": int(size or 0), "copied": copied, "message": msg,
+     "last_ok_at": now if state == "ok" else old.get("last_ok_at"), "last_ok_file": os.path.basename(file) if state == "ok" else old.get("last_ok_file")}
+tmp = f + ".tmp"; json.dump(d, open(tmp, "w")); os.replace(tmp, f)
+PY
+}
+
+cmd_backup() {
+  need_root; [ "$(mode)" != none ] || die "not installed yet"
+  local quiet="" apply=""
+  for a in "$@"; do case "$a" in --quiet) quiet=1 ;; --apply) apply=1 ;; *) die "unknown option $a (backup [--apply])" ;; esac; done
+  backup_setup
+  if [ -n "$apply" ]; then say "Backup settings applied: $( [ "$(bget BACKUP_ENABLED)" = yes ] && echo "every night at $(bget BACKUP_HOUR):$(printf %02d "$((10#$(bget BACKUP_MINUTE)))")" || echo "no nightly backup")"; return 0; fi
+  local dir ts work out rc=0 msg=""
+  dir="$(bget BACKUP_DIR)"; ts="$(date +%Y%m%d-%H%M%S)"; work="$dir/.work-$ts"; out="$dir/fastcc-$(hostname -s)-$ts.tar.gz.enc"
+  install -d -m 700 "$dir"
+  exec 9> "$dir/.lock"
+  flock -n 9 || die "another backup is running"
+  rm -rf "$dir"/.work-* "$dir"/*.part      # what an interrupted backup left (it may hold unencrypted data)
+  install -d -m 700 "$work"
+  trap "rm -rf '$work'" EXIT
+  [ -n "$quiet" ] || say "Backing up FastCC to $out"
+  # 1. database: a consistent copy while FastCC keeps running
+  if [ "$(mode)" = server ]; then
+    su postgres -c "pg_dump -Fc cc" > "$work/database.dump" 2> "$work/err" || { rc=1; msg="database: $(tail -1 "$work/err")"; }
+  else
+    "$VENV/bin/python" -c "import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close()" \
+      "$DATA/cc.db" "$work/cc.db" 2> "$work/err" || { rc=1; msg="database: $(tail -1 "$work/err")"; }
+  fi
+  # 2. settings, secrets, keys, integrations; recordings and voicemail when asked
+  local paths=("$CONF" "$DATA/integrations" "$DATA/storage" /etc/asterisk/keys)
+  if [ "$(bget BACKUP_RECORDINGS)" = yes ]; then paths+=(/var/spool/asterisk/monitor /var/spool/asterisk/voicemail); fi
+  local have=(); for p in "${paths[@]}"; do [ -e "$p" ] && have+=("${p#/}"); done
+  if [ "$rc" = 0 ]; then
+    tar -C / --exclude="${BACKUP_KEY#/}" --exclude='etc/fastpay-blue/*.tmp' -czf "$work/files.tar.gz" "${have[@]}" 2> "$work/err" \
+      || { rc=1; msg="files: $(tail -1 "$work/err")"; }
+  fi
+  if [ "$rc" = 0 ]; then
+    { echo "{\"product\":\"FastCC\",\"version\":\"$(cat "$APP/VERSION" 2>/dev/null)\",\"mode\":\"$(mode)\",\"host\":\"$(hostname)\",\"at\":\"$(date -u +%FT%TZ)\","
+      echo "\"schema\":\"$(cd "$APP/platform" && set -a && . "$CONF/app.env" && set +a && "$VENV/bin/alembic" current 2>/dev/null | awk '{print $1}' | tail -1)\","
+      echo "\"files\":{"; local first=1
+      for f in "$work"/*; do case "$(basename "$f")" in err|manifest.json) continue ;; esac; [ -n "$first" ] || echo ","; first=""
+        printf '"%s":"%s"' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"; done
+      echo "}}"; } > "$work/manifest.json"
+    rm -f "$work/err"
+    tar -C "$work" -cf - . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$BACKUP_KEY" -out "$out.part" 2> "$dir/.err" \
+      && mv "$out.part" "$out" && chmod 600 "$out" && (cd "$dir" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256") \
+      || { rc=1; msg="encrypting: $(tail -1 "$dir/.err")"; rm -f "$out.part"; }
+    rm -f "$dir/.err"
+  fi
+  if [ "$rc" != 0 ]; then
+    backup_status failed "" 0 "" "$msg"; echo "$(date '+%F %T') backup FAILED: $msg" >> "$LOGS/backup.log"
+    warn "backup failed: $msg"; return 1
+  fi
+  # 3. keep BACKUP_KEEP_DAYS days here
+  find "$dir" -maxdepth 1 -name 'fastcc-*.tar.gz.enc*' -mtime "+$(( 10#$(bget BACKUP_KEEP_DAYS) - 1 ))" -delete 2>/dev/null || true
+  # 4. a copy somewhere else
+  local copied="no" to; to="$(bget BACKUP_COPY_TO)"
+  if [ -n "$to" ]; then
+    if [[ "$to" == /* ]]; then
+      { install -d -m 700 "$to" && cp -p "$out" "$out.sha256" "$to/"; } 2> "$dir/.err" && copied="yes" || copied="failed: $(tail -1 "$dir/.err")"
+    else
+      rsync -a -e "ssh -o BatchMode=yes -o ConnectTimeout=15" "$out" "$out.sha256" "$to/" 2> "$dir/.err" && copied="yes" || copied="failed: $(tail -1 "$dir/.err")"
+    fi
+    rm -f "$dir/.err"
+  fi
+  local size; size="$(stat -c %s "$out")"
+  backup_status ok "$out" "$size" "$copied" ""
+  echo "$(date '+%F %T') backup ok: $(basename "$out") ($((size / 1024)) KB), copy: $copied" >> "$LOGS/backup.log"
+  [ -n "$quiet" ] || say "Backup ready: $out ($((size / 1024)) KB). Copy elsewhere: $copied"
+  [ -n "$quiet" ] || [ -n "$to" ] || warn "No copy kept off this server: set BACKUP_COPY_TO in $BACKUP_ENV"
+  return 0
+}
+
+cmd_backups() {
+  need_root
+  local dir; dir="$(bget BACKUP_DIR)"
+  printf "%-48s %10s  %s\n" "Backup" "Size" "Fingerprint"
+  local f n=0
+  for f in $(ls -1t "$dir"/fastcc-*.tar.gz.enc 2>/dev/null); do
+    n=$((n + 1))
+    printf "%-48s %8s KB  %s\n" "$(basename "$f")" "$(( $(stat -c %s "$f") / 1024 ))" \
+      "$( (cd "$dir" && sha256sum -c --status "$(basename "$f").sha256" 2>/dev/null) && echo "${c_ok}matches${c_off}" || echo "${c_bad}CHANGED or missing${c_off}")"
+  done
+  [ "$n" -gt 0 ] || echo "(none yet in $dir: sudo fastpay-blue backup)"
+  echo "Settings: $BACKUP_ENV    Key: $BACKUP_KEY (keep a copy somewhere else)"
+}
+
+cmd_restore() {   # restore <file> [--key <keyfile>] [--yes]
+  need_root; [ "$(mode)" != none ] || die "install FastCC first (same mode as the backup: --server for a server backup), then restore"
+  local file="" key="$BACKUP_KEY" yes=""
+  while [ $# -gt 0 ]; do
+    case "$1" in --key) key="${2:-}"; shift ;; --yes) yes=1 ;; -*) die "unknown option $1" ;; *) file="$1" ;; esac; shift
+  done
+  [ -f "$file" ] || die "usage: sudo fastpay-blue restore <backup file> [--key <key file>] [--yes]"
+  [ -f "$key" ] || die "the key file $key isn't here: copy the backup.key kept with your backups and give it with --key"
+  if [ -f "$file.sha256" ]; then (cd "$(dirname "$file")" && sha256sum -c --status "$(basename "$file").sha256") || die "the backup's fingerprint doesn't match: the file changed or is damaged"; fi
+  local work; work="$(mktemp -d /var/tmp/fastcc-restore.XXXXXX)"; chmod 700 "$work"
+  trap "rm -rf '$work'" EXIT
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$key" -in "$file" 2>/dev/null | tar -C "$work" -xf - 2>/dev/null \
+    || die "can't open the backup: wrong key, or not a FastCC backup"
+  [ -f "$work/manifest.json" ] || die "not a FastCC backup (no manifest)"
+  local bmode; bmode="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['mode'])" "$work/manifest.json")"
+  [ "$bmode" = "$(mode)" ] || die "this is a $bmode backup; this machine is installed as $(mode)"
+  ( cd "$work" && python3 - <<'PY'
+import json, hashlib
+m = json.load(open("manifest.json"))
+for name, h in m["files"].items():
+    if hashlib.sha256(open(name, "rb").read()).hexdigest() != h:
+        raise SystemExit(f"{name} is damaged")
+PY
+  ) || die "the backup is damaged inside"
+  echo "Backup from $(python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(d['at'], 'host', d['host'], 'FastCC', d['version'], 'schema', d['schema'])" "$work/manifest.json")"
+  if [ -z "$yes" ]; then
+    read -r -p "This REPLACES FastCC's data and settings on this machine with the backup. Type RESTORE: " a
+    [ "$a" = RESTORE ] || { echo "Nothing changed."; return 1; }
+  fi
+  say "Stopping FastCC"; stop >/dev/null 2>&1 || true
+  # safety copy of what is here now, in case this was the wrong file
+  tar -C / -czf "$DATA/before-restore-$(date +%Y%m%d-%H%M%S).tar.gz" "${CONF#/}" 2>/dev/null || true
+  say "Settings, keys and recordings"
+  tar -C / -xzf "$work/files.tar.gz"
+  chown -R asterisk:asterisk /etc/asterisk/keys /var/spool/asterisk 2>/dev/null || true
+  say "Database"
+  if [ "$bmode" = server ]; then
+    database_up
+    su postgres -c "psql -qc 'drop database if exists cc with (force)'" >/dev/null
+    su postgres -c "psql -qc 'create database cc owner cc_app'" >/dev/null
+    su postgres -c "pg_restore -d cc --exit-on-error" < "$work/database.dump" || die "database restore failed"
+    database          # password from the restored settings, then any newer migrations
+  else
+    install -m 600 "$work/cc.db" "$DATA/cc.db"
+  fi
+  say "Restored. Start FastCC: sudo fastpay-blue $( [ "$bmode" = server ] && echo start || echo run )"
+}
+
+database_up() {
+  if has_systemd; then systemctl enable --now postgresql >/dev/null 2>&1 || true
+  else pg_ctlcluster "$(ls /etc/postgresql | sort -V | tail -1)" main start 2>/dev/null || true; fi
+  for _ in $(seq 1 20); do su postgres -c "psql -qtAc 'select 1'" >/dev/null 2>&1 && break; sleep 1; done
+}
+
+# ------------------------------------------------------------------------------------------------- attack protection (8.8)
+#  fail2ban blocks an address for a while after repeated failed SIP sign-ins (Asterisk's security log) or failed FastCC
+#  sign-ins (auth.log). Settings: /etc/fastpay-blue/security.env, then: sudo fastpay-blue protect
+SECURITY_ENV="$CONF/security.env"
+
+security_template() {
+  cat <<'T'
+# FastCC attack protection (written by fastpay-blue.sh). Change a value, then run: sudo fastpay-blue protect
+
+# yes: block addresses that keep failing to sign in (SIP phones and carriers, and the FastCC sign-in page)
+PROTECT_ENABLED=yes
+# Failed attempts allowed within PROTECT_FINDTIME before the address is blocked
+PROTECT_MAXRETRY=6
+PROTECT_FINDTIME=10m
+# How long the block lasts (s, m, h, d), e.g. 1h or 1d
+PROTECT_BANTIME=1h
+# Never block these (space-separated addresses or ranges: the office network, the carriers' addresses)
+PROTECT_IGNOREIP=127.0.0.1/8 ::1
+T
+}
+
+sget() {
+  local v=""
+  if [ -f "$SECURITY_ENV" ] && grep -q "^$1=" "$SECURITY_ENV"; then v="$(sed -n "s/^$1=//p" "$SECURITY_ENV" | head -1)"
+  else v="$(security_template | sed -n "s/^$1=//p" | head -1)"; fi
+  printf '%s' "$v"
+}
+
+cmd_protect() {   # write fail2ban's settings from security.env (server installs)
+  need_root
+  [ "$(mode)" = server ] || { echo "Attack protection is for the server install (a laptop isn't reachable from outside)."; return 0; }
+  [ -f "$SECURITY_ENV" ] || ( umask 077; security_template > "$SECURITY_ENV" )
+  local v
+  v="$(sget PROTECT_ENABLED)"; case "$v" in yes|no) ;; *) die "PROTECT_ENABLED=$v: yes or no" ;; esac
+  v="$(sget PROTECT_MAXRETRY)"; [[ "$v" =~ ^[0-9]{1,3}$ ]] && [ "$v" -ge 2 ] || die "PROTECT_MAXRETRY=$v: 2 or more"
+  for k in PROTECT_FINDTIME PROTECT_BANTIME; do v="$(sget $k)"; [[ "$v" =~ ^[0-9]{1,6}[smhdw]?$ ]] || die "$k=$v: a time such as 600, 10m, 1h, 1d"; done
+  v="$(sget PROTECT_IGNOREIP)"; [[ "$v" =~ ^[0-9A-Fa-f.:/\ ]*$ ]] || die "PROTECT_IGNOREIP=$v: addresses or ranges separated by spaces"
+  if [ "$(sget PROTECT_ENABLED)" = no ]; then
+    rm -f /etc/fail2ban/jail.d/fastcc.conf
+    if command -v fail2ban-client >/dev/null; then fail2ban-client reload >/dev/null 2>&1 || true; fi
+    say "Attack protection is off"; return 0
+  fi
+  command -v fail2ban-client >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fail2ban > /dev/null 2>&1 \
+    || { warn "couldn't install fail2ban (sudo apt install fail2ban)"; return 1; }
+  install -d /etc/fail2ban/filter.d /etc/fail2ban/jail.d
+  touch "$LOGS/auth.log" /var/log/asterisk/security.log 2>/dev/null || true
+  cat > /etc/fail2ban/filter.d/fastcc-signin.conf <<'F'
+# FastCC: failed sign-ins on the web page (written by fastpay-blue.sh)
+[Definition]
+failregex = ^\s*FastCC sign-in failed for \S+ from <HOST>\s*$
+ignoreregex =
+F
+  local common
+  common="$(printf 'backend = polling\nignoreip = %s\nmaxretry = %s\nfindtime = %s\nbantime = %s\nbanaction = nftables-multiport' \
+    "$(sget PROTECT_IGNOREIP)" "$(sget PROTECT_MAXRETRY)" "$(sget PROTECT_FINDTIME)" "$(sget PROTECT_BANTIME)")"
+  # every setting per jail: nothing here changes how other jails on this server (sshd...) behave
+  cat > /etc/fail2ban/jail.d/fastcc.conf <<J
+# FastCC attack protection (written by fastpay-blue.sh from $SECURITY_ENV)
+[fastcc-sip]
+enabled = true
+filter = asterisk
+port = 5060,5061
+protocol = all
+logpath = /var/log/asterisk/security.log
+          /var/log/asterisk/messages.log
+$common
+
+[fastcc-signin]
+enabled = true
+filter = fastcc-signin
+port = 80,443
+logpath = $LOGS/auth.log
+$common
+J
+  fail2ban-client -t >/dev/null 2>&1 || { fail2ban-client -t; die "fail2ban settings are invalid"; }
+  if has_systemd; then systemctl enable fail2ban >/dev/null 2>&1 || true; systemctl restart fail2ban >/dev/null 2>&1 || true
+  else fail2ban-client ping >/dev/null 2>&1 && fail2ban-client reload >/dev/null 2>&1 || fail2ban-client start >/dev/null 2>&1 || true; fi
+  say "Attack protection on: $(sget PROTECT_MAXRETRY) failures in $(sget PROTECT_FINDTIME) block an address for $(sget PROTECT_BANTIME) (sudo fastpay-blue protect --status)"
+}
+
+cmd_protect_status() {
+  command -v fail2ban-client >/dev/null || { echo "fail2ban isn't installed (sudo fastpay-blue protect)"; return 0; }
+  local j; for j in fastcc-sip fastcc-signin; do echo "== $j"; fail2ban-client status "$j" 2>/dev/null | sed -n 's/^.*\(Currently failed\|Total failed\|Currently banned\|Banned IP list\):/\1:/p' || echo "not running"; done
+}
+
 # ------------------------------------------------------------------------------------------------- services
 envload() { set -a; . "$CONF/app.env"; set +a; }
 
@@ -908,6 +1220,8 @@ update() {
   fi
   [ "$m" = server ] && database
   # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
+  backup_setup
+  [ "$m" = server ] && { cmd_protect || true; }
   if [ "$m" = server ]; then
     https_file
     web server "$(hget DOMAIN)"
@@ -922,10 +1236,12 @@ uninstall() {
   [ "$a" = YES ] || { echo "Nothing removed."; return; }
   stop || true
   rm -f /etc/systemd/system/fastpay-blue-*.service /usr/local/bin/fastpay-blue /etc/nginx/fastpay-blue.conf \
-        /etc/letsencrypt/renewal-hooks/deploy/fastcc /etc/cron.d/fastcc-certs
+        /etc/letsencrypt/renewal-hooks/deploy/fastcc /etc/cron.d/fastcc-certs /etc/cron.d/fastcc-backup /etc/fail2ban/jail.d/fastcc.conf \
+        /etc/fail2ban/filter.d/fastcc-signin.conf
   has_systemd && systemctl daemon-reload || true
   rm -rf "$OPT" "$CONF" "$DATA" "$LOGS" "$RUN"
   say "Removed. (Asterisk itself, PostgreSQL and nginx stay installed.)"
+  echo "   Backups stay in $(bget BACKUP_DIR 2>/dev/null || echo /var/backups/fastcc) (delete them yourself when no longer needed)."
   if [ -d "$LE_LIVE" ]; then echo "   The Let's Encrypt certificate stays in /etc/letsencrypt (delete that folder to remove it)"; fi
 }
 
@@ -939,9 +1255,13 @@ case "${1:-}" in
   logs) shift; logs "${1:-}" ;;
   admin) shift; admin "$@" ;;
   update) update ;;
+  backup) shift; cmd_backup "$@" ;;
+  backups) cmd_backups ;;
+  restore) shift; cmd_restore "$@" ;;
+  protect) shift; if [ "${1:-}" = --status ]; then cmd_protect_status; else cmd_protect; fi ;;
   https) shift; https_cmd "$@" ;;
   certs) shift; certs "${1:-}" ;;
   uninstall) uninstall ;;
   _exec) shift; _exec "$1" ;;
-  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;
+  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;
 esac

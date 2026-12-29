@@ -53,6 +53,22 @@ sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for th
   `sudo fastpay-blue https --domain cc.yourdomain.com --letsencrypt`.
 - To use your own certificate instead: `--cert /path/fullchain.pem --key /path/privkey.pem`.
 
+**Backups.** Every night at 02:17 the server saves the database, settings, keys and recordings in one encrypted file in
+`/var/backups/fastcc` (14 days kept). Settings: `/etc/fastpay-blue/backup.env`. Set `BACKUP_COPY_TO` to keep a copy off the
+server, and **keep a copy of `/etc/fastpay-blue/backup.key` somewhere safe**: without it no backup can be opened.
+
+```bash
+sudo fastpay-blue backup                      # one now
+sudo fastpay-blue backups                     # list, with fingerprint check
+sudo fastpay-blue restore /var/backups/fastcc/fastcc-<host>-<time>.tar.gz.enc
+# on a NEW server: install the same way first (--server), copy the backup and key over, then:
+sudo fastpay-blue restore fastcc-<host>-<time>.tar.gz.enc --key backup.key
+```
+
+**Attack protection.** Addresses that keep failing SIP or web sign-ins are blocked for a while (fail2ban).
+Settings: `/etc/fastpay-blue/security.env` (put your office network and carriers in `PROTECT_IGNOREIP`), then
+`sudo fastpay-blue protect`; `sudo fastpay-blue protect --status` shows who is blocked.
+
 **Changing HTTPS later.** Every setting is in `/etc/fastpay-blue/https.env`, with a note on each one:
 
 | Setting | Default | Meaning |

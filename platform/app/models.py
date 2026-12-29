@@ -29,6 +29,8 @@ class User(Tenanted, Base):
     username: Mapped[str] = mapped_column(String(80), unique=True)
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(20))  # agent | supervisor | manager | compliance | admin
+    job_role: Mapped[str | None] = mapped_column(String(30), nullable=True)   # 8.8: a narrower role on top of the base level (app/roles.py)
+    sso_subject: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)   # 8.8: who this is at the identity provider
     team: Mapped[str | None] = mapped_column(String(60))
     languages: Mapped[str | None] = mapped_column(String(120))
     password_hash: Mapped[str] = mapped_column(String(200))

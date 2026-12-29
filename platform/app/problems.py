@@ -20,7 +20,7 @@ log = logging.getLogger("cc_problems")
 
 SYSTEMS = {"fastpay_connect": "Fastpay Connect (payouts)", "customer_api": "Customer & KYC system", "sms": "Text messages (SMS)", "ai": "AI",
            "speech": "Speech", "email": "Email (SMTP)", "whatsapp": "WhatsApp", "telegram": "Telegram", "email_inbox": "Email inbox", "sip": "Phone carrier (SIP trunk)",
-           "phone_system": "Phone system", "campaigns": "Outbound campaigns", "customer": "Customer account", "platform": "FastCC", "dialing": "Outside calls"}
+           "phone_system": "Phone system", "campaigns": "Outbound campaigns", "customer": "Customer account", "platform": "FastCC", "dialing": "Outside calls", "security": "Security"}
 ADMINS = ("admin", "manager")
 LEADS = ("admin", "manager", "supervisor")
 
@@ -157,6 +157,30 @@ C = {
         "No transfers or changes are possible on this account.", ["The account was restricted, disabled or closed"],
         ["Follow the restricted-account script", "Don't tell the customer about any internal review; offer a case if they need help"], "Agent", ()),
     # ---------------- platform
+    "SEC-SIGNIN-ATTACK": ("security", "critical", "Many failed sign-ins from one address",
+        "Someone may be guessing passwords. FastCC slows them down and locks accounts; the server blocks the address for a while.",
+        ["Password guessing from the internet", "A shared office address with several people who forgot their passwords"],
+        ["Security administrator: check the address on the Security page; if it is your office, add it to PROTECT_IGNOREIP",
+         "If it isn't yours: no action needed while it stays blocked; consider single sign-on with MFA for everyone"], "Security administrator", ADMINS),
+    "SEC-SIP-ATTACK": ("security", "critical", "Many failed SIP sign-ins from one address",
+        "Someone is trying phone extension passwords, usually to make expensive calls (toll fraud). The server blocks the address for a while.",
+        ["Automated SIP scanning from the internet", "A desk phone or softphone with an old password, retrying"],
+        ["Telephony administrator: if the address is one of your phones, give it the right password (Staff & access › phone sign-in)",
+         "Otherwise: keep port 5061 open only to carriers and staff networks on the firewall"], "Telephony / security administrator", ADMINS),
+    "SEC-BULK-EXPORT": ("security", "warning", "One person exported a lot of data in an hour",
+        "Many exports or recording downloads by one account in an hour. It may be normal month-end work, or data leaving FastPay.",
+        ["Month-end or audit work", "A shared or stolen account"],
+        ["Security administrator: check with the person and their manager; the audit log on the Security page lists every export"], "Security administrator", ADMINS),
+    "SEC-MASS-VIEWING": ("security", "warning", "One person opened an unusual number of customer records",
+        "Far more customer records were opened by one account in an hour than the limit set on the Security page.",
+        ["A busy shift", "Someone browsing customers without a reason", "A shared or stolen account"],
+        ["Security administrator: check the audit log for that person; raise the limit on the Security page if this is normal"], "Security administrator", ADMINS),
+    "BACKUP-FAILED": ("platform", "critical", "Last night's backup failed",
+        "Nothing new is protected until a backup works again.", ["The backup folder is full", "The database couldn't be read", "The copy destination is unreachable"],
+        ["IT: on the server run sudo fastpay-blue backup and read its message; log: /var/log/fastpay-blue/backup.log"], "IT", ADMINS),
+    "BACKUP-OLD": ("platform", "critical", "No recent backup",
+        "There is no good backup for longer than the limit on the Security page.", ["Backups are switched off", "The server was off at backup time", "Backups keep failing"],
+        ["IT: sudo fastpay-blue backup now, then check /etc/fastpay-blue/backup.env (BACKUP_ENABLED=yes)"], "IT", ADMINS),
     "HTTPS-CERT": ("platform", "warning", "The website's certificate needs attention",
         "Browsers warn staff, and WhatsApp (messages and calls) won't connect, while the certificate isn't trusted or is about to end.",
         ["The server still uses the placeholder address and a temporary certificate", "The renewal didn't work (the domain no longer points here, or port 80 is closed)"],

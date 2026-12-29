@@ -12,10 +12,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import access, phone, settings_store
+from . import access, phone, roles, settings_store
 from .config import Settings, get_settings
 from .db import get_db
 from .models import AuditLog, User
+from . import roles
 from .security import COOKIE, ROLES, audit, client_ip, current_user, make_session, require, verify_password
 
 router = APIRouter(prefix="/api")
@@ -122,7 +123,8 @@ def signout_everywhere(request: Request, user: User = Depends(current_user), db:
 def _row(db: Session, u: User) -> dict:
     c = access.cfg(db)
     changed = u.password_changed_at or u.created_at
-    return {"id": u.id, "username": u.username, "name": u.full_name, "role": u.role, "active": u.active, "team": u.team, "languages": u.languages, "email": u.email or "",
+    return {"id": u.id, "username": u.username, "name": u.full_name, "role": roles.profile_name(u), "base_role": u.role,
+            "role_label": roles.label(u), "sso": bool(u.sso_subject), "active": u.active, "team": u.team, "languages": u.languages, "email": u.email or "",
             "extension": str(int(settings_store.get(db, "telephony")["extension_base"]) + u.id),
             "phone": (u.phone_type or "browser") if u.role in phone.PHONE_ROLES else None,
             "last_login": u.last_login_at.isoformat(timespec="minutes") if u.last_login_at else None,
@@ -141,14 +143,21 @@ def _target(db: Session, uid: int, me: User, allow_self: bool = False) -> User:
 
 
 def _keep_an_admin(db: Session, u: User, leaving: bool):
-    if leaving and u.role == "admin" and u.active and access.active_admins(db) <= 1:
+    if leaving and u.role == "admin" and not u.job_role and u.active and access.active_admins(db) <= 1:
         raise HTTPException(422, "There must always be at least one active administrator.")
 
 
 @router.get("/admin/users")
 def list_staff(user: User = Depends(require("admin")), db: Session = Depends(get_db)):
-    return {"users": [_row(db, u) for u in db.scalars(select(User).order_by(User.active.desc(), User.role, User.full_name))], "roles": list(ROLES),
-            "me": user.id}
+    return {"users": [_row(db, u) for u in db.scalars(select(User).order_by(User.active.desc(), User.role, User.full_name))], "roles": list(roles.NAMES),
+            "role_labels": {k: v["label"] for k, v in roles.PROFILES.items()}, "base_roles": list(ROLES), "me": user.id}
+
+
+def _may_grant(me: User, name: str, target: User | None = None) -> None:
+    """Only a system administrator gives or takes away administrator-level roles (a security administrator manages the rest)."""
+    admin_level = roles.PROFILES.get(name, {}).get("base") == "admin" or (target is not None and target.role == "admin")
+    if admin_level and roles.profile_name(me) != "admin":
+        raise HTTPException(403, "Only a system administrator can give or remove administrator roles.")
 
 
 @router.post("/admin/users")
@@ -159,13 +168,13 @@ def add_staff(request: Request, username: str = Body(...), full_name: str = Body
     email = _email_ok(db, email, None)
     if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
         raise HTTPException(422, "Username: 3-40 characters, letters, digits, dot, dash or underscore.")
-    if role not in ROLES:
-        raise HTTPException(422, "Unknown role")
+    base, job = roles.split(role)
+    _may_grant(user, role)
     if db.scalar(select(User).where(User.username == username)):
         raise HTTPException(409, f"{username} already exists.")
     temp = access.temp_password()
-    u = User(username=username, full_name=full_name.strip(), role=role, languages=languages.strip() or None, team=team.strip() or None,
-             email=email, password_hash="", status="offline" if role == "agent" else "available")
+    u = User(username=username, full_name=full_name.strip(), role=base, job_role=job, languages=languages.strip() or None, team=team.strip() or None,
+             email=email, password_hash="", status="offline" if base == "agent" else "available")
     db.add(u)
     access.set_password(db, u, temp, must_change=True)
     db.flush()
@@ -204,10 +213,11 @@ def set_email(uid: int, request: Request, email: str = Body(..., embed=True, max
 @router.post("/admin/users/{uid}/role")
 def set_role(uid: int, request: Request, role: str = Body(..., embed=True), user: User = Depends(require("admin")), db: Session = Depends(get_db)):
     u = _target(db, uid, user)
-    if role not in ROLES:
-        raise HTTPException(422, "Unknown role")
+    base, job = roles.split(role)
+    _may_grant(user, role, u)
     _keep_an_admin(db, u, leaving=role != "admin")
-    old, u.role = u.role, role
+    old = roles.profile_name(u)
+    u.role, u.job_role = base, job
     u.session_version = (u.session_version or 0) + 1  # new role takes effect at their next sign-in
     audit(db, user, "role_changed", u.username, f"{old} -> {role}", client_ip(request))
     db.commit()

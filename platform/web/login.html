@@ -56,9 +56,9 @@ button{margin-top:22px;width:100%;min-height:46px;border:0;border-radius:8px;bac
 </main>
 <script>
 {const q=new URLSearchParams(location.search);const e=q.get('error');
- const M={locked:'This account is locked after too many attempts. Wait, or ask an administrator to unlock it.',ip:'Administrator accounts can only sign in from the office network.'};
- if(e)document.getElementById('msg').innerHTML='<div class="err" role="alert">'+(M[e]||'That username and password don’t match. Try again.')+'</div>';
- const why=q.get('why');if(!e&&why&&why!=='Sign in required'){const d=document.createElement('div');d.className='info';d.setAttribute('role','status');d.textContent=why;document.getElementById('msg').append(d)}
+ const M={sso:q.get('why')||'Single sign-on didn’t work. Try again or ask an administrator.',locked:'This account is locked after too many attempts. Wait, or ask an administrator to unlock it.',ip:'Administrator accounts can only sign in from the office network.'};
+ if(e){const d=document.createElement('div');d.className='err';d.setAttribute('role','alert');d.textContent=M[e]||'That username and password don’t match. Try again.';document.getElementById('msg').replaceChildren(d)}
+ const why=q.get('why');if(e!=='sso'&&!e&&why&&why!=='Sign in required'){const d=document.createElement('div');d.className='info';d.setAttribute('role','status');d.textContent=why;document.getElementById('msg').append(d)}
  if(q.get('out'))document.getElementById('msg').innerHTML='<div class="info" role="status">You signed out.</div>';
  const n=q.get('next');if(n&&/^\/[a-z]+$/.test(n))document.getElementById('next').value=n;}
 </script>

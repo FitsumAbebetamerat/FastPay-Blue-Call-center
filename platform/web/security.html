@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=880">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.alert{border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:10px 14px;margin:0 0 10px}
+.alert.critical{border-left-color:var(--bad)}.alert.warning{border-left-color:var(--warn)}
+.alert b{display:block}.alert .small{margin-top:4px}
+.filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-items:end}
+.filters label,.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px 18px}
+.form [hidden]{display:none!important}.form .wide{grid-column:1/-1}.form label.ck{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+.tbl td.when{white-space:nowrap;font-variant-numeric:tabular-nums}.tbl td .sub{display:block;font-size:12px;color:var(--mute)}
+code.u{word-break:break-all;background:var(--soft);padding:2px 6px;border-radius:6px}
+.maprow{display:grid;grid-template-columns:1fr 200px auto;gap:8px;margin:6px 0}
+.ok-line{color:var(--good);font-weight:600}.bad-line{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Security</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#overview">Overview</a><a href="#audit">Audit log</a><a href="#backups">Backups</a><a href="#sso" data-edit hidden>Single sign-on</a><a href="#monitor">Monitoring limits</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Administration</div><h1 id="title">Security</h1></div></div>
+ <main class="content">
+
+  <section data-view="overview">
+   <p class="lead">Who tried to get in, who holds powerful roles, what changed, and whether backups are working. Figures cover the last 24 hours unless marked.</p>
+   <div class="kpis" id="kpis"></div>
+   <div class="card"><div class="card-head"><h2>Open security alerts</h2><p>They close by themselves when the cause stops.</p></div><div id="alerts"></div></div>
+   <div class="grid2">
+    <div class="card"><div class="card-head"><h2>Failed sign-ins by address</h2><p>FastCC sign-in page, last 24 hours</p></div><div id="sips"></div></div>
+    <div class="card"><div class="card-head"><h2>Failed phone (SIP) sign-ins by address</h2><p>Phones and carriers, last 24 hours</p></div><div id="sipips"></div></div>
+   </div>
+   <div class="card"><div class="card-head"><h2>Blocked addresses</h2><p>Blocked by the server for a while after repeated failures (installer: fastpay-blue protect)</p></div><div id="blocked"></div></div>
+   <div class="card"><div class="card-head"><h2>Administrator-level accounts</h2><p>Every account with an administrator role. Keep this list short.</p></div><div class="scroll" id="priv"></div></div>
+   <div class="card"><div class="card-head"><h2>Changes to access and settings</h2><p>Last 7 days</p></div><div class="scroll" id="changes"></div></div>
+  </section>
+
+  <section data-view="audit">
+   <p class="lead">Everything people did in FastCC: sign-ins, changes, exports, customer records opened. Background jobs are left out. Exporting the log is itself recorded.</p>
+   <div class="card"><form class="filters" id="af">
+    <label>Search<input name="q" placeholder="name, customer, address…"></label>
+    <label>Action starts with<input name="action" placeholder="login, role_, export…"></label>
+    <label>User name<input name="who"></label>
+    <label>Period<select name="days"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select></label>
+    <button type="submit">Show</button><a class="btn ghost" id="csv" href="#">Download CSV</a>
+   </form></div>
+   <div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>On</th><th>Detail</th><th>Address</th></tr></thead>
+    <tbody id="arows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table></div></div>
+   <div class="savebar"><button class="ghost" id="amore" hidden>Older entries</button></div>
+  </section>
+
+  <section data-view="backups">
+   <p class="lead">Every night the server saves the database, all settings and keys, and the recordings in one encrypted file, and copies it elsewhere when set up. The schedule and destination are in <code>/etc/fastpay-blue/backup.env</code> on the server.</p>
+   <div class="card" id="bk"></div>
+  </section>
+
+  <section data-view="sso">
+   <p class="lead">Staff sign in with their Microsoft (Entra ID), Google or other company account instead of a FastCC password. FastCC still decides each person's role, unless you map provider groups to roles below.</p>
+   <form class="card form" id="sf">
+    <label class="ck wide"><input type="checkbox" name="enabled"> Single sign-on switched on</label>
+    <label>Provider<select name="provider"><option value="entra">Microsoft Entra ID</option><option value="google">Google Workspace</option><option value="oidc">Other (OpenID Connect)</option></select></label>
+    <label data-p="entra">Directory (tenant) ID<input name="tenant" placeholder="72f988bf-86f1-41af-91ab-2d7cd011db47" spellcheck="false"></label>
+    <label data-p="oidc">Issuer address<input name="issuer" placeholder="https://login.example.com/realms/fastpay" spellcheck="false"></label>
+    <label>Application (client) ID<input name="client_id" spellcheck="false"></label>
+    <label>Client secret<input name="client_secret" type="password" autocomplete="new-password" placeholder="(unchanged)"></label>
+    <label>Button text<input name="button" placeholder="Sign in with Microsoft"></label>
+    <label>Passwords<select name="passwords"><option value="everyone">Everyone may still use a password</option><option value="admins_only">Only administrators (break-glass); everyone else uses single sign-on</option></select></label>
+    <label class="ck"><input type="checkbox" name="trust_provider_mfa"> Accept the provider's MFA (no second code in FastCC)</label>
+    <div class="wide"><b>Redirect address to register at the provider</b><p class="small"><code class="u" id="redir"></code></p></div>
+    <fieldset class="wide" style="border:1px solid var(--line);border-radius:10px;padding:10px 14px"><legend style="font-weight:600;padding:0 4px">Roles from the provider (optional)</legend>
+     <p class="small mute" style="margin:0 0 6px">Map a group (Entra: the group's object ID or an app role name) to a FastCC role. At each sign-in the person gets the most powerful role among their groups. A full system administrator is never lowered by this.</p>
+     <label>Claim that carries the groups<input name="group_claim" placeholder="groups"></label>
+     <div id="maps"></div><button type="button" class="ghost" id="addmap">Add a group</button>
+     <label class="ck" style="margin-top:10px"><input type="checkbox" name="create_accounts"> Create an account the first time someone from these e-mail domains signs in (needs a group → role mapping)</label>
+     <label>E-mail domains (comma-separated)<input name="create_domains" placeholder="fastpay.example"></label>
+    </fieldset>
+    <div class="savebar wide"><button type="submit">Save</button><button type="button" class="ghost" id="stest">Test the provider</button><span id="smsg" class="small"></span></div>
+   </form>
+  </section>
+
+  <section data-view="monitor">
+   <p class="lead">When FastCC raises a security alert. Checks run every 5 minutes; alerts go to administrators and close by themselves.</p>
+   <form class="card form" id="mf">
+    <label>Window for sign-in checks (minutes)<input type="number" name="window_minutes" min="5" max="1440"></label>
+    <label>Failed FastCC sign-ins from one address<input type="number" name="signin_failures_per_ip" min="3"></label>
+    <label>Failed SIP sign-ins from one address<input type="number" name="sip_failures_per_ip" min="3"></label>
+    <label>Exports and downloads by one person per hour<input type="number" name="exports_per_hour" min="1"></label>
+    <label>Customer records opened by one person per hour<input type="number" name="customer_views_per_hour" min="10"></label>
+    <label>Alert when the last good backup is older than (hours)<input type="number" name="backup_max_age_hours" min="2"></label>
+    <div class="savebar wide" data-edit hidden><button type="submit">Save limits</button><span id="mmsg" class="small"></span></div>
+   </form>
+  </section>
+ </main>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3600)};
+const dt=s=>s?(window.ccTime&&ccTime.dt?ccTime.dt(s):s.replace('T',' ')):'–';
+const views=()=>{const v=(location.hash||'#overview').slice(1);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+ if(v==='audit'&&!A)loadAudit();if(v==='sso'&&!S)loadSso();if(v==='backups')loadBk()};
+window.addEventListener('hashchange',views);
+let O=null,A=null,S=null,page=1;
+const table=(cols,rows,empty)=>rows.length?`<table class="tbl"><thead><tr>${cols.map(c=>`<th class="${c[2]||''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td class="${c[2]||''}">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:`<p class="empty">${empty}</p>`;
+const load=async()=>{try{O=await ccFetch('/api/security')}catch(e){$('#kpis').innerHTML=`<p class="bad">${esc(e.message)}</p>`;return}
+ document.querySelectorAll('[data-edit]').forEach(x=>x.hidden=!O.can_edit);
+ const k=O.kpis;
+ $('#kpis').innerHTML=[['Failed sign-ins',k.failed_signins_24h,k.failed_signins_24h>20?'warn':''],['Failed phone sign-ins',k.sip_failures_24h,k.sip_failures_24h>100?'warn':''],
+  ['Accounts locked now',k.locked_now,k.locked_now?'warn':''],['Two-step missing (required)',k.mfa_missing,k.mfa_missing?'bad':'good'],
+  ['Administrator accounts',k.privileged_accounts,''],['Single sign-on linked',`${k.sso_linked} / ${k.active_accounts}`,''],['Exports and downloads',k.exports_24h,''],['Access and setting changes (7 days)',k.config_changes_7d,'']]
+  .map(([l,v,st])=>`<div class="kpi ${st}"><span>${l}</span><b>${v}</b></div>`).join('');
+ $('#alerts').innerHTML=O.alerts.length?O.alerts.map(a=>`<div class="alert ${a.severity}"><b>${esc(a.title)}</b><span class="small">${esc(a.detail||'')}</span><div class="small mute">Since ${esc(dt(a.since))} · seen ${a.count}× · ref ${esc(a.ref)}</div></div>`).join(''):'<p class="ok-line">No open security alerts.</p>';
+ $('#sips').innerHTML=table([['Address',r=>esc(r.ip)],['Failures',r=>r.count,'n']],O.signin_ips,'No failed sign-ins.');
+ $('#sipips').innerHTML=table([['Address',r=>esc(r.ip)],['Failures',r=>r.count,'n']],O.sip_ips,'No failed phone sign-ins (or the phone server\'s security log isn\'t on this machine).');
+ const p=O.protect;$('#blocked').innerHTML=!p.installed?'<p class="mute">Attack protection isn\'t installed on this machine (server installs: sudo fastpay-blue protect).</p>':
+  Object.entries(p.jails).map(([j,v])=>`<p><b>${j==='fastcc-sip'?'Phones (SIP)':'Sign-in page'}</b>: ${v?(v.banned.length?v.banned.map(esc).join(', '):'none blocked now')+` · ${v.failed} failing now`:'not running'}</p>`).join('');
+ $('#priv').innerHTML=table([['Person',r=>`<b>${esc(r.name)}</b><span class="sub">${esc(r.username)}</span>`],['Role',r=>esc(r.role)],['Two-step',r=>r.mfa?'On':r.sso?'Provider':'<span class="bad">Off</span>'],['Last sign-in',r=>esc(dt(r.last_login))]],O.privileged,'None.');
+ $('#changes').innerHTML=table([['When',r=>esc(dt(r.at)),'when'],['Who',r=>`${esc(r.who)}<span class="sub">${esc(r.role)}</span>`],['What',r=>esc(r.action.replace(/_/g,' '))],['On',r=>esc(r.target||'')],['Detail',r=>esc(r.detail||'')]],O.changes,'No changes in 7 days.');
+ const m=O.monitor,f=$('#mf');Object.keys(m).forEach(x=>{if(f[x])f[x].value=m[x]});[...f.elements].forEach(e=>e.disabled=!O.can_edit)};
+const aq=()=>new URLSearchParams([...new FormData($('#af'))].filter(([,v])=>v)).toString();
+const loadAudit=async(more)=>{page=more?page+1:1;try{const r=await ccFetch(`/api/security/audit?${aq()}&page=${page}`);A=r;
+ const html=r.rows.map(a=>`<tr><td class="when">${esc(a.at.replace('T',' '))}</td><td>${esc(a.who)}<span class="sub">${esc(a.role)}</span></td><td>${esc(a.action.replace(/_/g,' '))}</td><td>${esc(a.target||'')}</td><td>${esc(a.detail||'')}</td><td>${esc(a.ip||'')}</td></tr>`).join('');
+ $('#arows').innerHTML=more?$('#arows').innerHTML+html:(html||'<tr><td colspan="6" class="empty">Nothing matches.</td></tr>');$('#amore').hidden=!r.more}catch(e){$('#arows').innerHTML=`<tr><td colspan="6" class="empty bad">${esc(e.message)}</td></tr>`}};
+$('#af').addEventListener('submit',e=>{e.preventDefault();loadAudit()});$('#amore').addEventListener('click',()=>loadAudit(true));
+$('#csv').addEventListener('click',e=>{e.preventDefault();location.href='/api/security/audit.csv?'+aq()});
+const loadBk=async()=>{try{const r=await ccFetch('/api/backups');const s=r.status;
+ $('#bk').innerHTML=(s?`<p class="${s.state==='ok'?'ok-line':'bad-line'}">${s.state==='ok'?'Last backup worked':'Last backup FAILED'}: ${esc(dt(s.at))}</p>`+
+  (s.state==='ok'?`<p>File <code class="u">${esc(s.file)}</code> · ${Math.round((s.bytes||0)/1024)} KB · copy elsewhere: ${esc(s.copied==='no'?'not set up (BACKUP_COPY_TO)':s.copied)}</p>`:`<p class="bad">${esc(s.message)}</p>`)+
+  `<p class="small mute">Last good backup: ${esc(dt(s.last_ok_at))}</p>`:'<p class="mute">No backup has run on this machine yet.</p>')+
+  `<p class="small mute">To put a backup back: on the server, <code>sudo fastpay-blue restore &lt;file&gt;</code>. Keep a copy of <code>/etc/fastpay-blue/backup.key</code> away from the server: without it no backup can be opened.</p>`+
+  (r.can_run?'<div class="savebar"><button id="bkrun">Back up now</button></div>':'')}catch(e){$('#bk').innerHTML=`<p class="bad">${esc(e.message)}</p>`}};
+document.addEventListener('click',async e=>{if(e.target.id==='bkrun'){e.target.disabled=true;try{toast((await ccFetch('/api/backups/run',{method:'POST'})).message);setTimeout(loadBk,8000)}catch(err){toast(err.message)}e.target.disabled=false}});
+const mapRow=(g='',r='agent')=>`<div class="maprow"><input data-g placeholder="Group ID or app role" value="${esc(g)}" aria-label="Group"><select data-r aria-label="Role">${Object.entries(S.roles).map(([k,l])=>`<option value="${k}" ${k===r?'selected':''}>${esc(l)}</option>`).join('')}</select><button type="button" class="ghost" data-rm>Remove</button></div>`;
+const loadSso=async()=>{try{S=await ccFetch('/api/sso')}catch(e){$('#smsg').textContent=e.message;return}const v=S.value,f=$('#sf');
+ ['enabled','trust_provider_mfa','create_accounts'].forEach(k=>f[k].checked=!!v[k]);['provider','tenant','issuer','client_id','button','passwords','group_claim'].forEach(k=>f[k].value=v[k]||'');
+ f.create_domains.value=(v.create_domains||[]).join(', ');f.client_secret.placeholder=v.has_secret?'(saved; type to replace)':'(not set)';$('#redir').textContent=S.redirect_uri;
+ $('#maps').innerHTML=Object.entries(v.group_roles||{}).map(([g,r])=>mapRow(g,r)).join('');prov()};
+const prov=()=>{const p=$('#sf').provider.value;document.querySelectorAll('[data-p]').forEach(x=>x.hidden=x.dataset.p!==p)};
+$('#sf').provider.addEventListener('change',prov);
+$('#addmap').addEventListener('click',()=>$('#maps').insertAdjacentHTML('beforeend',mapRow()));
+$('#maps').addEventListener('click',e=>{if(e.target.matches('[data-rm]'))e.target.closest('.maprow').remove()});
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v={};
+ ['enabled','trust_provider_mfa','create_accounts'].forEach(k=>v[k]=f[k].checked);['provider','tenant','issuer','client_id','button','passwords','group_claim','create_domains'].forEach(k=>v[k]=f[k].value.trim());
+ if(f.client_secret.value)v.client_secret=f.client_secret.value;
+ v.group_roles=Object.fromEntries([...document.querySelectorAll('#maps .maprow')].map(r=>[r.querySelector('[data-g]').value.trim(),r.querySelector('[data-r]').value]).filter(([g])=>g));
+ try{const r=await ccFetch('/api/sso',{method:'POST',body:JSON.stringify({value:v})});f.client_secret.value='';$('#smsg').className='small ok-line';$('#smsg').textContent=r.message;S=null;loadSso()}
+ catch(err){$('#smsg').className='small bad-line';$('#smsg').textContent=err.message}});
+$('#stest').addEventListener('click',async()=>{try{const r=await ccFetch('/api/sso/test',{method:'POST'});$('#smsg').className='small '+(r.ok?'ok-line':'bad-line');$('#smsg').textContent=r.detail}catch(err){$('#smsg').textContent=err.message}});
+$('#mf').addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries([...new FormData(e.target)].map(([k,x])=>[k,+x]));
+ try{await ccFetch('/api/security/monitor',{method:'POST',body:JSON.stringify({value:v})});$('#mmsg').className='small ok-line';$('#mmsg').textContent='Saved.'}catch(err){$('#mmsg').className='small bad-line';$('#mmsg').textContent=err.message}});
+const init=()=>{views();load()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

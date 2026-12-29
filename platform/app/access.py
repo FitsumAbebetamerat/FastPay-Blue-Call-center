@@ -173,7 +173,10 @@ def admin_ip_ok(db: Session, user: User, ip: str | None) -> bool:
 
 
 # ------------------------------------------------------------------ what the user must fix before using the platform
-def blocker(db: Session, user: User) -> str | None:
+def blocker(db: Session, user: User, session: dict | None = None) -> str | None:
+    s = session or {}
+    if s.get("sso"):          # 8.8: signed in through the identity provider: its password rules apply, not ours
+        return None if (s.get("m") or user.mfa_enabled or user.role not in cfg(db)["mfa_required_roles"]) else "mfa_setup"
     if user.must_change_password:
         return "change_password"
     if password_expired(db, user):
@@ -184,4 +187,4 @@ def blocker(db: Session, user: User) -> str | None:
 
 
 def active_admins(db: Session) -> int:
-    return db.scalar(select(func.count()).select_from(User).where(User.role == "admin", User.active.is_(True))) or 0
+    return db.scalar(select(func.count()).select_from(User).where(User.role == "admin", User.job_role.is_(None), User.active.is_(True))) or 0
