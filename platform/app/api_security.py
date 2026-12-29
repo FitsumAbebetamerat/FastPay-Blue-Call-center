@@ -37,9 +37,10 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
     o["alerts"] = [{"code": i.code, "title": problems.explain(i.code).get("title", i.code), "detail": i.detail, "key": i.key, "ref": i.ref, "count": i.count,
                     "since": i.first_seen.isoformat(timespec="minutes") if i.first_seen else None, "severity": i.severity}
                    for i in db.scalars(select(SystemIssue).where(SystemIssue.status == "open", or_(SystemIssue.code.like("SEC-%"), SystemIssue.code.like("BACKUP-%"),
-                                                                                                    SystemIssue.code.like("HTTPS-%"))).order_by(SystemIssue.last_seen.desc()))]
+                                                                                                    SystemIssue.code.like("HTTPS-%"), SystemIssue.code.like("HA-%"))).order_by(SystemIssue.last_seen.desc()))]
     o["can_edit"] = roles.profile_name(user) in EDIT
     o["protect"] = _protect_status()
+    o["ha"] = secmon.ha_state()                 # 9.3: two servers (None: one server)
     return o
 
 

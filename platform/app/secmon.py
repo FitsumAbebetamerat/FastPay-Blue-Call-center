@@ -132,7 +132,52 @@ def check(db: Session) -> dict:
         else:
             problems.resolve(db, "BACKUP-OLD")
         out["backup"] = b.get("state")
+    out["ha"] = ha_check(db, now)
     return out
+
+
+def ha_state() -> dict | None:
+    """9.3: the high-availability status the installer writes every minute (None: a single server)."""
+    import json
+    import os
+    p = os.environ.get("CC_HA_STATUS", "/var/lib/fastpay-blue/ha-status.json")
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def ha_check(db: Session, now: datetime) -> str | None:
+    s = ha_state()
+    if not s or not s.get("enabled"):
+        return None
+    try:
+        fresh = (now - datetime.fromisoformat(s["at"].rstrip("Z"))).total_seconds() < 300
+    except (KeyError, ValueError):
+        fresh = False
+    if s.get("role") != "active" or not fresh:
+        return s.get("role")                     # the standby has no running platform; a stale file means the timer stopped
+    if s.get("peer_reachable"):
+        problems.resolve(db, "HA-PEER-DOWN")
+    else:
+        problems.record(db, "HA-PEER-DOWN", f"other server {s.get('peer')}")
+    reps = s.get("replication") or []
+    lagging = not reps or any((r.get("state") != "streaming") or (r.get("replay_lag_s") or 0) > (s.get("max_lag_s") or 30) for r in reps)
+    if lagging:
+        problems.record(db, "HA-STANDBY-LAG", "standby not connected" if not reps else f"standby {reps[0].get('state')}, {round(reps[0].get('replay_lag_s') or 0)} s behind")
+    else:
+        problems.resolve(db, "HA-STANDBY-LAG")
+    ls = s.get("last_sync") or {}
+    if ls and not ls.get("ok"):
+        problems.record(db, "HA-SYNC-FAILED", f"last copy {ls.get('at')}")
+    elif ls:
+        problems.resolve(db, "HA-SYNC-FAILED")
+    if s.get("rejoin_needed"):
+        problems.record(db, "HA-REJOIN", s.get("host", ""))
+    else:
+        problems.resolve(db, "HA-REJOIN")
+    return "active"
 
 
 def _close_others(db: Session, code: str, keep: set) -> None:

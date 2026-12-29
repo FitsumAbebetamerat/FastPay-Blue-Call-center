@@ -2,6 +2,52 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 9.3.0 — High availability: two servers, one takes over by itself (30 Dec 2026)
+
+**Two servers behind one shared address** (`sudo fastpay-blue ha …`; INSTALL.md › High availability)
+- **The shared address:** keepalived (VRRP, unicast between the two servers) moves the address staff, phones, carriers and video use.
+- **The database:** PostgreSQL streams every change to the standby (replication slot; optionally synchronous, so no change is lost).
+- **Files:** recordings, voicemail, documents, settings, secrets and certificates are copied to the standby every minute (rsync over SSH with a key used only for this).
+- **The standby** runs only the database; the application starts there when it takes over.
+- **Commands:**
+  - `ha setup --primary | --standby`: the standby copies settings, secrets and the database from the primary, and both present the shared address in their phone and video settings;
+  - `ha key` and `ha trust`: the two servers trust each other;
+  - `ha status`: which server is active, how far behind the standby is, and the last file copy;
+  - `ha switchover`: planned, nothing lost;
+  - `ha drill`: timed switchover with a written report; this server then rejoins as the standby;
+  - `ha rejoin`;
+  - `ha apply`, `ha off`.
+- **No two active servers:**
+  - a failed server never takes the address back by itself;
+  - if its database is still a primary while the other server is active, it marks itself "must rejoin" and won't become active until `ha rejoin`;
+  - a server that can't reach the network gateway gives up the address;
+  - changing settings reloads keepalived instead of restarting it, so the address doesn't move by accident.
+- **On the standby,** `start` leaves the application stopped and `update` doesn't migrate the database (that happens on the active server and follows by replication).
+- **Monitoring:** Admin › System issues and the Security page (Backups & servers) show:
+  - the other server not reachable;
+  - the standby behind or not connected;
+  - file copies failing;
+  - a server that must rejoin.
+- **RTO and RPO** are set out in INSTALL.md:
+  - **unplanned failover:** about 3-4 s for the address to move, plus 20-60 s for the services to start. The last few seconds of changes can be lost (none when synchronous), plus files from the last minute;
+  - **planned handover:** nothing is lost;
+  - **calls in progress drop** in both cases.
+
+**Checks done for this release**
+- 4 new automated tests (the platform's view of the two servers); the full suite passes (322, 3 skipped).
+- **Live database test on the test server,** with two PostgreSQL clusters standing in for the two servers and the installer's own functions:
+  - the standby copied the database (3 s) and followed changes (0 s behind);
+  - the primary was stopped abruptly, and the standby was promoted with every committed row;
+  - when the old primary came back it was refused, both by the health check and when asked to become active;
+  - it rejoined as the standby (3 s) and received new changes;
+  - it was handed back with nothing lost.
+- **Live test of the moving address,** with two network namespaces and the installer's keepalived settings:
+  - the first election took 2.5 s;
+  - after the active server was killed, the address moved in 3.6 s;
+  - when the failed server came back, it didn't take the address back;
+  - when the active server lost its gateway, it stepped down and the address moved in 6.3 s.
+- **Not tested here:** the SSH file copies and `ha setup`, `switchover` and `drill` between two real machines. This needs two servers; run `ha drill` in dev-UAT before UAT and production.
+
 ## 9.2.0 — Data protection, website and app chat, customer mood and repeat complaints (30 Dec 2026)
 
 **Data protection (new page, Compliance)** for compliance officers and administrators. Auditors and security administrators can look.

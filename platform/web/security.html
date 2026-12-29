@@ -23,7 +23,7 @@ code.u{word-break:break-all;background:var(--soft);padding:2px 6px;border-radius
 <body>
 <div class="app">
 <aside><div class="brandbox"><div class="wm">FastCC</div><small>Security</small></div>
- <nav id="tabs" aria-label="Sections"><a href="#overview">Overview</a><a href="#audit">Audit log</a><a href="#backups">Backups</a><a href="#sso" data-edit hidden>Single sign-on</a><a href="#monitor">Monitoring limits</a></nav></aside>
+ <nav id="tabs" aria-label="Sections"><a href="#overview">Overview</a><a href="#audit">Audit log</a><a href="#backups">Backups &amp; servers</a><a href="#sso" data-edit hidden>Single sign-on</a><a href="#monitor">Monitoring limits</a></nav></aside>
 <div>
  <div class="topbar"><div><div class="crumb">Administration</div><h1 id="title">Security</h1></div></div>
  <main class="content">
@@ -58,6 +58,7 @@ code.u{word-break:break-all;background:var(--soft);padding:2px 6px;border-radius
   <section data-view="backups">
    <p class="lead">Every night the server saves the database, all settings and keys, and the recordings in one encrypted file, and copies it elsewhere when set up. The schedule and destination are in <code>/etc/fastpay-blue/backup.env</code> on the server.</p>
    <div class="card" id="bk"></div>
+   <div class="card" id="ha"></div>
   </section>
 
   <section data-view="sso">
@@ -131,7 +132,15 @@ const loadAudit=async(more)=>{page=more?page+1:1;try{const r=await ccFetch(`/api
  $('#arows').innerHTML=more?$('#arows').innerHTML+html:(html||'<tr><td colspan="6" class="empty">Nothing matches.</td></tr>');$('#amore').hidden=!r.more}catch(e){$('#arows').innerHTML=`<tr><td colspan="6" class="empty bad">${esc(e.message)}</td></tr>`}};
 $('#af').addEventListener('submit',e=>{e.preventDefault();loadAudit()});$('#amore').addEventListener('click',()=>loadAudit(true));
 $('#csv').addEventListener('click',e=>{e.preventDefault();location.href='/api/security/audit.csv?'+aq()});
-const loadBk=async()=>{try{const r=await ccFetch('/api/backups');const s=r.status;
+const loadHa=async()=>{const o=await ccFetch('/api/security');const h=o.ha,el=$('#ha');if(!el)return;
+ if(!h){el.innerHTML='<h2 style="margin-top:0">Servers</h2><p class="mute">One server (no standby). To add a second server that takes over by itself, see INSTALL.md › High availability.</p>';return}
+ const rep=(h.replication||[])[0];
+ el.innerHTML=`<h2 style="margin-top:0">Servers</h2><p><b>${esc(h.host)}</b>: ${h.role==='active'?'<span class="ok-line">active</span>':'standby'} · shared address ${esc(h.vip)}</p>
+  <p>${h.peer_reachable?'<span class="ok-line">Other server reachable</span>':'<span class="bad-line">Other server NOT reachable</span>'} (${esc(h.peer)})</p>
+  ${h.role==='active'?(rep?`<p>Standby database: ${esc(rep.state)} (${esc(rep.sync)}), ${Math.round(rep.replay_lag_s||0)} s behind</p>`:'<p class="bad-line">Standby database not connected</p>'):''}
+  ${h.last_sync&&h.last_sync.at?`<p class="small mute">Files last copied ${esc(dt(h.last_sync.at))}: ${h.last_sync.ok?'ok':'FAILED'}</p>`:''}${h.rejoin_needed?'<p class="bad-line">This server must rejoin: sudo fastpay-blue ha rejoin</p>':''}
+  <p class="small mute">Updated ${esc(dt(h.at))}. Drill: <code>sudo fastpay-blue ha drill</code> on the active server.</p>`};
+const loadBk=async()=>{loadHa().catch(()=>{});try{const r=await ccFetch('/api/backups');const s=r.status;
  $('#bk').innerHTML=(s?`<p class="${s.state==='ok'?'ok-line':'bad-line'}">${s.state==='ok'?'Last backup worked':'Last backup FAILED'}: ${esc(dt(s.at))}</p>`+
   (s.state==='ok'?`<p>File <code class="u">${esc(s.file)}</code> · ${Math.round((s.bytes||0)/1024)} KB · copy elsewhere: ${esc(s.copied==='no'?'not set up (BACKUP_COPY_TO)':s.copied)}</p>`:`<p class="bad">${esc(s.message)}</p>`)+
   `<p class="small mute">Last good backup: ${esc(dt(s.last_ok_at))}</p>`:'<p class="mute">No backup has run on this machine yet.</p>')+

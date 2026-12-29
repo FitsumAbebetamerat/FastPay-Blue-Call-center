@@ -120,6 +120,54 @@ It installs PostgreSQL (database migrated with Alembic), nginx (HTTPS, HTTP/2, H
 all Python packages, writes settings with fresh secrets to `/etc/fastpay-blue/` (readable by root only) and creates no
 demo data. Then: enter FastPay credentials in `/etc/fastpay-blue/app.env` (`FASTPAY_*`), carriers on **Phone system > SIP trunks** and email on **System settings > Email**, and WhatsApp, Telegram and the email inbox on **System settings > Messaging channels** in the browser (WhatsApp needs the system on a public https address; WhatsApp voice calls also need a public host name with a CA certificate on the phone server, see System settings › Messaging channels › WhatsApp voice calls), and apply the firewall in `infra/firewall`.
 
+### High availability (two servers, 9.3)
+
+A second server takes over by itself when the first stops answering. Both servers run the same FastCC version, and
+staff, phones and carriers use one **shared address** (VIP) that moves to whichever server is active. Point the web
+address and the phone server's name at the shared address in DNS.
+
+What you need: two Ubuntu servers on the same network (both installed with `install --server --domain <same domain>`),
+a free address on that network for the shared address, and the two servers able to reach each other (SSH 22,
+PostgreSQL 5432, VRRP: IP protocol 112) besides the ports above.
+
+```bash
+# on the first server (it keeps running and becomes the primary)
+sudo fastpay-blue ha setup --primary --peer 10.0.0.12 --vip 10.0.0.100/24
+sudo fastpay-blue ha key                       # prints this server's key
+# on the second server
+sudo fastpay-blue ha trust <the key line from the first server>
+sudo fastpay-blue ha key                       # then on the first server: sudo fastpay-blue ha trust <this line>
+sudo fastpay-blue ha setup --standby --peer 10.0.0.11 --vip 10.0.0.100/24
+# either server
+sudo fastpay-blue ha status
+```
+
+The standby copies the settings, secrets and certificates from the primary, and makes a copy of its database. It then
+follows every database change as it happens and gets the files (recordings, documents, settings, certificates)
+every minute. The application doesn't run on the standby until it takes over.
+
+| | Unplanned (the active server fails) | Planned (`ha switchover`, `ha drill`) |
+|---|---|---|
+| **Recovery time (RTO)** | About 3-4 s for the address to move, plus 20-60 s for the services to start | The same, measured and written in the drill report |
+| **Data loss (RPO)** | The last few seconds of database changes (none with `HA_SYNCHRONOUS=yes`); files added since the last copy (at most `HA_SYNC_SECONDS`, 60 s) | None (it waits until the standby has every change) |
+| **Calls in progress** | Drop; callers dial again | Drop; do it in a quiet hour |
+
+After a failover the repaired server never takes the address back by itself. It stays stopped until you run
+`sudo fastpay-blue ha rejoin` on it: it then becomes the standby of the active server. A server that can't reach the
+network gateway gives up the address, so two servers never take changes at once.
+
+**Drill (every quarter, in a quiet hour):** on the active server, `sudo fastpay-blue ha drill`. It hands over to the
+standby, times how long the service was away, makes this server the standby, and writes a report in
+`/var/log/fastpay-blue/ha-drill-*.txt`. Run it again on the new active server to move back.
+
+**Updates with two servers:** update the standby first (`installer/fastpay-blue.sh update`; its database is updated
+through the active one), then the active server in a quiet hour. Or: update the standby, `ha switchover`, update the
+old active server, then `ha rejoin`.
+
+Settings: `/etc/fastpay-blue/ha.env` (`HA_SYNCHRONOUS`, `HA_SYNC_SECONDS`, `HA_MAX_LAG_SECONDS`, `HA_GATEWAY`; then
+`sudo fastpay-blue ha apply`). **Admin › System issues** and the Security page show if the other server can't be reached,
+if the standby is behind or not connected, if file copies fail, or if a server must rejoin.
+
 ### Every day
 
 | Command | |

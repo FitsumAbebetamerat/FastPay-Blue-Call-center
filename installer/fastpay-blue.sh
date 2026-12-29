@@ -22,6 +22,7 @@
 #             protect [--status]   block addresses after failed sign-ins (settings: /etc/fastpay-blue/security.env)
 #             https [--show] [--domain …] [--letsencrypt] [--pbx-domain …]   change HTTPS (settings: /etc/fastpay-blue/https.env)
 #             media [--show]   video meetings and the relay for restrictive networks (settings: /etc/fastpay-blue/media.env)
+#             ha setup|status|switchover|drill|rejoin   two servers, one takes over by itself (settings: /etc/fastpay-blue/ha.env)
 # =====================================================================================================================
 set -euo pipefail
 
@@ -1270,6 +1271,437 @@ cmd_media() {   # sudo fastpay-blue media [--show]
   media_ports
 }
 
+# ------------------------------------------------------------------------------------------------- high availability (9.3)
+#  Two servers, one active and one standby, behind one shared address (VIP) that staff, phones and carriers use:
+#    keepalived (VRRP) moves the address; PostgreSQL streams every change to the standby; files (recordings, documents,
+#    settings, certificates) are copied every minute; the standby runs only the database and waits.
+#  When the active server stops answering, the standby takes the address, makes its database the primary and starts every
+#  service. Calls in progress on the failed server drop (callers dial again); nothing else is lost but the last few seconds
+#  of database changes (or nothing, with HA_SYNCHRONOUS=yes) and up to HA_SYNC_SECONDS of new files.
+#  The failed server never takes the address back by itself: when it is repaired, "fastpay-blue ha rejoin" makes it the
+#  standby of the new active server. A server that loses its network gateway steps down (no two active servers).
+#  Settings: /etc/fastpay-blue/ha.env (same on both servers except HA_PEER and HA_PRIORITY).
+HA_ENV="$CONF/ha.env"
+HA_STATUS="$DATA/ha-status.json"
+HA_KEY=/root/.ssh/fastcc_ha
+HA_SLOT=fastcc_standby
+HA_PATHS="$DATA/integrations $DATA/storage /var/spool/asterisk/monitor /var/spool/asterisk/voicemail /etc/asterisk/keys /etc/letsencrypt"
+HA_APP_SERVICES="adapter web ivr voice jobs asterisk pbxsync meet turn"
+HA_NOTIFY="${FASTCC_HA_NOTIFY:-$APP/installer/fastpay-blue.sh ha}"     # what keepalived runs on a change
+
+haget() { sed -n "s/^$1=//p" "$HA_ENV" 2>/dev/null | tail -1; }
+haset() { local k="$1" v="$2"; if grep -q "^$k=" "$HA_ENV" 2>/dev/null; then sed -i "s|^$k=.*|$k=$v|" "$HA_ENV"; else echo "$k=$v" >> "$HA_ENV"; fi; }
+ha_on() { [ -f "$HA_ENV" ] && [ -n "$(haget HA_PEER)" ]; }
+PGCLUSTER="${FASTCC_PG_CLUSTER:-main}"          # (tests run a second cluster on one machine)
+pgver() { ls /etc/postgresql 2>/dev/null | sort -V | tail -1; }
+pgdata() { echo "/var/lib/postgresql/$(pgver)/$PGCLUSTER"; }
+pgconf() { echo "/etc/postgresql/$(pgver)/$PGCLUSTER"; }
+pgsql() { sudo -u postgres psql -p "${FASTCC_PG_PORT:-5432}" "$@"; }
+pgctl() { pg_ctlcluster "$(pgver)" "$PGCLUSTER" "$@"; }
+pg_in_recovery() { [ "$(pgsql -tAc 'select pg_is_in_recovery()' 2>/dev/null)" = t ]; }
+pg_up() { pgsql -tAc 'select 1' >/dev/null 2>&1; }
+ha_ssh() { ssh -i "$HA_KEY" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new "root@$(haget HA_PEER)" "$@"; }
+has_vip() { local v; v="$(haget HA_VIP)"; [ -n "$v" ] && ip -4 addr show 2>/dev/null | grep -q " ${v%/*}/"; }
+
+ha_template() {
+  cat <<EOF
+# FastCC high availability (written by fastpay-blue.sh). Change a value, then: sudo fastpay-blue ha apply
+# this server's partner (its private address)
+HA_PEER=$1
+# the shared address everyone uses (DNS for the web address and the phone server points here), with its prefix length
+HA_VIP=$2
+# network interface that carries the shared address
+HA_INTERFACE=$3
+# the network's gateway: a server that can't reach it steps down (prevents two active servers)
+HA_GATEWAY=$4
+# higher wins the first election; the active server keeps the address afterwards (no automatic fail-back)
+HA_PRIORITY=$5
+# VRRP group number (1-255, unique on this network)
+HA_VRID=51
+# seconds between file copies from the active to the standby server
+HA_SYNC_SECONDS=60
+# yes: a change is confirmed only when the standby has it (no data lost on failover; writes wait for the standby,
+# and stop if the standby is down for long). no: a few seconds of changes can be lost
+HA_SYNCHRONOUS=no
+# alert when the standby is this many seconds behind
+HA_MAX_LAG_SECONDS=30
+EOF
+}
+
+ha_key() {   # this server's key for the other server (file copies and setup)
+  command -v ssh-keygen >/dev/null && command -v sshd >/dev/null && command -v rsync >/dev/null || \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-client openssh-server rsync >/dev/null || die "install openssh-server and rsync first"
+  if [ ! -f "$HA_KEY" ]; then install -d -m 700 /root/.ssh; ssh-keygen -q -t ed25519 -N "" -C "fastcc-ha@$(hostname -s)" -f "$HA_KEY"; fi
+  cat "$HA_KEY.pub"
+}
+
+ha_trust() {   # allow the other server's key (one line, as "fastpay-blue ha key" printed it there)
+  local k="$*"
+  [[ "$k" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ fastcc-ha@ ]] || die "paste the whole line that \"sudo fastpay-blue ha key\" printed on the other server"
+  install -d -m 700 /root/.ssh; touch /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys
+  grep -qF "$k" /root/.ssh/authorized_keys || echo "$k" >> /root/.ssh/authorized_keys
+  say "Trusted: ${k##* }"
+}
+
+ha_check_args() {   # peer vip interface gateway
+  [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "--peer: the other server's IPv4 address"
+  [[ "$2" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] || die "--vip: the shared address with its prefix, e.g. 10.0.0.100/24"
+  ip link show "$3" >/dev/null 2>&1 || die "--interface: no network interface \"$3\" here (ip link)"
+  [[ "$4" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "--gateway: the network's gateway address"
+}
+
+ha_pg_primary() {   # the database accepts the standby's replication connection
+  local conf pw; conf="$(pgconf)"; pw="$(haget HA_REPL_PASSWORD)"
+  pgsql -q -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='fastcc_repl') THEN CREATE ROLE fastcc_repl REPLICATION LOGIN; END IF; END \$\$;" \
+    -c "ALTER ROLE fastcc_repl PASSWORD '$pw'" >/dev/null
+  cat > "$conf/conf.d/fastcc-ha.conf" <<EOF
+# FastCC high availability (written by fastpay-blue.sh)
+listen_addresses = 'localhost,$(local_ip)'
+wal_level = replica
+max_wal_senders = 10
+max_replication_slots = 10
+wal_keep_size = '2GB'
+hot_standby = on
+password_encryption = scram-sha-256
+synchronous_standby_names = '$( [ "$(haget HA_SYNCHRONOUS)" = yes ] && echo "FIRST 1 (fastcc_standby)" )'
+EOF
+  local hba="$conf/pg_hba.conf"
+  sed -i '/# fastcc-ha$/d' "$hba"
+  echo "host replication fastcc_repl $(haget HA_PEER)/32 scram-sha-256 # fastcc-ha" >> "$hba"
+  echo "host cc fastcc_repl $(haget HA_PEER)/32 scram-sha-256 # fastcc-ha" >> "$hba"
+  pgctl restart
+  pgsql -tAc "SELECT 1 FROM pg_replication_slots WHERE slot_name='$HA_SLOT'" | grep -q 1 || \
+    pgsql -qc "SELECT pg_create_physical_replication_slot('$HA_SLOT')" >/dev/null
+}
+
+ha_pg_standby() {   # replace this server's database with a copy of the active server's, kept up to date
+  local peer pw data; peer="$(haget HA_PEER)"; pw="$(haget HA_REPL_PASSWORD)"; data="$(pgdata)"
+  pgctl stop 2>/dev/null || true
+  rm -rf "$data.old"; [ -d "$data" ] && mv "$data" "$data.old"
+  install -d -o postgres -g postgres -m 700 "$data"
+  if ! sudo -u postgres env PGPASSWORD="$pw" pg_basebackup -h "$peer" -p "${HA_PEER_PG_PORT:-5432}" -U fastcc_repl -D "$data" -R -X stream -S "$HA_SLOT" -c fast -P >"$LOGS/ha-basebackup.log" 2>&1; then
+    rm -rf "$data"; mv "$data.old" "$data"; pgctl start || true
+    tail -5 "$LOGS/ha-basebackup.log"; die "copying the database from $peer failed (log: $LOGS/ha-basebackup.log)"
+  fi
+  sed -i "s/^primary_conninfo = '/primary_conninfo = 'application_name=fastcc_standby /" "$data/postgresql.auto.conf"
+  pgctl start
+  rm -rf "$data.old"
+}
+
+ha_keepalived() {
+  command -v keepalived >/dev/null && command -v ping >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq keepalived iputils-ping >/dev/null \
+    || die "keepalived not installed (apt install keepalived iputils-ping)"
+  install -d /etc/keepalived
+  ha_keepalived_conf > /etc/keepalived/keepalived.conf
+  chmod 600 /etc/keepalived/keepalived.conf
+  keepalived -t -f /etc/keepalived/keepalived.conf >/dev/null 2>&1 || { keepalived -t -f /etc/keepalived/keepalived.conf; die "keepalived settings are invalid"; }
+  # a restart would give up the shared address for a few seconds (and the other server would take over): reload instead
+  if has_systemd; then systemctl enable keepalived >/dev/null 2>&1; if systemctl is-active -q keepalived; then systemctl reload keepalived; else systemctl start keepalived; fi; fi
+}
+
+ha_keepalived_conf() {
+  cat <<EOF
+# FastCC high availability (written by fastpay-blue.sh from $HA_ENV)
+global_defs {
+  router_id fastcc_$(hostname -s)
+  enable_script_security
+  script_user root
+}
+vrrp_script fastcc_gateway {
+  script "$HA_NOTIFY check"
+  interval 2
+  fall 3
+  rise 2
+}
+vrrp_instance FASTCC {
+  state BACKUP
+  nopreempt
+  interface $(haget HA_INTERFACE)
+  virtual_router_id $(haget HA_VRID)
+  priority $(haget HA_PRIORITY)
+  advert_int 1
+  unicast_src_ip $(local_ip)
+  unicast_peer {
+    $(haget HA_PEER)
+  }
+  authentication {
+    auth_type PASS
+    auth_pass $(haget HA_VRRP_PASS)
+  }
+  virtual_ipaddress {
+    $(haget HA_VIP) dev $(haget HA_INTERFACE)
+  }
+  track_script {
+    fastcc_gateway
+  }
+  notify_master "$HA_NOTIFY become-active"
+  notify_backup "$HA_NOTIFY become-passive"
+  notify_fault  "$HA_NOTIFY become-passive"
+}
+EOF
+}
+
+ha_timer() {   # file copies every HA_SYNC_SECONDS, and the status the platform shows
+  if has_systemd; then
+    cat > /etc/systemd/system/fastpay-blue-hasync.service <<EOF
+[Unit]
+Description=FastCC: high availability file copies and status
+[Service]
+Type=oneshot
+ExecStart=$APP/installer/fastpay-blue.sh ha sync
+EOF
+    cat > /etc/systemd/system/fastpay-blue-hasync.timer <<EOF
+[Unit]
+Description=FastCC: high availability file copies and status
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=$(haget HA_SYNC_SECONDS)
+AccuracySec=5
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload; systemctl enable --now fastpay-blue-hasync.timer >/dev/null 2>&1
+  else
+    echo "* * * * * root $APP/installer/fastpay-blue.sh ha sync >/dev/null 2>&1" > /etc/cron.d/fastcc-ha
+  fi
+}
+
+ha_services() {   # start|stop the application services (the database and keepalived always run)
+  local s
+  for s in $HA_APP_SERVICES nginx; do
+    if has_systemd; then
+      if [ "$1" = start ]; then services | tr ' ' '\n' | grep -qx "$s" || [ "$s" = nginx ] || continue; systemctl enable "fastpay-blue-$s" >/dev/null 2>&1; systemctl start "fastpay-blue-$s"
+      else systemctl stop "fastpay-blue-$s" >/dev/null 2>&1 || true; systemctl disable "fastpay-blue-$s" >/dev/null 2>&1 || true; fi
+    else
+      if [ "$1" = start ]; then services | tr ' ' '\n' | grep -qx "$s" || [ "$s" = nginx ] || continue; start_one "$s"; else stop_one "$s"; fi
+    fi
+  done
+}
+
+ha_log() { echo "$(date '+%F %T') $*" >> "$LOGS/ha.log"; }
+
+ha_become_active() {   # keepalived: this server now holds the shared address
+  ha_log "becoming active"
+  if [ -f "$DATA/ha-rejoin-needed" ]; then
+    ha_log "refused: this server must rejoin first (sudo fastpay-blue ha rejoin)"; ha_status_write; return 1
+  fi
+  if pg_in_recovery; then
+    pgsql -tAc "select pg_promote(true, 60)" >/dev/null 2>&1 || pgctl promote
+    ha_log "database promoted to primary"
+    echo "{\"at\":\"$(date -u +%FT%TZ)\",\"by\":\"$(hostname -s)\"}" > "$DATA/ha-promoted.json"
+  fi
+  ha_services start
+  ha_log "services started"
+  ha_status_write
+}
+
+ha_become_passive() {   # keepalived: the other server has the address (or this one lost its gateway)
+  ha_log "becoming passive"
+  ha_services stop
+  if pg_up && ! pg_in_recovery && ha_peer_is_primary; then
+    touch "$DATA/ha-rejoin-needed"            # both databases are primaries: this one's later changes would be lost; rejoin
+    ha_log "this database is a primary while the other server is active: rejoin needed (sudo fastpay-blue ha rejoin)"
+  fi
+  ha_status_write
+}
+
+ha_peer_is_primary() { [ "$(ha_ssh "sudo -u postgres psql -p ${HA_PEER_PG_PORT:-5432} -tAc 'select pg_is_in_recovery()'" 2>/dev/null)" = f ]; }
+
+ha_check() {   # keepalived's health check: this server may hold the address while it reaches the gateway
+  ping -c 1 -W 1 "$(haget HA_GATEWAY)" >/dev/null 2>&1 && [ ! -f "$DATA/ha-rejoin-needed" ]
+}
+
+ha_sync() {   # timer: copy files to the standby (on the active server only) and record the status
+  if has_vip && pg_up && ! pg_in_recovery; then
+    local p ok=1 started; started=$(date +%s)
+    for p in $HA_PATHS "$CONF/"; do
+      [ -e "$p" ] || continue
+      ha_ssh "mkdir -p '$p'" 2>/dev/null || { ok=0; break; }
+      rsync -a --delete --timeout=60 -e "ssh -i $HA_KEY -o BatchMode=yes -o ConnectTimeout=5" \
+        --exclude 'ha.env' --exclude '*.tmp' --exclude 'mode' "${p%/}/" "root@$(haget HA_PEER):${p%/}/" >>"$LOGS/ha-sync.log" 2>&1 || ok=0
+    done
+    echo "{\"at\":\"$(date -u +%FT%TZ)\",\"ok\":$( [ $ok = 1 ] && echo true || echo false),\"seconds\":$(( $(date +%s) - started ))}" > "$DATA/ha-sync.json"
+  fi
+  ha_status_write
+}
+
+ha_status_write() {
+  local role=standby lag=null peer=false db=down sync="{}" rejoin=false repl=null
+  pg_up && { pg_in_recovery && db=standby || db=primary; }
+  has_vip && role=active
+  [ -f "$DATA/ha-rejoin-needed" ] && rejoin=true
+  ping -c 1 -W 1 "$(haget HA_PEER)" >/dev/null 2>&1 && peer=true
+  if [ "$db" = standby ]; then
+    lag="$(pgsql -tAc "select coalesce(round(extract(epoch from now()-pg_last_xact_replay_timestamp())),0) * (case when pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn() then 0 else 1 end)" 2>/dev/null || echo null)"
+  elif [ "$db" = primary ]; then
+    repl="$(pgsql -tAc "select coalesce(json_agg(json_build_object('client',client_addr::text,'state',state,'sync',sync_state,'lag_bytes',pg_wal_lsn_diff(pg_current_wal_lsn(),replay_lsn),'replay_lag_s',coalesce(extract(epoch from replay_lag),0))),'[]') from pg_stat_replication" 2>/dev/null || echo null)"
+  fi
+  [ -f "$DATA/ha-sync.json" ] && sync="$(cat "$DATA/ha-sync.json")"
+  cat > "$HA_STATUS.tmp" <<EOF
+{"enabled":true,"host":"$(hostname -s)","role":"$role","database":"$db","peer":"$(haget HA_PEER)","peer_reachable":$peer,"vip":"$(haget HA_VIP)",
+ "standby_lag_s":${lag:-null},"replication":${repl:-null},"last_sync":$sync,"rejoin_needed":$rejoin,"synchronous":"$(haget HA_SYNCHRONOUS)",
+ "max_lag_s":$(haget HA_MAX_LAG_SECONDS),"sync_every_s":$(haget HA_SYNC_SECONDS),"at":"$(date -u +%FT%TZ)"}
+EOF
+  mv "$HA_STATUS.tmp" "$HA_STATUS"; chmod 644 "$HA_STATUS"
+}
+
+ha_setup() {   # ha setup --primary|--standby --peer IP --vip IP/NN --interface IF --gateway IP
+  need_root; [ "$(mode)" = server ] || die "high availability is for server installs (install --server first, on both servers)"
+  local role="" peer="" vip="" ifc="" gw=""
+  while [ $# -gt 0 ]; do
+    case "$1" in --primary) role=primary ;; --standby) role=standby ;; --peer) peer="${2:-}"; shift ;; --vip) vip="${2:-}"; shift ;;
+      --interface) ifc="${2:-}"; shift ;; --gateway) gw="${2:-}"; shift ;; *) die "unknown option $1" ;; esac; shift
+  done
+  [ -n "$role" ] || die "say --primary (the server that runs now) or --standby (the second server)"
+  ifc="${ifc:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')}"
+  gw="${gw:-$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')}"
+  ha_check_args "$peer" "$vip" "$ifc" "$gw"
+  [ -f "$HA_KEY" ] || ha_key >/dev/null
+  umask 077
+  ha_template "$peer" "$vip" "$ifc" "$gw" "$( [ $role = primary ] && echo 150 || echo 100)" > "$HA_ENV"
+  if [ "$role" = primary ]; then
+    haset HA_VRRP_PASS "$(rand 4)"; haset HA_REPL_PASSWORD "$(rand 24)"
+  else
+    ha_ssh true 2>/dev/null || die "can't reach root@$peer with this server's key. On $peer run: sudo fastpay-blue ha trust $(cat "$HA_KEY.pub")"
+    local k; for k in HA_VRRP_PASS HA_REPL_PASSWORD HA_VRID HA_SYNC_SECONDS HA_SYNCHRONOUS HA_MAX_LAG_SECONDS; do
+      haset "$k" "$(ha_ssh "sed -n 's/^$k=//p' $HA_ENV" | tail -1)"; done
+    [ -n "$(haget HA_REPL_PASSWORD)" ] || die "the primary isn't set up yet: run \"ha setup --primary\" there first"
+    say "Copying settings, secrets and certificates from $peer"
+    rsync -a -e "ssh -i $HA_KEY -o BatchMode=yes" --exclude ha.env --exclude mode "root@$peer:$CONF/" "$CONF/"
+  fi
+  umask 022
+  chmod 600 "$HA_ENV"
+  # both servers present the shared address to phones, carriers and the video server
+  local vipip="${vip%/*}"
+  sed -i "s/^PBX_PUBLIC_IP=.*/PBX_PUBLIC_IP=$vipip/" "$CONF/pbx.env"
+  media_file; sed -i "s/^PUBLIC_IP=.*/PUBLIC_IP=$vipip/" "$MEDIA_ENV"; media_setup >/dev/null || true
+  if [ "$role" = primary ]; then
+    say "Database: accepting the standby's copy"; ha_pg_primary
+    ha_keepalived; ha_timer; ha_status_write
+    say "Primary ready. Next, on the standby server ($peer):"
+    echo "   1. sudo fastpay-blue ha trust $(cat "$HA_KEY.pub")"
+    echo "   2. sudo fastpay-blue ha key      (then here: sudo fastpay-blue ha trust <the line it prints>)"
+    echo "   3. sudo fastpay-blue ha setup --standby --peer $(local_ip) --vip $vip --interface <its interface>"
+  else
+    say "Stopping the application here (this server waits as the standby)"; ha_services stop
+    say "Database: copying it from $peer and following its changes"; ha_pg_standby
+    ha_ssh "cat $(pgconf)/conf.d/fastcc-ha.conf" > "$(pgconf)/conf.d/fastcc-ha.conf" 2>/dev/null && sed -i "s/^listen_addresses.*/listen_addresses = 'localhost,$(local_ip)'/" "$(pgconf)/conf.d/fastcc-ha.conf"
+    sed -i '/# fastcc-ha$/d' "$(pgconf)/pg_hba.conf"
+    { echo "host replication fastcc_repl $peer/32 scram-sha-256 # fastcc-ha"; echo "host cc fastcc_repl $peer/32 scram-sha-256 # fastcc-ha"; } >> "$(pgconf)/pg_hba.conf"
+    pgctl reload
+    ha_keepalived; ha_timer; ha_status_write
+    say "Standby ready. Check both: sudo fastpay-blue ha status"
+  fi
+  rm -f "$DATA/ha-rejoin-needed"
+}
+
+ha_rejoin() {   # this server becomes the standby of the active one (after a failover, or a drill)
+  need_root; ha_on || die "high availability isn't set up"
+  has_vip && die "this server holds the shared address: it is the active server"
+  ha_ssh true || die "can't reach the other server ($(haget HA_PEER))"
+  ha_peer_is_primary || die "the other server's database isn't the primary: nothing to rejoin"
+  say "Making this server the standby of $(haget HA_PEER)"
+  ha_services stop
+  ha_ssh "sudo -u postgres psql -p ${HA_PEER_PG_PORT:-5432} -tAc \"SELECT 1 FROM pg_replication_slots WHERE slot_name='$HA_SLOT'\" | grep -q 1 || sudo -u postgres psql -p ${HA_PEER_PG_PORT:-5432} -qc \"SELECT pg_create_physical_replication_slot('$HA_SLOT')\"" >/dev/null
+  ha_ssh "grep -q '$(local_ip)/32' $(pgconf)/pg_hba.conf" || ha_ssh "echo 'host replication fastcc_repl $(local_ip)/32 scram-sha-256 # fastcc-ha' >> $(pgconf)/pg_hba.conf && pg_ctlcluster $(pgver) ${HA_PEER_PG_CLUSTER:-main} reload"
+  ha_pg_standby
+  rm -f "$DATA/ha-rejoin-needed"
+  has_systemd && systemctl restart keepalived
+  ha_status_write
+  say "Rejoined: $(haget HA_PEER) is active, this server is the standby."
+}
+
+ha_switchover() {   # planned: hand over to the standby without losing anything (run on the active server)
+  need_root; ha_on || die "high availability isn't set up"
+  has_vip || die "run this on the active server (the one with $(haget HA_VIP))"
+  ha_ssh "sudo -u postgres psql -p ${HA_PEER_PG_PORT:-5432} -tAc 'select pg_is_in_recovery()'" | grep -q t || die "the standby's database isn't following this one: fix that first (ha status)"
+  local t0 lsn i; t0=$(date +%s)
+  say "Stopping the application here"; ha_services stop
+  lsn="$(pgsql -tAc 'select pg_current_wal_lsn()')"
+  pgsql -qc 'checkpoint' >/dev/null
+  say "Waiting for the standby to have every change ($lsn)"
+  for i in $(seq 1 60); do
+    [ "$(ha_ssh "sudo -u postgres psql -p ${HA_PEER_PG_PORT:-5432} -tAc \"select pg_last_wal_replay_lsn() >= '$lsn'::pg_lsn\"")" = t ] && break; sleep 1
+  done
+  [ "$i" -lt 60 ] || { ha_services start; die "the standby didn't catch up in 60 seconds: nothing changed"; }
+  touch "$DATA/ha-rejoin-needed"
+  has_systemd && systemctl stop keepalived
+  say "Handing the shared address over"
+  for i in $(seq 1 90); do
+    curl -ksf -o /dev/null --max-time 2 "https://$(haget HA_PEER)/healthz" && break; sleep 1
+  done
+  local took=$(( $(date +%s) - t0 ))
+  [ "$i" -lt 90 ] || warn "the other server isn't answering yet after 90 seconds: check it (ha status there)"
+  has_systemd && systemctl start keepalived
+  echo "$took"
+}
+
+ha_drill() {   # failover drill: planned handover, timed, then this server rejoins as the standby; report in the log folder
+  need_root; ha_on || die "high availability isn't set up"
+  local rep="$LOGS/ha-drill-$(date +%Y%m%d-%H%M%S).txt" took
+  {
+    echo "FastCC failover drill  $(date '+%F %T')"; echo "from $(hostname -s) ($(local_ip)) to $(haget HA_PEER); shared address $(haget HA_VIP)"
+    echo; echo "before:"; cat "$HA_STATUS" 2>/dev/null
+  } > "$rep"
+  took="$(ha_switchover | tail -1)"
+  echo "service back on the other server after ${took}s (RTO measured); changes lost: none (planned handover waits for the standby)" >> "$rep"
+  ha_rejoin >> "$rep" 2>&1 || echo "rejoin failed: run sudo fastpay-blue ha rejoin" >> "$rep"
+  { echo; echo "after:"; ha_status_write; cat "$HA_STATUS"; } >> "$rep"
+  say "Drill done in ${took}s. Report: $rep"
+}
+
+ha_show() {
+  ha_on || { echo "High availability: not set up (one server). See INSTALL.md › High availability."; return 0; }
+  ha_status_write
+  python3 - "$HA_STATUS" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+print(f"This server ({s['host']}): {s['role'].upper()}   database: {s['database']}   shared address: {s['vip']}")
+print(f"Other server {s['peer']}: {'reachable' if s['peer_reachable'] else 'NOT REACHABLE'}")
+if s["database"] == "standby":
+    print(f"Behind the active server: {s['standby_lag_s']} s")
+for r in s.get("replication") or []:
+    print(f"Standby {r['client']}: {r['state']} ({r['sync']}), {int(r['lag_bytes'] or 0)} bytes / {round(r['replay_lag_s'] or 0, 1)} s behind")
+if s["role"] == "active" and not s.get("replication"):
+    print("Standby: NOT CONNECTED")
+ls = s.get("last_sync") or {}
+if ls:
+    print(f"Files copied: {ls.get('at')} ({'ok' if ls.get('ok') else 'FAILED'}, {ls.get('seconds')} s)")
+if s["rejoin_needed"]:
+    print("This server must rejoin before it can be active again: sudo fastpay-blue ha rejoin")
+PY
+}
+
+ha_off() {
+  need_root
+  has_systemd && { systemctl disable --now keepalived fastpay-blue-hasync.timer >/dev/null 2>&1 || true; }
+  rm -f /etc/cron.d/fastcc-ha /etc/systemd/system/fastpay-blue-hasync.* "$HA_STATUS" "$DATA/ha-rejoin-needed"
+  [ -f "$HA_ENV" ] && mv "$HA_ENV" "$HA_ENV.off"
+  say "High availability switched off on this server. The database and services stay as they are."
+}
+
+cmd_ha() {
+  local c="${1:-status}"; shift || true
+  case "$c" in
+    setup) ha_setup "$@" ;;
+    key) need_root; ha_key ;;
+    trust) need_root; ha_trust "$@" ;;
+    status) ha_show ;;
+    switchover) took="$(ha_switchover)"; say "Handed over in ${took##*$'\n'}s. Then here: sudo fastpay-blue ha rejoin" ;;
+    drill) ha_drill ;;
+    rejoin) ha_rejoin ;;
+    apply) need_root; ha_on || die "not set up"; [ "$(haget HA_PEER)" ] && { ha_keepalived; ha_timer; ha_pg_primary_if_primary; ha_status_write; say "Applied."; } ;;
+    off) ha_off ;;
+    become-active) ha_become_active ;;
+    become-passive) ha_become_passive ;;
+    check) ha_check ;;
+    sync) ha_on && ha_sync ;;
+    *) die "ha: setup | key | trust | status | switchover | drill | rejoin | apply | off" ;;
+  esac
+}
+
+ha_pg_primary_if_primary() { if pg_up && ! pg_in_recovery; then ha_pg_primary; fi; }
+
 envload() { set -a; . "$CONF/app.env"; set +a; }
 
 cmd_of() {   # the command line of one service, run in the foreground
@@ -1333,6 +1765,7 @@ stop_one() {
 
 start() {
   need_root; [ "$(mode)" != none ] || die "not installed yet: sudo $0 install"
+  if ha_on && ! has_vip; then say "This is the standby server: the application starts here only when it takes over (sudo fastpay-blue ha status)."; return 0; fi
   mkdir -p "$RUN" "$LOGS"
   envload
   # an Asterisk started some other way (Ubuntu's own service, an earlier run) is replaced by ours
@@ -1448,7 +1881,9 @@ update() {
     PBX_ENV="$CONF/pbx.env" "$APP/infra/asterisk/install-asterisk.sh" --prompts > "$LOGS/prompts.log" 2>&1 || say "Prompts not made (log: $LOGS/prompts.log)"
     "$APP/infra/asterisk/license-check.sh" > "$LOGS/license-check.log" 2>&1 || say "Licensing check found something to fix: $LOGS/license-check.log"
   fi
-  [ "$m" = server ] && database
+  if [ "$m" = server ] && ha_on && pg_up && pg_in_recovery; then
+    say "Standby server: the database is updated on the active server and follows it here"
+  elif [ "$m" = server ]; then database; fi
   # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
   backup_setup
   [ "$m" = server ] && { cmd_protect || true; }
@@ -1472,13 +1907,15 @@ uninstall() {
   stop || true
   rm -f /etc/systemd/system/fastpay-blue-*.service /usr/local/bin/fastpay-blue /etc/nginx/fastpay-blue.conf \
         /etc/letsencrypt/renewal-hooks/deploy/fastcc /etc/cron.d/fastcc-certs /etc/cron.d/fastcc-backup /etc/fail2ban/jail.d/fastcc.conf \
-        /etc/fail2ban/filter.d/fastcc-signin.conf
+        /etc/fail2ban/filter.d/fastcc-signin.conf /etc/cron.d/fastcc-ha /etc/keepalived/keepalived.conf /etc/systemd/system/fastpay-blue-hasync.service /etc/systemd/system/fastpay-blue-hasync.timer
   has_systemd && systemctl daemon-reload || true
   rm -rf "$OPT" "$CONF" "$DATA" "$LOGS" "$RUN"
   say "Removed. (Asterisk itself, PostgreSQL and nginx stay installed.)"
   echo "   Backups stay in $(bget BACKUP_DIR 2>/dev/null || echo /var/backups/fastcc) (delete them yourself when no longer needed)."
   if [ -d "$LE_LIVE" ]; then echo "   The Let's Encrypt certificate stays in /etc/letsencrypt (delete that folder to remove it)"; fi
 }
+
+[ "${FASTCC_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null   # tests load the functions without running a command
 
 case "${1:-}" in
   install) shift; cmd_install "$@" ;;
@@ -1497,7 +1934,8 @@ case "${1:-}" in
   https) shift; https_cmd "$@" ;;
   certs) shift; certs "${1:-}" ;;
   media) shift; cmd_media "${1:-}" ;;
+  ha) shift; cmd_ha "$@" ;;
   uninstall) uninstall ;;
   _exec) shift; _exec "$1" ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;
+  *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;
 esac
