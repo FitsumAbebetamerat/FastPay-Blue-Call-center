@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quality &amp; satisfaction · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=910">
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.stat span{display:block;font-size:12.5px;color:var(--mute)}.stat b{font-size:22px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 16px;align-items:end}.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.form .wide{grid-column:1/-1}.form label.ck{flex-direction:row;align-items:center;gap:8px}
+.list{list-style:none;margin:0;padding:0}.list li{display:grid;grid-template-columns:1fr auto;gap:4px 14px;padding:10px 2px;border-bottom:1px solid var(--line);align-items:center}
+.list .sub{font-size:12.5px;color:var(--mute)}.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.final,.pill.acknowledged,.pill.done,.pill.pass{background:#e7f6ee;color:#0f6b3a}
+.pill.submitted,.pill.draft,.pill.planned{background:#fff4e0;color:#8a5300}.pill.disputed,.pill.fail{background:#fdecea;color:#b42318}
+.q{border-bottom:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center}.q .g{font-size:12px;color:var(--mute)}
+.q .opts{display:flex;gap:4px;flex-wrap:wrap}.q .opts label{display:inline-flex}.q .opts label{position:relative}.q .opts input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.q .opts span{min-width:34px;text-align:center;padding:5px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+.q .opts input:checked+span{background:var(--brand);color:#fff;border-color:var(--brand)}.q .opts input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.q .note{grid-column:1/-1}.q .note input{width:100%;font-size:13px}
+.live{position:sticky;top:0;background:var(--panel);z-index:2;padding:10px 0;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}.live b{font-size:24px}
+dialog.dw{width:min(860px,100vw)}#evB,#fmB{display:block}.drawer form.form{display:grid;height:auto}
+.fsec{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}.fsec .hd,.fq{display:grid;grid-template-columns:1fr 90px auto;gap:8px;align-items:end}
+.fq{grid-template-columns:1fr 110px 70px 70px auto auto;margin-top:6px;font-size:13px}.fq label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}
+.bars{display:grid;grid-template-columns:30px 1fr 50px;gap:6px 10px;align-items:center;font-size:13px}.bars i{display:block;height:12px;border-radius:4px;background:var(--brand)}
+.tbl td,.tbl th{font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>Quality &amp; satisfaction</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#evaluate">Evaluate</a><a href="#evaluations">Evaluations</a><a href="#coaching">Coaching</a><a href="#results">Results</a><a href="#satisfaction">Satisfaction</a><a href="#forms">Forms</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">Supervision and reports</div><h1 id="title">Evaluate</h1></div></div>
+ <main class="content">
+  <section data-view="evaluate">
+   <div class="card"><h2 style="margin-top:0">Calls to evaluate this week</h2><p class="small mute">A random choice of each agent's answered calls that nobody has evaluated yet.</p><ul class="list" id="sample"></ul></div>
+   <div class="card"><h2 style="margin-top:0">Evaluate something else</h2><form class="form" id="pick">
+    <label>Agent<select name="agent" id="agents"></select></label><label>Call number (optional)<input name="call" inputmode="numeric"></label>
+    <label>Conversation (optional)<input name="conv" maxlength="32"></label><div class="savebar"><button>Start</button></div></form></div>
+  </section>
+  <section data-view="evaluations">
+   <div class="card"><form class="form" id="ef"><label>Agent<select name="agent_id" id="agents2"><option value="">Everyone</option></select></label>
+    <label>Status<select name="status"><option value="">Any</option><option value="draft">Draft</option><option value="submitted">Waiting for the agent</option><option value="acknowledged">Acknowledged</option><option value="disputed">Disputed</option><option value="final">Decided</option></select></label></form></div>
+   <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Date</th><th>Agent</th><th>Form</th><th>Score</th><th>Status</th><th>By</th></tr></thead><tbody id="erows"></tbody></table></div>
+  </section>
+  <section data-view="coaching">
+   <div class="card"><h2 style="margin-top:0">Plan coaching</h2><form class="form" id="cf"><label>Agent<select name="agent_id" id="agents3"></select></label><label>Topic<input name="topic" required maxlength="120"></label>
+    <label>Due<input type="date" name="due_day"></label><label class="wide">What to do<input name="actions" maxlength="2000"></label><label class="wide">Notes<textarea name="notes" rows="2" maxlength="4000"></textarea></label>
+    <div class="wide savebar"><button>Plan</button><span class="small" id="cm"></span></div></form></div>
+   <div class="card"><ul class="list" id="crows"></ul></div>
+  </section>
+  <section data-view="results">
+   <div class="stats" id="qst"></div>
+   <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Agent</th><th>Evaluations</th><th>Average</th><th>Passed</th><th>Critical misses</th><th>Disputes</th><th>CSAT</th></tr></thead><tbody id="qrows"></tbody></table></div>
+  </section>
+  <section data-view="satisfaction">
+   <div class="stats" id="sst"></div>
+   <div class="card"><h2 style="margin-top:0">Ratings</h2><div class="bars" id="dist"></div></div>
+   <div class="card" style="padding:0"><table class="tbl"><thead><tr><th>Channel</th><th>Sent</th><th>Answered</th><th>Response</th><th>CSAT</th><th>Satisfied (4-5)</th></tr></thead><tbody id="chrows"></tbody></table></div>
+   <div class="card"><h2 style="margin-top:0">What customers wrote</h2><ul class="list" id="comments"></ul></div>
+   <div class="card" id="scard"><h2 style="margin-top:0">Survey rules</h2><form class="form" id="sf">
+    <label class="ck"><input type="checkbox" name="enabled"> Send surveys</label><label class="ck"><input type="checkbox" name="after_calls"> After calls (SMS)</label><label class="ck"><input type="checkbox" name="after_conversations"> After conversations</label>
+    <label class="ck"><input type="checkbox" name="sms"> SMS</label><label class="ck"><input type="checkbox" name="whatsapp"> WhatsApp</label><label class="ck"><input type="checkbox" name="telegram"> Telegram</label><label class="ck"><input type="checkbox" name="email"> E-mail</label>
+    <label class="wide">Question<input name="question" maxlength="200"></label><label class="ck"><input type="checkbox" name="ask_comment"> Ask for a comment on the web page</label>
+    <label>Share of contacts asked (%)<input type="number" name="sample_percent" min="0" max="100"></label><label>Wait after the contact (minutes)<input type="number" name="delay_minutes" min="0" max="1440"></label>
+    <label>No new survey to the same person for (days)<input type="number" name="cooldown_days" min="0" max="365"></label><label>Link open for (hours)<input type="number" name="expires_hours" min="1" max="720"></label>
+    <label>Quiet from (hour)<input type="number" name="quiet_from" min="0" max="23"></label><label>Quiet until (hour)<input type="number" name="quiet_to" min="0" max="23"></label>
+    <label>A low score is (or below)<input type="number" name="low_score" min="1" max="4"></label><label class="ck"><input type="checkbox" name="low_score_case"> A low score opens a follow-up case</label>
+    <label class="wide">Public address for links (empty: this server's address)<input name="public_url" placeholder="https://cc.yourdomain.com"></label>
+    <div class="wide savebar"><button>Save rules</button><button type="button" class="ghost" id="appKey">New key for the mobile app</button><span class="small" id="sm"></span></div></form>
+    <p class="small mute" id="srv"></p></div>
+  </section>
+  <section data-view="forms">
+   <div class="card"><div class="savebar" style="margin:0 0 10px"><button id="newForm">New form</button></div><ul class="list" id="frows"></ul></div>
+  </section>
+ </main>
+</div>
+</div>
+<dialog class="drawer dw" id="evd"><div class="dh"><h2 id="evT">Evaluation</h2><button class="ghost" id="evX">Close</button></div><div class="db" id="evB"></div></dialog>
+<dialog class="drawer dw" id="fmd"><div class="dh"><h2 id="fmT">Form</h2><button class="ghost" id="fmX">Close</button></div><div class="db" id="fmB"></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3800)};
+const post=(u,b)=>ccFetch(u,{method:'POST',body:JSON.stringify(b||{})});
+const ST={draft:'Draft',submitted:'With the agent',acknowledged:'Acknowledged',disputed:'Disputed',final:'Decided',planned:'Planned',done:'Done',cancelled:'Cancelled'};
+const pill=s=>`<span class="pill ${esc(s)}">${esc(ST[s]||s)}</span>`;
+let FORMS=[],PEOPLE=[],CUR=null,CANEDIT=false;
+const views=()=>{let v=(location.hash||'#evaluate').slice(1).split('=')[0];if(v==='eval')v='evaluations';document.querySelectorAll('[data-view]').forEach(s=>{s.hidden=s.dataset.view!==v;s.classList.toggle('on',s.dataset.view===v)});
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+ $('#title').textContent={evaluate:'Evaluate',evaluations:'Evaluations',coaching:'Coaching',results:'Quality results',satisfaction:'Customer satisfaction',forms:'Evaluation forms'}[v];
+ ({evaluate:loadSample,evaluations:loadEvals,coaching:loadCoaching,results:loadResults,satisfaction:loadSat,forms:loadForms})[v]?.();
+ const m=location.hash.match(/eval=(\d+)/);if(m)openEval(+m[1])};
+window.addEventListener('hashchange',views);
+const loadBase=async()=>{FORMS=(await ccFetch('/api/quality/forms')).forms;const o=await ccFetch('/api/self');PEOPLE=o.colleagues;
+ const opts=PEOPLE.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');$('#agents').innerHTML=opts;$('#agents3').innerHTML=opts;$('#agents2').innerHTML='<option value="">Everyone</option>'+opts};
+const loadSample=async()=>{const r=await ccFetch('/api/quality/sample');
+ $('#sample').innerHTML=r.calls.map(c=>`<li><div><b>${esc(c.agent)}</b> · call ${c.call_id} · ${esc(c.started_at.replace('T',' '))}<div class="sub">${esc(c.queue)} · ${esc(c.intent||'')} · ${Math.round(c.handle_s/60)} min${c.csat?' · customer rated '+c.csat+'/5':''}</div></div><div class="acts"><a class="btn ghost" href="/calls#call=${c.call_id}">Listen</a><button data-start="${c.agent_id}" data-call="${c.call_id}">Evaluate</button></div></li>`).join('')||'<li class="sub">Nothing to evaluate: every agent has this week\'s evaluations.</li>'};
+const formFor=kind=>FORMS.filter(f=>f.active&&(f.channel==='any'||f.channel===kind));
+const editor=(f,ev)=>{const a=ev?ev.answers:{};
+ return `<div class="live"><span>Score <b id="lsc">–</b></span><span id="lpass" class="small"></span><span class="small mute">Pass mark ${f.pass_mark}%</span>
+ ${FORMS.length>1&&!ev?`<label class="small">Form <select id="fsel">${formFor(CUR.kind).map(x=>`<option value="${x.id}" ${x.id===f.id?'selected':''}>${esc(x.name)} v${x.version}</option>`).join('')}</select></label>`:''}</div>
+ <form id="evf">${f.sections.map(s=>`<h3>${esc(s.name)} <span class="small mute">weight ${s.weight}</span></h3>${s.questions.map(q=>{const v=a[q.id]?a[q.id].value:'';
+  const vals=q.kind==='yesno'?[[1,'Yes'],[0,'No']]:[...Array(q.max+1).keys()].map(i=>[i,String(i)]);if(q.na)vals.push(['na','N/A']);
+  return `<div class="q"><div>${esc(q.text)}${q.critical?' <span class="pill fail">critical</span>':''}<div class="g">${esc(q.guide||'')} weight ${q.weight}</div></div>
+  <div class="opts" role="radiogroup" aria-label="${esc(q.text)}">${vals.map(([x,l])=>`<label><input type="radio" name="${esc(q.id)}" value="${x}" ${String(v)===String(x)?'checked':''}><span>${l}</span></label>`).join('')}</div>
+  <div class="note"><input name="note_${esc(q.id)}" placeholder="Note (optional)" value="${esc(a[q.id]&&a[q.id].note||'')}"></div></div>`}).join('')}`).join('')}
+ <label style="display:flex;flex-direction:column;gap:4px;margin-top:12px;font-size:13px;color:var(--mute)">Comments for the agent<textarea name="comments" rows="3" maxlength="4000">${esc(ev&&ev.comments||'')}</textarea></label>
+ <div class="savebar"><button type="button" class="ghost" id="saveDraft">Save draft</button><button id="submitEv">Submit to the agent</button><span class="small" id="evm"></span></div></form>`};
+const collect=f=>{const fm=$('#evf'),ans={};f.sections.forEach(s=>s.questions.forEach(q=>{const c=fm.querySelector(`input[name="${q.id}"]:checked`);if(c){ans[q.id]={value:c.value==='na'?'na':+c.value};const n=fm[`note_${q.id}`].value.trim();if(n)ans[q.id].note=n}}));return ans};
+const scoreLocal=(f,ans)=>{let tw=0,t=0,crit=false;f.sections.forEach(s=>{let g=0,w=0;s.questions.forEach(q=>{const a=ans[q.id];if(!a||a.value==='na')return;if(q.critical&&a.value===0)crit=true;g+=a.value/q.max*q.weight;w+=q.weight});if(w){t+=g/w*100*s.weight;tw+=s.weight}});
+ return crit?0:tw?Math.round(t/tw*10)/10:null};
+const startEval=(agentId,callId,conv,ev)=>{const kind=conv?'message':'call';CUR={agent:agentId,call:callId,conv,kind,ev};const f=ev?FORMS.find(x=>x.id===ev.form_id)||{...ev,sections:ev.questions,pass_mark:80}:formFor(kind)[0];
+ if(!f){toast('No active form for this kind of contact: add one under Forms');return}CUR.form=f;
+ const name=(PEOPLE.find(p=>p.id===agentId)||{}).name||ev&&ev.agent||'';$('#evT').textContent=`Evaluate ${name}${callId?' · call '+callId:''}${conv?' · conversation':''}`;
+ $('#evB').innerHTML=editor(f,ev);const upd=()=>{const s=scoreLocal(f,collect(f));$('#lsc').textContent=s==null?'–':s+'%';$('#lpass').innerHTML=s==null?'':s>=f.pass_mark?'<span class="pill pass">Pass</span>':'<span class="pill fail">Below the pass mark</span>'};
+ $('#evf').addEventListener('change',upd);upd();$('#fsel')?.addEventListener('change',e=>{CUR.form=FORMS.find(x=>x.id===+e.target.value);startEval(agentId,callId,conv)});
+ const save=async submit=>{try{const r=await post('/api/quality/evaluations',{form_id:CUR.form.id,agent_id:agentId,answers:collect(CUR.form),comments:$('#evf').comments.value,call_id:callId||null,conversation_id:conv||null,submit,evaluation_id:CUR.ev?CUR.ev.id:null});
+  CUR.ev={id:r.id};if(submit){$('#evd').close();toast(`Submitted: ${r.score}%`);loadSample()}else $('#evm').textContent='Draft saved.'}catch(err){$('#evm').textContent=err.message}};
+ $('#saveDraft').onclick=()=>save(false);$('#evf').onsubmit=e=>{e.preventDefault();save(true)};$('#evd').showModal()};
+$('#pick').addEventListener('submit',e=>{e.preventDefault();const f=e.target;startEval(+f.agent.value,f.call.value?+f.call.value:null,f.conv.value.trim()||null)});
+const loadEvals=async()=>{const f=$('#ef');const q=new URLSearchParams();if(f.agent_id.value)q.set('agent_id',f.agent_id.value);if(f.status.value)q.set('status',f.status.value);const r=await ccFetch('/api/quality/evaluations?'+q);
+ $('#erows').innerHTML=r.evaluations.map(e=>`<tr data-e="${e.id}" style="cursor:pointer"><td>${esc((e.submitted_at||e.created_at).replace('T',' '))}</td><td>${esc(e.agent)}</td><td>${esc(e.form)}</td><td><b>${e.score??'–'}</b>${e.critical_failed?' <span class="pill fail">critical</span>':''}</td><td>${pill(e.status)}</td><td>${esc(e.evaluator)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No evaluations yet.</td></tr>'};
+$('#ef').addEventListener('change',loadEvals);
+$('#erows').addEventListener('click',e=>{const tr=e.target.closest('[data-e]');if(tr)openEval(+tr.dataset.e)});
+const openEval=async id=>{const e=await ccFetch('/api/quality/evaluations/'+id);
+ if(e.status==='draft'){await loadBase();startEval(e.agent_id,e.call_id,e.conversation_id,e);return}
+ const ans=(q,a)=>!a?'–':a.value==='na'?'N/A':q.kind==='yesno'?(+a.value?'Yes':'No'):`${a.value}/${q.max}`;
+ $('#evT').textContent=`${e.agent} · ${e.form}`;
+ $('#evB').innerHTML=`<p><b style="font-size:24px">${e.score}%</b> ${pill(e.status)} ${e.passed?'<span class="pill pass">Pass</span>':'<span class="pill fail">Below the pass mark</span>'}</p>
+  <p class="small mute">by ${esc(e.evaluator)} · ${esc(e.submitted_at||'')}${e.call?` · call ${e.call.id} (${esc(e.call.queue)}, ${Math.round(e.call.handle_s/60)} min)${e.call.has_recording?` · <a href="/calls#call=${e.call.id}">listen</a>`:''}`:''}</p>
+  ${e.questions.map((s,i)=>`<h3>${esc(s.name)} <span class="small mute">${e.sections[i]&&e.sections[i].score!=null?e.sections[i].score+'%':'–'}</span></h3>${s.questions.map(q=>`<div class="q"><div>${esc(q.text)}${e.answers[q.id]&&e.answers[q.id].note?`<div class="g">${esc(e.answers[q.id].note)}</div>`:''}</div><b>${ans(q,e.answers[q.id])}</b></div>`).join('')}`).join('')}
+  ${e.comments?`<h3>Comments</h3><p>${esc(e.comments)}</p>`:''}${e.agent_comment?`<h3>Agent's comment</h3><p>${esc(e.agent_comment)}</p>`:''}${e.dispute_reason?`<h3>Dispute</h3><p>${esc(e.dispute_reason)}</p>`:''}${e.dispute_outcome?`<h3>Decision</h3><p>${esc(e.dispute_outcome)}</p>`:''}
+  ${e.status==='disputed'?`<form class="form" id="resf"><label class="wide">Decision for the agent<textarea name="o" rows="2" required></textarea></label><label class="ck"><input type="checkbox" name="re"> Change the answers (opens the form)</label><div class="wide savebar"><button>Decide</button><span class="small" id="resm"></span></div></form>`:''}
+  <h3>History</h3>${(e.history||[]).map(h=>`<div class="small">${esc(h.at.replace('T',' '))} · ${esc(h.by)} · ${esc(h.what)}</div>`).join('')}
+  <p style="margin-top:14px"><button class="ghost" data-coachfrom="${e.id}" data-agent="${e.agent_id}">Plan coaching from this</button></p>`;
+ $('#resf')?.addEventListener('submit',async x=>{x.preventDefault();const f=x.target;if(f.re.checked){CUR={agent:e.agent_id,kind:'call',ev:e,resolve:f.o.value};const fm=FORMS.find(y=>y.id===e.form_id)||{sections:e.questions,pass_mark:80,id:e.form_id};
+   $('#evB').innerHTML=editor(fm,e);$('#saveDraft').hidden=true;$('#submitEv').textContent='Decide with these answers';$('#evf').onsubmit=async z=>{z.preventDefault();try{await post(`/api/quality/evaluations/${e.id}/resolve`,{outcome:f.o.value,answers:collect(fm)});$('#evd').close();toast('Decided');loadEvals()}catch(err){$('#evm').textContent=err.message}};return}
+  try{await post(`/api/quality/evaluations/${e.id}/resolve`,{outcome:f.o.value});$('#evd').close();toast('Decided');loadEvals()}catch(err){$('#resm').textContent=err.message}});
+ if(!$('#evd').open)$('#evd').showModal()};
+$('#evX').addEventListener('click',()=>$('#evd').close());$('#fmX').addEventListener('click',()=>$('#fmd').close());
+const loadCoaching=async()=>{const r=await ccFetch('/api/quality/coaching');
+ $('#crows').innerHTML=r.coaching.map(c=>`<li><div><b>${esc(c.agent)}</b> · ${esc(c.topic)} ${pill(c.status)}${c.acknowledged?' <span class="small mute">seen by the agent</span>':''}<div class="sub">${esc(c.coach)}${c.due_day?' · due '+esc(c.due_day):''}${c.actions?' · '+esc(c.actions):''}${c.outcome?' · '+esc(c.outcome):''}</div></div>
+  <div class="acts">${c.status==='planned'?`<button class="ghost" data-cdone="${c.id}">Mark done</button><button class="ghost" data-ccancel="${c.id}">Cancel</button>`:''}</div></li>`).join('')||'<li class="sub">No coaching yet.</li>'};
+$('#cf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;try{await post('/api/quality/coaching',{agent_id:+f.agent_id.value,topic:f.topic.value,actions:f.actions.value,notes:f.notes.value,due_day:f.due_day.value||null,evaluation_id:f.dataset.ev?+f.dataset.ev:null});
+ f.reset();delete f.dataset.ev;$('#cm').textContent='Planned. The agent was told.';loadCoaching()}catch(err){$('#cm').textContent=err.message}});
+const loadResults=async()=>{const r=await ccFetch('/api/quality/results');const q=r.quality,s=r.satisfaction;const cs={};s.agents.forEach(a=>cs[a.agent_id]=a.csat);
+ $('#qst').innerHTML=`<div class="stat"><span>Evaluations (30 days)</span><b>${q.evaluations}</b></div><div class="stat"><span>Average</span><b>${q.average??'–'}${q.average!=null?'%':''}</b></div><div class="stat"><span>Pass rate</span><b>${q.pass_rate??'–'}${q.pass_rate!=null?'%':''}</b></div><div class="stat"><span>Open disputes</span><b>${q.disputes_open}</b></div>`;
+ $('#qrows').innerHTML=q.agents.map(a=>`<tr><td>${esc(a.agent)}</td><td>${a.evaluations}</td><td><b>${a.average??'–'}</b></td><td>${a.passed}</td><td>${a.critical}</td><td>${a.disputed}</td><td>${cs[a.agent_id]??'–'}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No evaluations in the last 30 days.</td></tr>'};
+const loadSat=async()=>{const r=(await ccFetch('/api/quality/results')).satisfaction;const st=await ccFetch('/api/quality/settings');CANEDIT=st.can_edit;
+ $('#sst').innerHTML=`<div class="stat"><span>Surveys sent (30 days)</span><b>${r.sent}</b></div><div class="stat"><span>Answered</span><b>${r.answered}</b><span>${r.response_rate??'–'}% response</span></div><div class="stat"><span>CSAT</span><b>${r.csat??'–'}</b><span>out of 5</span></div><div class="stat"><span>Satisfied (4-5)</span><b>${r.satisfied_pct??'–'}${r.satisfied_pct!=null?'%':''}</b></div><div class="stat"><span>Follow-up cases</span><b>${r.low_followups}</b></div>`;
+ const mx=Math.max(1,...Object.values(r.distribution));$('#dist').innerHTML=[5,4,3,2,1].map(i=>`<span>${i}★</span><i style="width:${Math.round(100*r.distribution[i]/mx)}%" title="${r.distribution[i]}"></i><span>${r.distribution[i]}</span>`).join('');
+ $('#chrows').innerHTML=r.channels.map(c=>`<tr><td>${esc(c.channel)}</td><td>${c.sent}</td><td>${c.answered}</td><td>${c.response_rate??'–'}%</td><td><b>${c.csat??'–'}</b></td><td>${c.satisfied_pct??'–'}%</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No surveys yet.</td></tr>';
+ $('#comments').innerHTML=r.comments.map(c=>`<li><div><b>${'★'.repeat(c.rating)}${'☆'.repeat(5-c.rating)}</b> <span class="small mute">${esc(c.channel)} · ${esc(c.at.replace('T',' '))}</span><div>${esc(c.comment)}</div></div><div>${c.case?`<a href="/customers#case=${esc(c.case)}">${esc(c.case)}</a>`:''}</div></li>`).join('')||'<li class="sub">No comments yet.</li>';
+ const f=$('#sf');for(const[k,v]of Object.entries(st.surveys)){const i=f.elements[k];if(!i)continue;if(i.type==='checkbox')i.checked=!!v;else i.value=v}
+ [...f.elements].forEach(i=>i.disabled=!CANEDIT);$('#srv').textContent=`Links point to ${st.public_url||'(no public address yet: set one above, or run the installer with a domain)'}${st.surveys.app_key_set?' · a mobile-app key is set':''}. Customers can also just reply with 1-5.`};
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v={};for(const i of f.elements){if(!i.name)continue;v[i.name]=i.type==='checkbox'?i.checked:i.type==='number'?+i.value:i.value}
+ try{await post('/api/quality/settings',{surveys:v});$('#sm').textContent='Saved.';loadSat()}catch(err){$('#sm').textContent=err.message}});
+$('#appKey').addEventListener('click',async()=>{if(!confirm('Make a new key for the mobile app? The old key stops working.'))return;try{const r=await post('/api/quality/surveys/app-key');prompt('Give this key to the mobile app team. It is shown only once.',r.key);loadSat()}catch(err){toast(err.message)}});
+const loadForms=async()=>{FORMS=(await ccFetch('/api/quality/forms?all=true')).forms;
+ $('#frows').innerHTML=FORMS.map(f=>`<li><div><b>${esc(f.name)}</b> v${f.version} ${f.active?'':'<span class="pill">retired</span>'}<div class="sub">${f.sections.length} sections · ${f.questions} questions · pass mark ${f.pass_mark}% · ${esc(f.channel==='any'?'calls and messages':f.channel==='call'?'calls':'messages')}</div></div>
+  <div class="acts">${f.active?`<button class="ghost" data-fedit="${f.id}">Change</button><button class="ghost" data-fret="${f.id}">Retire</button>`:''}</div></li>`).join('')};
+const qrow=(q={})=>`<div class="fq"><label>Question<input data-k="text" value="${esc(q.text||'')}" maxlength="300"></label><label>Answer<select data-k="kind"><option value="yesno" ${q.kind!=='scale'?'selected':''}>Yes / no</option><option value="scale" ${q.kind==='scale'?'selected':''}>Scale 0 to…</option></select></label>
+ <label>Top<input data-k="max" type="number" min="2" max="10" value="${q.max&&q.kind==='scale'?q.max:5}"></label><label>Weight<input data-k="weight" type="number" min="0.1" step="0.1" value="${q.weight||1}"></label>
+ <label class="ck" style="flex-direction:row;gap:4px;align-items:center"><input type="checkbox" data-k="critical" ${q.critical?'checked':''}>Critical</label><button type="button" class="ghost" data-rmq>✕</button><input type="hidden" data-k="id" value="${esc(q.id||'')}"></div>`;
+const srow=(s={questions:[{}]})=>`<div class="fsec"><div class="hd"><label style="display:flex;flex-direction:column;font-size:12px;color:var(--mute)">Section<input data-s="name" value="${esc(s.name||'')}"></label><label style="display:flex;flex-direction:column;font-size:12px;color:var(--mute)">Weight<input data-s="weight" type="number" min="0.1" step="0.1" value="${s.weight||1}"></label><button type="button" class="ghost" data-rms>Remove section</button></div>
+ <div class="qs">${s.questions.map(qrow).join('')}</div><button type="button" class="ghost" data-addq style="margin-top:6px">Add question</button></div>`;
+const openForm=f=>{$('#fmT').textContent=f?`Change ${f.name}`:'New form';
+ $('#fmB').innerHTML=`<form id="ff"><div class="form"><label>Name<input name="name" value="${esc(f&&f.name||'')}" required maxlength="80"></label><label>Pass mark (%)<input name="pass_mark" type="number" min="0" max="100" value="${f?f.pass_mark:80}"></label>
+ <label>Used for<select name="channel"><option value="any">Calls and messages</option><option value="call">Calls</option><option value="message">Messages</option></select></label><label class="wide">Description<input name="description" maxlength="300" value="${esc(f&&f.description||'')}"></label></div>
+ <div id="secs">${(f?f.sections:[{questions:[{}]}]).map(srow).join('')}</div><button type="button" class="ghost" id="addS">Add section</button>
+ <p class="small mute">A form already used keeps its old version for those evaluations; your change becomes the next version. A critical question answered "no" makes the evaluation 0%.</p>
+ <div class="savebar"><button>Save form</button><span class="small" id="fm"></span></div></form>`;
+ if(f)$('#ff').channel.value=f.channel;
+ $('#ff').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='addS')$('#secs').insertAdjacentHTML('beforeend',srow());if('addq'in b.dataset)b.previousElementSibling.insertAdjacentHTML('beforeend',qrow());if('rmq'in b.dataset)b.closest('.fq').remove();if('rms'in b.dataset)b.closest('.fsec').remove()});
+ $('#ff').addEventListener('submit',async e=>{e.preventDefault();const x=e.target;const v={name:x.name.value,pass_mark:+x.pass_mark.value,channel:x.channel.value,description:x.description.value,
+  sections:[...document.querySelectorAll('#secs .fsec')].map(s=>({name:s.querySelector('[data-s=name]').value,weight:+s.querySelector('[data-s=weight]').value,
+   questions:[...s.querySelectorAll('.fq')].map(q=>({id:q.querySelector('[data-k=id]').value,text:q.querySelector('[data-k=text]').value,kind:q.querySelector('[data-k=kind]').value,max:+q.querySelector('[data-k=max]').value,weight:+q.querySelector('[data-k=weight]').value,critical:q.querySelector('[data-k=critical]').checked}))}))};
+  try{await post('/api/quality/forms',{value:v,form_id:f?f.id:null});$('#fmd').close();toast('Form saved');loadForms()}catch(err){$('#fm').textContent=err.message}});
+ $('#fmd').showModal()};
+$('#newForm').addEventListener('click',()=>openForm(null));
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;try{
+ if(d.start)startEval(+d.start,+d.call,null);
+ if(d.fedit)openForm(FORMS.find(f=>f.id===+d.fedit));
+ if(d.fret){if(!confirm('Retire this form? Past evaluations keep it.'))return;await post(`/api/quality/forms/${d.fret}/retire`);loadForms()}
+ if(d.cdone){const o=prompt('Outcome of the coaching');if(o===null)return;await post(`/api/quality/coaching/${d.cdone}`,{status:'done',outcome:o});loadCoaching()}
+ if(d.ccancel){await post(`/api/quality/coaching/${d.ccancel}`,{status:'cancelled'});loadCoaching()}
+ if(d.coachfrom){$('#evd').close();location.hash='#coaching';const f=$('#cf');f.agent_id.value=d.agent;f.dataset.ev=d.coachfrom;f.topic.focus()}
+}catch(err){toast(err.message)}});
+const init=async()=>{try{await loadBase()}catch(e){toast(e.message)}views()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

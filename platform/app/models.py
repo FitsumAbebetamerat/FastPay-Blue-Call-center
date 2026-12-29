@@ -347,6 +347,131 @@ class MeetingParticipant(Tenanted, Base):
     joins: Mapped[int] = mapped_column(Integer, default=0)
 
 
+# ------------------------------------------------------------------ 9.1: quality, satisfaction surveys, leave and shift swaps
+class QaForm(Tenanted, Base):
+    """An evaluation form: sections with weights, each with questions (yes/no or a scale, optionally critical).
+    A form that has been used is never changed: editing saves a new version (family = the first version's id)."""
+    __tablename__ = "qa_forms"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    family: Mapped[int | None] = mapped_column(Integer, index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str | None] = mapped_column(String(300))
+    sections: Mapped[list] = mapped_column(JSON, default=list)
+    pass_mark: Mapped[int] = mapped_column(Integer, default=80)
+    channel: Mapped[str] = mapped_column(String(12), default="any")     # call | message | any
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class QaEvaluation(Tenanted, Base):
+    __tablename__ = "qa_evaluations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    form_id: Mapped[int] = mapped_column(Integer, index=True)
+    agent_id: Mapped[int] = mapped_column(Integer, index=True)
+    evaluator_id: Mapped[int] = mapped_column(Integer, index=True)
+    call_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)            # {question id: {"value": 1|0|n|"na", "note": "..."}}
+    section_scores: Mapped[list] = mapped_column(JSON, default=list)
+    score: Mapped[float | None] = mapped_column(Float)
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+    critical_failed: Mapped[bool] = mapped_column(Boolean, default=False)
+    comments: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(14), default="draft", index=True)  # draft | submitted | acknowledged | disputed | final
+    agent_comment: Mapped[str | None] = mapped_column(Text)
+    dispute_reason: Mapped[str | None] = mapped_column(Text)
+    dispute_outcome: Mapped[str | None] = mapped_column(Text)
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolved_by: Mapped[str | None] = mapped_column(String(80))
+
+
+class QaCoaching(Tenanted, Base):
+    __tablename__ = "qa_coaching"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    agent_id: Mapped[int] = mapped_column(Integer, index=True)
+    coach_id: Mapped[int] = mapped_column(Integer)
+    evaluation_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    topic: Mapped[str] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(Text)
+    actions: Mapped[str | None] = mapped_column(Text)
+    due_day: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="planned")   # planned | done | cancelled
+    outcome: Mapped[str | None] = mapped_column(Text)
+    agent_ack_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class SurveyInvite(Tenanted, Base):
+    """A satisfaction survey sent after a call or a conversation (SMS, WhatsApp, Telegram, e-mail, web link) or from the app.
+    The id is the secret in the link; numbers and addresses are stored masked."""
+    __tablename__ = "survey_invites"
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    channel: Mapped[str] = mapped_column(String(10), index=True)          # sms | whatsapp | telegram | email | web | app
+    source: Mapped[str] = mapped_column(String(12))                       # call | conversation | app
+    call_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    contact_key: Mapped[str | None] = mapped_column(String(64), index=True)   # hash of the number/address (replies, cool-down)
+    to_masked: Mapped[str | None] = mapped_column(String(40))
+    customer_id: Mapped[str | None] = mapped_column(String(20), index=True)
+    agent_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="sent", index=True)   # sent | failed | answered | expired
+    error: Mapped[str | None] = mapped_column(String(200))
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    rating: Mapped[int | None] = mapped_column(Integer)
+    comment: Mapped[str | None] = mapped_column(Text)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime)
+    answered_via: Mapped[str | None] = mapped_column(String(10))
+    followup_case_id: Mapped[str | None] = mapped_column(String(20))
+
+
+class LeaveRequest(Tenanted, Base):
+    __tablename__ = "leave_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str] = mapped_column(String(12))                          # annual | sick | unpaid | training | other
+    start_day: Mapped[date] = mapped_column(Date, index=True)
+    end_day: Mapped[date] = mapped_column(Date)
+    days: Mapped[float] = mapped_column(Float, default=0)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)   # pending | approved | rejected | cancelled
+    decided_by: Mapped[str | None] = mapped_column(String(80))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decision_note: Mapped[str | None] = mapped_column(String(300))
+    replaced: Mapped[list] = mapped_column(JSON, default=list)            # the shifts it replaced, put back if cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ShiftSwap(Tenanted, Base):
+    """Two people exchange shifts (or one gives a shift away): the colleague agrees, then a planner approves."""
+    __tablename__ = "shift_swaps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(40), default=TENANT, index=True)
+    requester_id: Mapped[int] = mapped_column(Integer, index=True)
+    peer_id: Mapped[int] = mapped_column(Integer, index=True)
+    requester_day: Mapped[date] = mapped_column(Date)
+    peer_day: Mapped[date | None] = mapped_column(Date)                   # empty: the shift is given away
+    note: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(14), default="asked", index=True)   # asked | peer_declined | waiting | approved | rejected | cancelled
+    peer_answered_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decided_by: Mapped[str | None] = mapped_column(String(80))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decision_note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class TransferSnapshot(Tenanted, Base):
     """Last known Fastpay Connect status of transfers the contact center has looked at or watches."""
     __tablename__ = "transfer_snapshots"

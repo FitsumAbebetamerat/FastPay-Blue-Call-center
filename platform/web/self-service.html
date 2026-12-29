@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My schedule &amp; requests · FastCC</title>
+<link rel="stylesheet" href="/static/kit.css?v=910">
+<style>
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.wk .d{border:1px solid var(--line);border-radius:10px;padding:8px;min-height:74px;font-size:13px;background:var(--panel)}
+.wk .d.today{outline:2px solid var(--brand)}.wk .d b{display:block;font-size:12px;color:var(--mute);font-weight:600}.wk .d .k{display:inline-block;margin-top:4px;padding:1px 7px;border-radius:999px;font-size:11.5px;background:var(--soft)}
+.wk .d .k.leave{background:#fff4e0;color:#8a5300}.wk .d .k.training{background:#e8f0fe;color:#1d4ed8}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.stat span{display:block;font-size:12.5px;color:var(--mute)}.stat b{font-size:22px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 16px;align-items:end}.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.form .wide{grid-column:1/-1}
+.list{list-style:none;margin:0;padding:0}.list li{display:grid;grid-template-columns:1fr auto;gap:4px 14px;padding:11px 2px;border-bottom:1px solid var(--line);align-items:center}
+.list .sub{font-size:12.5px;color:var(--mute)}.list .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.approved,.pill.acknowledged,.pill.final,.pill.done{background:#e7f6ee;color:#0f6b3a}
+.pill.pending,.pill.asked,.pill.waiting,.pill.submitted,.pill.planned{background:#fff4e0;color:#8a5300}.pill.rejected,.pill.peer_declined,.pill.disputed{background:#fdecea;color:#b42318}
+.sec{display:flex;justify-content:space-between;font-size:13.5px;padding:4px 0}.qrow{font-size:13px;padding:5px 0;border-bottom:1px dashed var(--line);display:flex;justify-content:space-between;gap:10px}
+dialog.dw{width:min(720px,100vw)}#evB{display:block}.drawer form.form{display:grid;height:auto}
+.off{font-size:12px;color:var(--mute)}.off.over{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><div class="brandbox"><div class="wm">FastCC</div><small>My schedule &amp; requests</small></div>
+ <nav id="tabs" aria-label="Sections"><a href="#week">My schedule</a><a href="#leave">Leave</a><a href="#swaps">Shift swaps</a><a href="#quality">My quality</a><a href="#approvals" data-planner hidden>Approvals</a></nav></aside>
+<div>
+ <div class="topbar"><div><div class="crumb">My work</div><h1 id="title">My schedule</h1></div></div>
+ <main class="content">
+  <section data-view="week">
+   <div class="stats" id="stats"></div>
+   <div class="card"><h2 style="margin-top:0">Next three weeks</h2><div id="weeks"></div></div>
+   <div class="card" id="adh" hidden></div>
+  </section>
+
+  <section data-view="leave">
+   <div class="stats" id="bal"></div>
+   <div class="card"><h2 style="margin-top:0">Ask for leave</h2><form class="form" id="lf">
+    <label>Kind<select name="kind" id="kinds"></select></label><label>First day<input type="date" name="start_day" required></label><label>Last day<input type="date" name="end_day" required></label>
+    <label class="wide">Reason (optional)<input name="reason" maxlength="300"></label><div class="wide savebar"><button>Send request</button><span class="small" id="lm"></span></div></form>
+    <p class="small mute" id="lrule"></p></div>
+   <div class="card"><h2 style="margin-top:0">My requests</h2><ul class="list" id="lrows"></ul></div>
+  </section>
+
+  <section data-view="swaps">
+   <div class="card"><h2 style="margin-top:0">Offer a shift</h2><form class="form" id="sf">
+    <label>Colleague<select name="peer_id" id="peers" required></select></label><label>My shift on<input type="date" name="my_day" required></label>
+    <label>In exchange for their shift on<input type="date" name="their_day"></label><label class="wide">Note (optional)<input name="note" maxlength="300"></label>
+    <div class="wide savebar"><button>Ask my colleague</button><span class="small" id="sm"></span></div></form>
+    <p class="small mute" id="srule"></p></div>
+   <div class="card"><h2 style="margin-top:0">Swaps</h2><ul class="list" id="srows"></ul></div>
+  </section>
+
+  <section data-view="quality">
+   <div class="stats" id="qstats"></div>
+   <div class="card"><h2 style="margin-top:0">My evaluations</h2><ul class="list" id="evs"></ul></div>
+   <div class="card"><h2 style="margin-top:0">Coaching</h2><ul class="list" id="coach"></ul></div>
+   <div class="card"><h2 style="margin-top:0">What customers said</h2><ul class="list" id="sat"></ul></div>
+  </section>
+
+  <section data-view="approvals">
+   <div class="card"><h2 style="margin-top:0">Leave waiting for approval</h2><ul class="list" id="aleave"></ul></div>
+   <div class="card"><h2 style="margin-top:0">Shift swaps waiting for approval</h2><ul class="list" id="aswap"></ul></div>
+   <div class="card"><h2 style="margin-top:0">Recently decided</h2><ul class="list" id="arecent"></ul></div>
+   <div class="card" id="rulesCard" hidden><h2 style="margin-top:0">Rules</h2><form class="form" id="rf">
+    <label>Annual leave per year (days)<input type="number" step="0.5" name="annual_days" min="0" max="60"></label><label>Notice for leave (days)<input type="number" name="notice_days" min="0" max="90"></label>
+    <label>People off per team per day (warning)<input type="number" name="max_off_per_team_day" min="0" max="100"></label>
+    <label>Minimum rest between shifts (hours)<input type="number" name="min_rest_hours" min="0" max="24"></label><label>Notice for swaps (days)<input type="number" name="swap_notice" min="0" max="30"></label>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="planner_approval"> Swaps need a planner's approval</label>
+    <div class="wide savebar"><button>Save rules</button><span class="small" id="rm"></span></div></form></div>
+  </section>
+ </main>
+</div>
+</div>
+<dialog class="drawer dw" id="ev"><div class="dh"><h2 id="evT">Evaluation</h2><button class="ghost" id="evX">Close</button></div><div class="db" id="evB"></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3800)};
+const post=(u,b)=>ccFetch(u,{method:'POST',body:JSON.stringify(b||{})});
+const dname=s=>new Date(s+'T12:00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short'});
+const STATUS={pending:'Waiting for approval',approved:'Approved',rejected:'Not approved',cancelled:'Cancelled',asked:'Waiting for your colleague',peer_declined:'Colleague said no',waiting:'Waiting for a planner',
+ submitted:'New: read and acknowledge',acknowledged:'Acknowledged',disputed:'Disputed',final:'Decided',planned:'Planned',done:'Done'};
+const pill=s=>`<span class="pill ${esc(s)}">${esc(STATUS[s]||s)}</span>`;
+let O=null;
+const views=()=>{const v=(location.hash||'#week').slice(1).split('=')[0];document.querySelectorAll('[data-view]').forEach(s=>{s.hidden=s.dataset.view!==v;s.classList.toggle('on',s.dataset.view===v)});
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+ $('#title').textContent={week:'My schedule',leave:'Leave',swaps:'Shift swaps',quality:'My quality',approvals:'Approvals'}[v]||'My schedule';
+ ({leave:loadLeave,swaps:loadSwaps,quality:loadQuality,approvals:loadApprovals})[v]?.()};
+window.addEventListener('hashchange',views);
+const loadWeek=async()=>{O=await ccFetch('/api/self');const pl=document.querySelector('[data-planner]');pl.hidden=!O.planner;pl.style.display=O.planner?'':'none';
+ const by={};O.shifts.forEach(s=>by[s.day]=s);let h='';const m=new Date(O.monday+'T12:00:00');
+ for(let w=0;w<3;w++){h+='<div class="wk" style="margin-bottom:8px">';for(let i=0;i<7;i++){const d=new Date(m);d.setDate(m.getDate()+w*7+i);const k=d.toISOString().slice(0,10),s=by[k];
+  h+=`<div class="d${k===O.today?' today':''}"><b>${esc(dname(k))}</b>${s?(s.kind==='work'?`${esc(s.start)}–${esc(s.end)}${s.name?`<div class="small mute">${esc(s.name)}</div>`:''}${s.breaks.length?`<div class="small mute">${s.breaks.map(b=>esc(b.start)+' '+b.minutes+'′').join(', ')}</div>`:''}`:`<span class="k ${esc(s.kind)}">${esc(s.note||s.kind)}</span>`):'<span class="small mute">Off</span>'}</div>`}h+='</div>'}
+ $('#weeks').innerHTML=h;
+ const q=O.quality,b=O.balance;
+ $('#stats').innerHTML=`<div class="stat"><span>Annual leave left (${b.year})</span><b>${b.left}</b> <span>of ${b.allowance} days</span></div><div class="stat"><span>Quality average (90 days)</span><b>${q.average??'–'}${q.average!=null?'%':''}</b><span>${q.evaluations} evaluation(s)</span></div>
+ <div class="stat"><span>Customer satisfaction (90 days)</span><b>${q.csat??'–'}</b><span>${q.csat_answers} answer(s), out of 5</span></div><div class="stat"><span>To acknowledge</span><b>${q.to_acknowledge}</b><span>evaluation(s)</span></div>`;
+ const a=O.adherence_today;$('#adh').hidden=!a;if(a)$('#adh').innerHTML=`<h2 style="margin-top:0">Today's adherence</h2><p>${a.adherence!=null?`<b>${a.adherence}%</b> of your scheduled time so far was in line with the plan.`:'Nothing to measure yet.'}</p>${(a.exceptions||[]).map(x=>`<div class="small">• ${esc(x.text)}</div>`).join('')}`;
+ $('#kinds').innerHTML=Object.entries(O.kinds).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
+ $('#peers').innerHTML=O.colleagues.map(c=>`<option value="${c.id}">${esc(c.name)}${c.team?' · '+esc(c.team):''}</option>`).join('');
+ $('#lrule').textContent=`Ask at least ${O.rules.notice_days} days ahead. Sick leave can start today. Approved leave replaces your shifts; if you cancel before it starts, your shifts come back.`;
+ $('#srule').textContent=`Leave "their shift" empty to give your shift away. Your colleague agrees first${O.rules.planner_approval?', then a planner approves':''}. At least ${O.rules.swap_notice_days} day(s) ahead, and ${O.rules.min_rest_hours} hours' rest between shifts.`};
+const loadLeave=async()=>{if(!O)await loadWeek();const r=await ccFetch('/api/self/leave');const b=r.balance;
+ $('#bal').innerHTML=`<div class="stat"><span>Allowance ${b.year}</span><b>${b.allowance}</b></div><div class="stat"><span>Approved</span><b>${b.taken_or_booked}</b></div><div class="stat"><span>Waiting</span><b>${b.pending}</b></div><div class="stat"><span>Left</span><b>${b.left}</b></div>`+(r.next_year?`<div class="stat"><span>Left in ${r.next_year.year}</span><b>${r.next_year.left}</b></div>`:'');
+ $('#lrows').innerHTML=r.requests.map(x=>`<li><div><b>${esc(x.kind_label)}</b> · ${esc(dname(x.start_day))} – ${esc(dname(x.end_day))} (${x.days} day${x.days==1?'':'s'}) ${pill(x.status)}<div class="sub">${esc(x.reason||'')}${x.decision_note?' · '+esc(x.decided_by)+': '+esc(x.decision_note):''}</div></div>
+  <div class="acts">${['pending','approved'].includes(x.status)?`<button class="ghost" data-lcancel="${x.id}">Cancel</button>`:''}</div></li>`).join('')||'<li class="sub">No requests yet.</li>'};
+$('#lf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;try{await post('/api/self/leave',{kind:f.kind.value,start_day:f.start_day.value,end_day:f.end_day.value,reason:f.reason.value});f.reset();$('#lm').textContent='Sent. A planner will decide.';loadLeave();loadWeek()}catch(err){$('#lm').textContent=err.message}});
+const loadSwaps=async()=>{if(!O)await loadWeek();const r=await ccFetch('/api/self/swaps');
+ $('#srows').innerHTML=r.swaps.map(x=>{const sh=s=>s?`${esc(dname(s.day))} ${esc(s.start)}–${esc(s.end)}`:'';
+  const what=x.give_away?`${esc(x.requester)} gives ${x.mine?'away':'you'} the shift on ${esc(dname(x.requester_day))}`:`${esc(x.requester)}'s ${esc(dname(x.requester_day))} ↔ ${esc(x.peer)}'s ${esc(dname(x.peer_day))}`;
+  return `<li><div>${what} ${pill(x.status)}<div class="sub">${x.mine?'You asked '+esc(x.peer):esc(x.requester)+' asked you'}${x.note?' · '+esc(x.note):''}${x.requester_shift?' · '+sh(x.requester_shift):''}${x.peer_shift?' / '+sh(x.peer_shift):''}${x.decision_note?' · '+esc(x.decision_note):''}</div></div>
+  <div class="acts">${!x.mine&&x.status==='asked'?`<button data-sans="${x.id}" data-yes="1">Accept</button><button class="ghost" data-sans="${x.id}">Decline</button>`:''}${x.mine&&['asked','waiting'].includes(x.status)?`<button class="ghost" data-scancel="${x.id}">Cancel</button>`:''}</div></li>`}).join('')||'<li class="sub">No swaps yet.</li>'};
+$('#sf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;try{await post('/api/self/swaps',{peer_id:+f.peer_id.value,my_day:f.my_day.value,their_day:f.their_day.value||null,note:f.note.value});f.reset();$('#sm').textContent='Asked. Your colleague sees it on this page.';loadSwaps()}catch(err){$('#sm').textContent=err.message}});
+const ansText=(q,a)=>!a?'–':a.value==='na'?'Not applicable':q.kind==='yesno'?(+a.value?'Yes':'No'):`${a.value} / ${q.max}`;
+const evDetail=e=>`<p><b style="font-size:22px">${e.score??'–'}%</b> ${e.passed?'<span class="pill approved">Passed</span>':'<span class="pill rejected">Below the pass mark</span>'}${e.critical_failed?' <span class="pill rejected">Critical question missed</span>':''}</p>
+ <p class="small mute">${esc(e.form)} · by ${esc(e.evaluator)} · ${esc(e.submitted_at||e.created_at)}${e.call_id?' · call '+e.call_id:''}</p>
+ ${(e.questions||[]).map((s,i)=>`<div class="sec"><b>${esc(s.name)}</b><span>${e.sections[i]&&e.sections[i].score!=null?e.sections[i].score+'%':'–'}</span></div>${s.questions.map(q=>`<div class="qrow"><span>${esc(q.text)}${q.critical?' <span class="pill rejected">critical</span>':''}${e.answers[q.id]&&e.answers[q.id].note?`<div class="small mute">${esc(e.answers[q.id].note)}</div>`:''}</span><b>${esc(ansText(q,e.answers[q.id]))}</b></div>`).join('')}`).join('')}
+ ${e.comments?`<h3>Comments</h3><p>${esc(e.comments)}</p>`:''}${e.dispute_reason?`<h3>Your dispute</h3><p>${esc(e.dispute_reason)}</p>`:''}${e.dispute_outcome?`<h3>Decision</h3><p>${esc(e.dispute_outcome)}</p>`:''}
+ ${e.status==='submitted'?`<form class="form" id="ackf"><label class="wide">Your comment (optional)<input name="c" maxlength="2000"></label><div class="wide savebar"><button>Acknowledge</button><button type="button" class="ghost" id="disB">Dispute…</button></div></form>`:''}
+ ${e.status==='acknowledged'?`<p><button class="ghost" id="disB">Dispute…</button></p>`:''}`;
+let QD=null;
+const loadQuality=async()=>{QD=await ccFetch('/api/self/quality');const ev=QD.evaluations;const sc=ev.filter(e=>e.score!=null).map(e=>e.score);const cs=QD.satisfaction.map(x=>x.rating);
+ $('#qstats').innerHTML=`<div class="stat"><span>Evaluations</span><b>${ev.length}</b></div><div class="stat"><span>Average score</span><b>${sc.length?(sc.reduce((a,b)=>a+b,0)/sc.length).toFixed(1)+'%':'–'}</b></div><div class="stat"><span>Customer satisfaction</span><b>${cs.length?(cs.reduce((a,b)=>a+b,0)/cs.length).toFixed(2):'–'}</b><span>${cs.length} answer(s)</span></div>`;
+ $('#evs').innerHTML=ev.map(e=>`<li><div><b>${e.score??'–'}%</b> · ${esc(e.form)} ${pill(e.status)}<div class="sub">${esc(e.submitted_at||'')} · ${esc(e.evaluator)}${e.call_id?' · call '+e.call_id:''}</div></div><div class="acts"><button class="ghost" data-ev="${e.id}">Open</button></div></li>`).join('')||'<li class="sub">No evaluations yet.</li>';
+ $('#coach').innerHTML=QD.coaching.map(c=>`<li><div><b>${esc(c.topic)}</b> ${pill(c.status)}<div class="sub">${esc(c.coach)}${c.due_day?' · by '+esc(dname(c.due_day)):''}${c.actions?' · '+esc(c.actions):''}${c.outcome?' · '+esc(c.outcome):''}</div></div><div class="acts">${c.acknowledged?'<span class="small mute">Acknowledged</span>':`<button class="ghost" data-cack="${c.id}">Acknowledge</button>`}</div></li>`).join('')||'<li class="sub">No coaching planned.</li>';
+ $('#sat').innerHTML=QD.satisfaction.map(x=>`<li><div><b>${'★'.repeat(x.rating)}${'☆'.repeat(5-x.rating)}</b> <span class="small mute">${esc(x.channel)} · ${esc(x.at)}</span><div class="sub">${esc(x.comment||'')}</div></div><div></div></li>`).join('')||'<li class="sub">No survey answers yet.</li>'};
+const openEv=id=>{const e=QD.evaluations.find(x=>x.id===id);$('#evT').textContent='Evaluation: '+e.form;$('#evB').innerHTML=evDetail(e);$('#ev').showModal()};
+$('#evX').addEventListener('click',()=>$('#ev').close());
+const loadApprovals=async()=>{const r=await ccFetch('/api/self/approvals');
+ $('#aleave').innerHTML=r.leave.map(x=>{const over=Object.entries(x.team_off||{}).filter(([d,n])=>n>=x.limit);
+  return `<li><div><b>${esc(x.name)}</b>${x.team?' · '+esc(x.team):''} · ${esc(x.kind_label)}, ${esc(dname(x.start_day))} – ${esc(dname(x.end_day))} (${x.days} days)<div class="sub">${esc(x.reason||'')}${x.balance?` · annual leave left ${x.balance.left} of ${x.balance.allowance}`:''}</div>
+  <div class="off ${over.length?'over':''}">${over.length?`Already ${x.limit}+ of the team off on ${over.map(([d])=>esc(dname(d))).join(', ')}`:'Team cover: within the limit'}</div></div>
+  <div class="acts"><input placeholder="Note" data-note="l${x.id}" style="width:140px"><button data-lok="${x.id}">Approve</button><button class="ghost" data-lno="${x.id}">Refuse</button></div></li>`}).join('')||'<li class="sub">Nothing waiting.</li>';
+ $('#aswap').innerHTML=r.swaps.map(x=>`<li><div><b>${esc(x.requester)}</b> ${x.give_away?`gives ${esc(x.peer)} the shift on ${esc(dname(x.requester_day))}`:`↔ <b>${esc(x.peer)}</b>: ${esc(dname(x.requester_day))} for ${esc(dname(x.peer_day))}`}<div class="sub">${esc(x.note||'')}</div></div>
+  <div class="acts"><input placeholder="Note" data-note="s${x.id}" style="width:140px"><button data-sok="${x.id}">Approve</button><button class="ghost" data-sno="${x.id}">Refuse</button></div></li>`).join('')||'<li class="sub">Nothing waiting.</li>';
+ $('#arecent').innerHTML=r.recent_leave.map(x=>`<li><div>${esc(x.name)} · ${esc(x.kind_label)} ${esc(dname(x.start_day))} – ${esc(dname(x.end_day))} ${pill(x.status)}<div class="sub">${esc(x.decided_by||'')}${x.decision_note?': '+esc(x.decision_note):''}</div></div><div class="acts">${x.status==='approved'?`<button class="ghost" data-lcancel="${x.id}">Cancel</button>`:''}</div></li>`).join('')||'<li class="sub">Nothing yet.</li>';
+ try{const s=await ccFetch('/api/self/settings');if(s.can_edit){$('#rulesCard').hidden=false;const f=$('#rf');f.annual_days.value=s.leave.annual_days;f.notice_days.value=s.leave.notice_days;f.max_off_per_team_day.value=s.leave.max_off_per_team_day;
+  f.min_rest_hours.value=s.swaps.min_rest_hours;f.swap_notice.value=s.swaps.notice_days;f.planner_approval.checked=s.swaps.planner_approval}}catch(e){}};
+$('#rf').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;try{await post('/api/self/settings',{leave:{annual_days:+f.annual_days.value,notice_days:+f.notice_days.value,max_off_per_team_day:+f.max_off_per_team_day.value},
+ swaps:{min_rest_hours:+f.min_rest_hours.value,notice_days:+f.swap_notice.value,planner_approval:f.planner_approval.checked}});$('#rm').textContent='Saved.'}catch(err){$('#rm').textContent=err.message}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;const note=k=>(document.querySelector(`[data-note="${k}"]`)||{}).value||'';
+ try{
+  if(d.lcancel){if(!confirm('Cancel this leave?'))return;await post(`/api/self/leave/${d.lcancel}/cancel`);toast('Cancelled');loadLeave();if(location.hash==='#approvals')loadApprovals();loadWeek()}
+  if(d.sans){await post(`/api/self/swaps/${d.sans}/answer`,{accept:!!d.yes});toast(d.yes?'Accepted':'Declined');loadSwaps()}
+  if(d.scancel){await post(`/api/self/swaps/${d.scancel}/cancel`);loadSwaps()}
+  if(d.ev)openEv(+d.ev);
+  if(d.cack){await post(`/api/quality/coaching/${d.cack}`,{acknowledge:true});loadQuality()}
+  if(d.lok||d.lno){await post(`/api/self/approvals/leave/${d.lok||d.lno}`,{approve:!!d.lok,note:note('l'+(d.lok||d.lno))});toast(d.lok?'Approved':'Refused');loadApprovals()}
+  if(d.sok||d.sno){await post(`/api/self/approvals/swaps/${d.sok||d.sno}`,{approve:!!d.sok,note:note('s'+(d.sok||d.sno))});toast(d.sok?'Approved: the plan is updated':'Refused');loadApprovals()}
+  if(b.id==='disB'){const r=prompt('What do you disagree with? (a reviewer will decide)');if(!r)return;const cur=$('#ev').dataset.id;await post(`/api/quality/evaluations/${cur}/dispute`,{reason:r});$('#ev').close();toast('Sent to a reviewer');loadQuality()}
+ }catch(err){toast(err.message)}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='ackf')return;e.preventDefault();try{await post(`/api/quality/evaluations/${$('#ev').dataset.id}/acknowledge`,{comment:e.target.c.value});$('#ev').close();toast('Acknowledged');loadQuality()}catch(err){toast(err.message)}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b)$('#ev').dataset.id=b.dataset.ev},true);
+const init=async()=>{await loadWeek().catch(e=>toast(e.message));views()};
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+</script>
+</body>
+</html>

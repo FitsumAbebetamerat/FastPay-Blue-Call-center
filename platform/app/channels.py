@@ -327,6 +327,9 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
     """Store one incoming message in the right conversation. Returns None for a message already stored."""
     if external_id and db.scalar(select(ChannelMessage.id).where(ChannelMessage.external_id == external_id)):
         return None
+    from . import surveys
+    if not files and surveys.capture_reply(db, channel, key, body):    # 9.1: "4" in reply to a satisfaction survey
+        return None
     now = datetime.utcnow()
     conv = db.get(Conversation, thread) if thread else None
     if conv is None or conv.channel != channel:
@@ -371,7 +374,7 @@ def receive(db: Session, channel: str, key: str, body: str, *, name: str | None 
 
 # ------------------------------------------------------------------ outgoing
 def send(db: Session, conv: Conversation, user, text: str = "", *, template: str | None = None, params: list[str] | None = None,
-         auto: bool = False, files: list[tuple] | None = None, interactive: str | None = None) -> ChannelMessage:
+         auto: bool = False, files: list[tuple] | None = None, interactive: str | None = None, keep_status: bool = False) -> ChannelMessage:
     """Queue a reply and try it at once. files: [(name, bytes, content type[, {"voice": True}])], one per message for WhatsApp
     and Telegram. Raises Invalid for something the agent must change."""
     c = cfg(db)
@@ -423,7 +426,7 @@ def send(db: Session, conv: Conversation, user, text: str = "", *, template: str
         conv.status = "pending" if conv.status == "open" else conv.status
     if user and not conv.assigned_to and user.role == "agent":
         conv.assigned_to = user.username
-    if conv.status == "closed":
+    if conv.status == "closed" and not keep_status:     # 9.1: a satisfaction survey doesn't reopen the conversation
         conv.status, conv.closed_at = "pending", None
     db.flush()
     attempt(db, c, conv, m, now)

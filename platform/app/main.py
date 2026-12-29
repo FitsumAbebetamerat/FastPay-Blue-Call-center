@@ -170,6 +170,11 @@ app.include_router(api_messages)
 from .api_meetings import events as api_meeting_events, router as api_meetings  # noqa: E402  (9.0 video)
 app.include_router(api_meeting_events)
 app.include_router(api_meetings)
+from .api_quality import public as api_quality_public, router as api_quality  # noqa: E402  (9.1)
+from .api_selfservice import router as api_self  # noqa: E402  (9.1)
+app.include_router(api_quality_public)
+app.include_router(api_quality)
+app.include_router(api_self)
 
 
 REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default=None)
@@ -452,7 +457,8 @@ def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depend
 PAGE_LABELS = {"/agent": "Agent desktop", "/supervisor": "Supervisor", "/switchboard": "Switchboard", "/wallboard": "Wallboard", "/activity": "Activity report", "/manager": "Reports & analytics", "/compliance": "Compliance & KYC", "/knowledge": "Knowledge base",
                "/ivr": "IVR", "/admin": "Admin & API setup", "/staff": "Staff & access", "/account": "My account", "/phone": "My phone", "/pbx": "Phone system", "/settings": "System settings", "/inbox": "Inbox", "/workspace": "Workspace",
                "/planning": "Staff planning", "/calls": "Calls & recordings", "/analytics": "Analytics", "/campaigns": "Outbound campaigns", "/ai": "AI agent & safety",
-               "/security": "Security", "/customers": "Customers & cases", "/extensions": "Extensions", "/messages": "Messages", "/meetings": "Meetings"}
+               "/security": "Security", "/customers": "Customers & cases", "/extensions": "Extensions", "/messages": "Messages", "/meetings": "Meetings",
+               "/self-service": "My schedule & requests", "/quality": "Quality & satisfaction"}
 
 
 def serve_page(name: str, path: str, user: User) -> HTMLResponse:
@@ -571,6 +577,16 @@ def calls_page(user: User = Depends(current_user)):
 @app.get("/customers", include_in_schema=False)
 def customers_page(user: User = Depends(current_user)):
     return serve_page("customers.html", "/customers", user)
+
+
+@app.get("/quality", include_in_schema=False)
+def quality_page(user: User = Depends(current_user)):
+    return serve_page("quality.html", "/quality", user)
+
+
+@app.get("/self-service", include_in_schema=False)
+def self_service_page(user: User = Depends(current_user)):
+    return serve_page("self-service.html", "/self-service", user)
 
 
 @app.get("/meetings", include_in_schema=False)

@@ -19,6 +19,15 @@ DEFAULTS: dict[str, dict] = {
     "security_monitor": {},    # 8.8 alert limits (app/secmon.py)
     # 9.0 staff messaging and meetings
     "messaging": {"retention_days": 365, "edit_minutes": 15, "delete_own": True, "max_file_mb": 10, "department_channels": True},
+    # 9.1 quality, satisfaction surveys, leave and swaps
+    "quality": {"dispute_days": 7, "agents_see_evaluator": True, "sample_per_agent_week": 4, "coaching_below": 80},
+    "surveys": {"enabled": False, "after_calls": True, "after_conversations": True, "sms": True, "whatsapp": True, "telegram": True, "email": True,
+                "sample_percent": 100, "delay_minutes": 5, "cooldown_days": 7, "expires_hours": 72, "quiet_from": 21, "quiet_to": 8,
+                "question": "How satisfied were you with our help today?", "ask_comment": True, "low_score": 2, "low_score_case": True,
+                "public_url": "", "app_key_hash": ""},
+    "leave": {"annual_days": 20, "notice_days": 3, "max_off_per_team_day": 2,
+              "kinds": {"annual": "Annual leave", "sick": "Sick leave", "unpaid": "Unpaid leave", "training": "Training", "other": "Other"}},
+    "swaps": {"min_rest_hours": 11, "notice_days": 1, "planner_approval": True},
     "meetings": {"enabled": True, "max_participants": 50, "waiting_room": True, "record_attendance": True, "screen_share": True, "ring_seconds": 45,
                  "default_minutes": 30, "join_early_minutes": 10, "max_minutes": 480},
     # 8.9 CRM: reopening, attachments, how a case is closed

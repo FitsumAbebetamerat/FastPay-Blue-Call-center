@@ -101,7 +101,7 @@ const me=(window.CC&&window.CC.user)||{};const role=me.role||'';
 const ROLES={supervisor:'Supervisors',manager:'Managers',admin:'Administrators',compliance:'Compliance officers'};
 const mmss=s=>s==null?'—':s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0');
 let S={page:1},R=null;
-const views=()=>{const v=(location.hash||'#calls').slice(1);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
+const views=()=>{const cm=location.hash.match(/^#call=(\d+)$/);if(cm){openCall(cm[1]);history.replaceState(null,'','#calls')}const v=cm?'calls':(location.hash||'#calls').slice(1);document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x.dataset.view===v));
  $('#title').textContent=v==='settings'?'Recording settings':'Calls';document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+v?'page':'false'));if(v==='settings')loadSet()};
 window.addEventListener('hashchange',views);
 if(role==='admin')document.querySelectorAll('[data-admin]').forEach(x=>x.hidden=false);

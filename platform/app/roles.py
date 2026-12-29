@@ -17,7 +17,7 @@ from fastapi import HTTPException, Request
 BASE = ("agent", "supervisor", "manager", "compliance", "admin", "office")
 
 # what any signed-in person needs whatever their role: their own account, phone, language, updates
-COMMON = ("/api/me", "/api/account", "/api/i18n", "/api/updates", "/api/phone", "/api/live", "/api/chat", "/api/messages", "/api/meetings")
+COMMON = ("/api/me", "/api/account", "/api/i18n", "/api/updates", "/api/phone", "/api/live", "/api/chat", "/api/messages", "/api/meetings", "/api/self")
 
 PROFILES: dict[str, dict] = {
     "admin": {"base": "admin", "label": "System administrator"},
@@ -34,7 +34,7 @@ PROFILES: dict[str, dict] = {
     "crm_admin": {"base": "manager", "label": "CRM administrator", "home": "/customers",
                   "pages": {"/customers", "/manager", "/analytics", "/knowledge", "/campaigns", "/account"},
                   "api": ("/api/customers", "/api/cases", "/api/sla", "/api/crm", "/api/kb", "/api/campaigns", "/api/campaigns-settings",
-                          "/api/consents", "/api/dnc", "/api/analytics", "/api/reports", "/api/surveys"),
+                          "/api/consents", "/api/dnc", "/api/analytics", "/api/reports", "/api/surveys", "/api/quality"),
                   "read": ("/api/settings", "/api/system", "/api/workspace", "/api/admin/users")},
     "manager": {"base": "manager", "label": "Contact centre manager"},
     "supervisor": {"base": "supervisor", "label": "Supervisor"},
@@ -45,14 +45,14 @@ PROFILES: dict[str, dict] = {
                     "read": ("/api/compliance/overview", "/api/settings", "/api/system", "/api/crm")},
     "compliance": {"base": "compliance", "label": "Compliance officer"},
     "auditor": {"base": "compliance", "label": "Auditor", "home": "/security", "read_only": True,
-                "pages": {"/compliance", "/customers", "/calls", "/analytics", "/manager", "/security", "/extensions", "/account"}},
+                "pages": {"/compliance", "/customers", "/calls", "/analytics", "/manager", "/security", "/extensions", "/quality", "/account"}},
     "management": {"base": "manager", "label": "Management", "home": "/analytics", "read_only": True,
                    "pages": {"/analytics", "/manager", "/wallboard", "/activity", "/customers", "/account"}},
     "office": {"base": "office", "label": "Office (phone only)"},
 }
 NAMES = tuple(PROFILES)
 # a read-only role may still look after its own account, phone and updates
-SELF_SERVICE = ("/api/account", "/api/me", "/api/updates", "/api/phone", "/api/i18n", "/api/messages", "/api/meetings")
+SELF_SERVICE = ("/api/account", "/api/me", "/api/updates", "/api/phone", "/api/i18n", "/api/messages", "/api/meetings", "/api/self")
 
 
 def profile_name(user) -> str:

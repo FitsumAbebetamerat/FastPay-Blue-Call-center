@@ -235,6 +235,8 @@ CC_TELEPHONY_TOKEN=$tel
 CC_PHONE_SECRET=$phone
 CC_PHONE_SERVER=$( [ -n "$domain" ] && [ "$domain" != "$PLACEHOLDER_DOMAIN" ] && echo "$domain" || echo "$ip")
 CC_PHONE_STUN=
+# 9.1: the address in links sent to customers (satisfaction surveys); follows the HTTPS domain
+CC_PUBLIC_URL=$( [ -n "$domain" ] && [ "$domain" != "$PLACEHOLDER_DOMAIN" ] && echo "https://$domain" || true)
 CC_AGI_PORT=4573
 CC_VOICE_AGENT_PORT=9093
 # FastPay Connect: demo values use the built-in FastPay simulator. Put the real test or live credentials here.
@@ -307,6 +309,7 @@ web() {   # nginx settings; a server always has a certificate to start with (the
     echo "  upstream platform { server 127.0.0.1:8000; keepalive 16; }"
     echo "  upstream fastpay_blue { server 127.0.0.1:8088; }"
     echo "  limit_req_zone \$binary_remote_addr zone=login:10m rate=10r/m;"
+    echo "  limit_req_zone \$binary_remote_addr zone=public:10m rate=60r/m;"
     if [ -n "$server" ]; then
       echo "  server { listen 80; server_name $domain;"
       echo "    location /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }   # Let's Encrypt's checks"
@@ -343,6 +346,7 @@ locations() {
       proxy_read_timeout 1h; proxy_send_timeout 1h;
     }
     location ~ ^/(login|forgot|reset)$ { limit_req zone=login burst=5 nodelay; proxy_pass http://platform; }
+    location ~ ^/(s/[A-Za-z0-9_-]+|api/public/surveys/app)$ { limit_req zone=public burst=20 nodelay; proxy_pass http://platform; }   # 9.1: survey answers
     location = /phone/ws {
       auth_request /_phone_auth;
       proxy_pass http://fastpay_blue/ws; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";
@@ -582,6 +586,7 @@ domain_moved() {   # the web address changed: tell the platform (phone settings 
     sed -i "s|^CC_PHONE_SERVER=.*|CC_PHONE_SERVER=$new|" "$CONF/app.env"
   fi
   media_setup >/dev/null 2>&1 || true      # 9.0: the relay's name and realm follow the web address
+  if [ "$new" != "$PLACEHOLDER_DOMAIN" ]; then envset CC_PUBLIC_URL "https://$new"; else envset CC_PUBLIC_URL ""; fi   # 9.1: survey links
   local s
   for s in web meet turn; do
     if [ "$(mode)" = server ] && has_systemd && systemctl is-active -q "fastpay-blue-$s"; then systemctl restart "fastpay-blue-$s"
@@ -1451,6 +1456,9 @@ update() {
   if [ "$m" = server ] && has_systemd; then systemd_units; fi
   if [ "$m" = server ]; then
     https_file
+    if ! grep -q '^CC_PUBLIC_URL=' "$CONF/app.env"; then   # 9.1: survey links
+      if [ "$(hget DOMAIN)" != "$PLACEHOLDER_DOMAIN" ]; then envset CC_PUBLIC_URL "https://$(hget DOMAIN)"; else envset CC_PUBLIC_URL ""; fi
+    fi
     web server "$(hget DOMAIN)"
     if [ "$(hget CERT_SOURCE)" = letsencrypt ] && [ -d "$LE_LIVE" ]; then le_hooks; fi
   else web "" ""; fi

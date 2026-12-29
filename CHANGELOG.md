@@ -2,6 +2,76 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 9.1.0 — Quality, customer satisfaction surveys, leave and shift swaps (30 Dec 2026)
+
+**Quality & satisfaction (new page, Supervision and reports)** for supervisors, managers and administrators. Auditors can look but not change anything.
+- **Evaluation forms** (managers and administrators):
+  - sections with weights, each with yes/no or 0-to-N scale questions, their own weights and an optional guide;
+  - "not applicable" where allowed;
+  - **critical questions**: a "no" makes the whole evaluation 0% and failed;
+  - pass mark, and whether the form is for calls, messages or both.
+- **Forms keep their versions.** A form that has been used is never changed: saving makes the next version, and old evaluations keep theirs. A starter form ("Customer call") is there on first use, to change to your own standard.
+- **Calls to evaluate:** each week, a random choice of each agent's answered calls that nobody has evaluated yet (4 per agent by default), with a link to the recording.
+- **Evaluating:**
+  - the score updates as you answer;
+  - add a note to any answer;
+  - save a draft, then submit. Every question must be answered (or marked not applicable) before you can submit.
+- **The agent is told,** reads the evaluation on **My schedule & requests › My quality**, and acknowledges it (optionally with a comment) or disputes it within 7 days.
+- **Disputes go to a reviewer,** who decides and may change the answers. The agent can't decide their own, and every step stays in the evaluation's history.
+- **Coaching:** plan it for an agent, from an evaluation or on its own (topic, what to do, due date). The agent acknowledges it, and the coach marks it done with an outcome.
+- **Results:** average, pass rate, critical misses and disputes per agent, side by side with each agent's customer satisfaction.
+
+**Customer satisfaction surveys**
+- **When surveys go out:**
+  - after a call answered by a person, by SMS;
+  - after a closed conversation, on its own channel: WhatsApp, Telegram or e-mail. Conversations nobody from FastPay answered aren't surveyed.
+- **How customers answer:** each survey has a personal link to a short page (1-5 and a comment), or the customer just replies "1" to "5". Such a reply is recorded as the answer and doesn't open a new conversation.
+- **The mobile app** sends in-app answers with its own key (`POST /api/public/surveys/app`, header `X-App-Key`). The key is made on the page, shown once and stored only as a hash.
+- **Rules:**
+  - on/off per channel and per source;
+  - share of contacts asked;
+  - wait after the contact;
+  - no second survey to the same person within 7 days;
+  - quiet hours (local time);
+  - how long the link stays open;
+  - the question;
+  - the low-score level.
+- **A low score (2 or less)** opens a "Customer complaints" follow-up case and alerts supervisors.
+- **Answers after a call** also become the call's satisfaction figure, so every existing report includes them.
+- **Results:** response rate, CSAT, share of satisfied customers (4-5), ratings by channel and agent, and customers' comments.
+- **Privacy:** numbers and addresses are stored masked, and matched only through a keyed hash. The survey page asks customers not to write card numbers or PINs. Survey pages and the app address are rate-limited.
+
+**My schedule & requests (new page, My work)** for all staff.
+- **The next three weeks of shifts** with breaks, today's adherence, and leave left. It also shows your quality average and customer satisfaction.
+- **Leave:**
+  - kinds: annual, sick, unpaid, training, other;
+  - notice rules: 3 days ahead; sick leave can start today or be recorded up to 14 days back;
+  - the annual allowance is checked, counting working days only.
+- **Planners approve or refuse leave** (never their own). They see how many of the same team are already off each day, and the person's balance.
+- **Approved leave replaces the shifts.** If it is cancelled, the original shifts come back.
+- **Shift swaps:**
+  - exchange your shift for a colleague's, or give it away;
+  - the colleague agrees first, then a planner approves (this can be switched off);
+  - checks: both shifts exist, the days are ahead, nobody gets two shifts on one day, and the minimum rest between shifts (11 hours) holds.
+- **Rules** (managers and administrators): annual days, notice, team limit, rest hours, notice for swaps, and planner approval.
+
+**Other changes**
+- The Calls page opens one call from a link (`/calls#call=<id>`).
+- The installer writes `CC_PUBLIC_URL` (the HTTPS address, for survey links), keeps it in step with the domain, and adds a rate limit for public survey pages.
+- Database migration 0022 (6 tables with row-level security).
+
+**Checks done for this release**
+- 11 new automated tests; the full suite passes (310, 3 skipped). Migrations 0021-0022 were rolled back and forward on PostgreSQL.
+- **On the test server, in real browsers:**
+  - a supervisor evaluated a sampled call (score 83.3%, worked out by hand to match);
+  - the agent disputed it, and a manager decided the dispute;
+  - coaching was planned;
+  - an agent asked for annual leave and a supervisor approved it;
+  - a give-away swap was accepted by the colleague and approved, and the shift moved to the colleague.
+- **A survey answered through nginx:** a 2/5 opened a follow-up case, and a second answer was refused. With SMS not set up, call surveys were recorded as not sent, with the reason.
+
+**Not in this release:** survey answers by voice (IVR) after a call (the 1-5 keypad rating stays as before), automatic leave accrual, and swaps of part of a shift.
+
 ## 9.0.0 — Staff messaging, video calls and meetings (29 Dec 2026)
 
 **Messages (new page, My work)** for every staff member.
