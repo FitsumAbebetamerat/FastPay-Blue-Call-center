@@ -1179,8 +1179,9 @@ def tls_check(host: str, port: int = 5061) -> dict:
         return {"ok": days > 0, "detail": f"{host}:{port} answers TLS with a valid certificate from {issuer}, valid for {days} more days."}
     except ssl.SSLCertVerificationError as e:
         why = "the certificate is for another name" if "match" in str(e.verify_message) or e.verify_code == 62 else e.verify_message
-        return {"ok": False, "detail": f"{host}:{port}: Meta won't accept the certificate ({why}). Put a certificate from a public CA "
-                                       f"for {host} in /etc/asterisk/keys/pbx.crt and pbx.key on the phone server."}
+        return {"ok": False, "detail": f"{host}:{port}: Meta won't accept the certificate ({why}). On the phone server run "
+                                       f"sudo fastpay-blue https --pbx-domain {host} for a free Let's Encrypt certificate, or put a "
+                                       f"certificate from a public CA in /etc/asterisk/keys/pbx.crt and pbx.key."}
     except (OSError, ssl.SSLError) as e:
         return {"ok": False, "detail": f"Couldn't reach {host}:{port} over TLS ({e}). Open TCP 5061 to Meta on the firewall and check the DNS name."}
 

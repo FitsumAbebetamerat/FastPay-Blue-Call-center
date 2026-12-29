@@ -342,7 +342,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
       <pre class="msgline" id="msg-wacalls" role="status" style="white-space:pre-wrap;font:inherit"></pre>
       <details><summary class="mute">How to connect WhatsApp calls</summary><ol class="mute" style="font-size:13.5px;padding-left:18px">
        <li>Meta allows calling on numbers that can message at least 2,000 customers a day. Calls from customers work in every country; calls from the business to customers are not allowed from US and Canadian business numbers, and need the customer's permission (“Ask to call” in the Inbox).</li>
-       <li>Give the phone server a public host name (e.g. pbx.fastpay.example) and a certificate from a public CA for it in <code>/etc/asterisk/keys/pbx.crt</code> and <code>pbx.key</code>. Open TCP 5061 and the RTP ports to Meta: the phone server downloads Meta's address ranges by itself.</li>
+       <li>Give the phone server a public host name (e.g. pbx.fastpay.example) and a certificate for it: on the server run <code>sudo fastpay-blue https --pbx-domain pbx.fastpay.example</code> (free, from Let's Encrypt, renewed by itself). Open TCP 5061 and the RTP ports to Meta: the phone server downloads Meta's address ranges by itself.</li>
        <li>Fill in the business number and host name, save, press <b>Turn on calls at Meta</b> (this also fetches the SIP password), tick <b>WhatsApp calls switched on</b>, save, then <b>Check calls</b>.</li>
        <li>Optional: add the WhatsApp number on Phone system › Numbers to send its calls somewhere other than the IVR.</li></ol></details>
      </fieldset>

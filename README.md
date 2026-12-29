@@ -20,7 +20,7 @@ opens http://localhost:8080. Includes the phone server and browser phones; call 
 **Ubuntu server (UAT / production):**
 
 ```bash
-sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --cert fullchain.pem --key privkey.pem
+sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --letsencrypt
 sudo fastpay-blue start
 sudo fastpay-blue admin <username> "<Full name>"
 ```
@@ -28,7 +28,9 @@ sudo fastpay-blue admin <username> "<Full name>"
 **Ubuntu laptop or WSL:** `sudo ./installer/fastpay-blue.sh install`, then `sudo fastpay-blue run`.
 
 The installer downloads whatever is missing (Python packages, nginx, PostgreSQL on servers) and builds Asterisk 24 from
-the source in `infra/asterisk/source`. Details: `INSTALL.md`, Option A.
+the source in `infra/asterisk/source`. `--letsencrypt` gets a free HTTPS certificate that renews by itself (the domain
+must point to the server and port 80 must be open); to use your own instead: `--cert fullchain.pem --key privkey.pem`.
+Details: `INSTALL.md`, Option A.
 
 ## Try it by hand (developers, no installer)
 

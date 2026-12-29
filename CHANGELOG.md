@@ -2,6 +2,25 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
+## 8.7.1 — Free HTTPS with Let's Encrypt (29 Dec 2026)
+
+**Free HTTPS certificate**
+- **One command:** `install --server --domain cc.yourdomain.com --letsencrypt` gets a free certificate from Let's Encrypt. WhatsApp needs a trusted certificate like this: Meta refuses plain http and self-signed certificates.
+- **WhatsApp calls:** add `--pbx-domain pbx.yourdomain.com`; one certificate covers both names and is also put in place for the phone server (port 5061).
+- **Already installed:** `sudo fastpay-blue https [--pbx-domain …]` adds it to a running server.
+- **Renews by itself:** checked twice a day and renewed 30 days before the end. nginx switches at once without interruption. The phone server reads its certificate only when it starts, so it restarts with the new one only when no call is up, between 01:00 and 05:00 (or by day once it has waited a week).
+- certbot runs in its own Python environment (`/opt/fastpay-blue/certbot`), so changes to Ubuntu's Python libraries can't break renewals.
+- `fastpay-blue status` shows the certificate's issuer and end date. If Let's Encrypt can't check the domain, the installer says why (the domain doesn't point here, or port 80 is closed) and continues with a temporary certificate.
+- The WhatsApp calls check and its help text now name the command.
+
+**Fixes**
+- `fastpay-blue update` on a server lost the domain when rewriting the nginx settings, and stopped. (Since 8.4.2.)
+- After `update`, the server message showed a wrong command.
+
+**Checked:** server install, certificate for two names against a local Let's Encrypt test server (Pebble), certificate served on 443 and 5061, forced renewal (web switched at once; phone server waited, then restarted when allowed), `update`, full test suite.
+
+**Not tested here:** the real Let's Encrypt service, which needs a public domain and server; the first real install will show it.
+
 ## 8.7.0 — Professional call recording and analytics (29 Dec 2026)
 
 **Call recording**

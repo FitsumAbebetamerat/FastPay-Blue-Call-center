@@ -9,11 +9,14 @@
 #     sudo ./fastpay-blue.sh run              start everything; Ctrl+C or closing the window stops it
 #
 #  Server for UAT or production (PostgreSQL, HTTPS, no demo data):
-#     sudo ./fastpay-blue.sh install --server --domain cc.fastpay.example [--cert fullchain.pem --key privkey.pem]
+#     sudo ./fastpay-blue.sh install --server --domain cc.fastpay.example --letsencrypt [--pbx-domain pbx.fastpay.example]
+#        --letsencrypt: a free certificate from Let's Encrypt, renewed by itself (the domain must point to this server
+#        and port 80 must be open); or bring your own: --cert fullchain.pem --key privkey.pem
 #     sudo ./fastpay-blue.sh start            (systemd starts it again after a reboot)
 #     sudo ./fastpay-blue.sh admin <username> "<Full name>"     first administrator (asks for the password)
 #
 #  Any time:  status | stop | restart | logs [service] | update | uninstall
+#             https [--pbx-domain pbx.fastpay.example]   free Let's Encrypt certificate on an installed server
 # =====================================================================================================================
 set -euo pipefail
 
@@ -25,6 +28,10 @@ CONF=/etc/fastpay-blue
 DATA=/var/lib/fastpay-blue
 LOGS=/var/log/fastpay-blue
 RUN=/run/fastpay-blue
+ACME="$DATA/acme"                       # Let's Encrypt's check files, served on port 80
+LE_NAME=fastcc
+LE_LIVE="/etc/letsencrypt/live/$LE_NAME"
+CERTBOT="$OPT/certbot/bin/certbot"     # its own Python environment: Ubuntu's certbot breaks when system libraries change
 SERVICES_LAPTOP="mock adapter web ivr voice jobs asterisk pbxsync"
 SERVICES_SERVER="adapter web ivr voice jobs asterisk pbxsync"
 
@@ -41,17 +48,25 @@ rand() { openssl rand -hex "${1:-24}"; }
 # ------------------------------------------------------------------------------------------------- install
 cmd_install() {
   need_root
-  local server="" domain="" cert="" key=""
+  local server="" domain="" cert="" key="" le="" email="" pbxdom=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --server) server=1 ;;
       --domain) domain="${2:-}"; shift ;;
       --cert) cert="${2:-}"; shift ;;
       --key) key="${2:-}"; shift ;;
+      --letsencrypt) le=1 ;;
+      --email) email="${2:-}"; shift ;;
+      --pbx-domain) pbxdom="${2:-}"; shift ;;
       *) die "unknown option $1" ;;
     esac; shift
   done
   if [ -n "$server" ]; then [[ "$domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "a server needs --domain, e.g. --domain cc.fastpay.example"; fi
+  if [ -n "$le" ]; then
+    [ -n "$server" ] || die "--letsencrypt needs the server install (--server --domain ...): a laptop at localhost can't get a public certificate"
+    [ -z "$cert$key" ] || die "use either --letsencrypt or --cert/--key, not both"
+    le_check_args "$email" "$pbxdom"
+  fi
   checks
 
   say "1/8  Installing what's missing from Ubuntu"
@@ -86,7 +101,7 @@ cmd_install() {
   fi
 
   say "6/8  FastCC phone server: Asterisk 24 LTS"
-  if /usr/sbin/asterisk -V 2>/dev/null | grep -q "Asterisk 24.0.0"; then
+  if [[ "$(/usr/sbin/asterisk -V 2>/dev/null)" == *"Asterisk 24.0.0"* ]]; then
     echo "     already installed: $(/usr/sbin/asterisk -V)"
   else
     echo "     building from the bundled source: 20-40 minutes the first time, please wait..."
@@ -103,7 +118,11 @@ cmd_install() {
   fi
 
   say "7/8  Web server (nginx)"
-  web "$server" "$domain" "$cert" "$key"
+  LE_SOON="$le" web "$server" "$domain" "$cert" "$key"
+  if [ -n "$le" ]; then
+    letsencrypt "$domain" "$pbxdom" "$email" \
+      || warn "continuing with a temporary self-signed certificate; when the cause above is fixed: sudo fastpay-blue https"
+  fi
 
   say "8/8  Services"
   if [ -n "$server" ] && has_systemd; then systemd_units; fi
@@ -242,7 +261,7 @@ web() {
     mkdir -p "$CONF/tls"
     if [ -n "$cert" ] && [ -n "$key" ]; then install -m 600 "$cert" "$CONF/tls/fullchain.pem"; install -m 600 "$key" "$CONF/tls/privkey.pem"
     elif [ ! -f "$CONF/tls/fullchain.pem" ]; then
-      warn "no certificate given: making a temporary self-signed one (browsers will warn; replace it with --cert/--key)"
+      [ -n "${LE_SOON:-}" ] || warn "no certificate given: making a temporary self-signed one (browsers will warn; use --letsencrypt or --cert/--key)"
       openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj "/CN=$domain" -addext "subjectAltName=DNS:$domain" \
         -keyout "$CONF/tls/privkey.pem" -out "$CONF/tls/fullchain.pem" 2>/dev/null
       chmod 600 "$CONF/tls/"*
@@ -258,7 +277,9 @@ web() {
     echo "  upstream fastpay_blue { server 127.0.0.1:8088; }"
     echo "  limit_req_zone \$binary_remote_addr zone=login:10m rate=10r/m;"
     if [ -n "$server" ]; then
-      echo "  server { listen 80; server_name $domain; return 301 https://\$host\$request_uri; }"
+      echo "  server { listen 80; server_name $domain;"
+      echo "    location /.well-known/acme-challenge/ { root $ACME; default_type text/plain; }   # Let's Encrypt's checks"
+      echo "    location / { return 301 https://\$host\$request_uri; } }"
       echo "  server {"
       echo "    listen 443 ssl http2; server_name $domain;   # this form works on Ubuntu 22.04 and 24.04 nginx"
       echo "    ssl_certificate $CONF/tls/fullchain.pem; ssl_certificate_key $CONF/tls/privkey.pem; ssl_protocols TLSv1.2 TLSv1.3;"
@@ -318,6 +339,144 @@ EOF
   done
   systemctl daemon-reload
   systemctl disable asterisk >/dev/null 2>&1 || true      # started by fastpay-blue-asterisk instead
+}
+
+# ------------------------------------------------------------------------------------------------- free HTTPS
+#  One Let's Encrypt certificate for the web address (and the phone server's name, for WhatsApp calls).
+#  certbot renews it when due; its deploy hook runs "fastpay-blue certs", which puts the new certificate in place for
+#  nginx (reloaded at once, without interruption) and for the phone server (restarted only when no call is up,
+#  between 01:00 and 05:00, or by day after waiting a week; a cron entry checks every 10 minutes).
+DOMAIN_RE='^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$'
+
+web_domain() { { grep -o 'server_name [^; ]*' /etc/nginx/fastpay-blue.conf 2>/dev/null || true; } | awk '$2 != "_" {print $2; exit}'; }
+
+le_check_args() {
+  [ -z "$1" ] || [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$ ]] || die "--email: an address like it@fastpay.example"
+  [ -z "$2" ] || [[ "$2" =~ $DOMAIN_RE ]] || die "--pbx-domain: the phone server's public name, e.g. pbx.fastpay.example (not an IP address)"
+}
+
+https_cmd() {   # sudo fastpay-blue https [--pbx-domain pbx.fastpay.example] [--email it@fastpay.example]
+  need_root
+  [ "$(mode)" = server ] || die "free HTTPS needs the server install with a public domain; a laptop at localhost can't get a certificate"
+  local email="" pbxdom=""
+  [ -f "$CONF/https" ] && pbxdom="$(sed -n 's/^PBX_DOMAIN=//p' "$CONF/https")"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --email) email="${2:-}"; shift ;;
+      --pbx-domain) pbxdom="${2:-}"; shift ;;
+      *) die "unknown option $1 (use: https [--pbx-domain pbx.fastpay.example] [--email it@fastpay.example])" ;;
+    esac; shift
+  done
+  le_check_args "$email" "$pbxdom"
+  local dom; dom="$(web_domain)"; [ -n "$dom" ] || die "no domain in /etc/nginx/fastpay-blue.conf: install again with --server --domain"
+  web server "$dom" "" ""          # port 80 must answer Let's Encrypt's checks
+  letsencrypt "$dom" "$pbxdom" "$email" || exit 1
+  pbx_restart_when_idle now
+}
+
+letsencrypt() {   # web domain, phone server name (optional), e-mail (optional)
+  local dom="$1" pbxdom="$2" email="$3" conf=/etc/nginx/fastpay-blue.conf tmp="" rc=0
+  say "Free HTTPS certificate from Let's Encrypt for $dom${pbxdom:+ and $pbxdom}"
+  if [ ! -x "$CERTBOT" ]; then
+    { python3 -m venv "$OPT/certbot" && "$OPT/certbot/bin/pip" install -q --upgrade pip && "$OPT/certbot/bin/pip" install -q certbot; } \
+      > "$LOGS/certbot-install.log" 2>&1 || { warn "couldn't install certbot (log: $LOGS/certbot-install.log)"; return 1; }
+  fi
+  install -d -m 755 "$ACME/.well-known/acme-challenge"
+  # Let's Encrypt fetches http://<name>/.well-known/acme-challenge/... from our nginx on port 80
+  if nginx_up; then
+    nginx -c "$conf" -s reload 2>/dev/null || true; sleep 1
+  else
+    if [ -n "$(ss -ltnH 'sport = :80' 2>/dev/null)" ]; then
+      warn "port 80 is used by another program ($(ss -ltnpH 'sport = :80' 2>/dev/null | grep -o 'users:(("[^"]*' | cut -d'"' -f2 | head -1)): stop it and try again"
+      return 1
+    fi
+    mkdir -p "$RUN" "$LOGS"; nginx -c "$conf" || { warn "couldn't start nginx for Let's Encrypt's check"; return 1; }; tmp=1
+  fi
+  local names=(-d "$dom"); if [ -n "$pbxdom" ] && [ "$pbxdom" != "$dom" ]; then names+=(-d "$pbxdom"); fi
+  local who=(--register-unsafely-without-email); [ -n "$email" ] && who=(--email "$email" --no-eff-email)
+  local extra=(); [ -n "${CC_ACME_SERVER:-}" ] && extra=(--server "$CC_ACME_SERVER")   # tests: a local ACME server
+  "$CERTBOT" certonly --non-interactive --agree-tos --cert-name "$LE_NAME" --expand --keep-until-expiring \
+      --webroot -w "$ACME" "${names[@]}" "${who[@]}" "${extra[@]}" > "$LOGS/letsencrypt.log" 2>&1 || rc=$?
+  if [ -n "$tmp" ]; then
+    nginx -c "$conf" -s quit 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do nginx_up || break; sleep 0.5; done
+  fi
+  if [ "$rc" != 0 ]; then
+    grep -E "Detail:|Domain:|Type:|rror" "$LOGS/letsencrypt.log" | tail -4 | sed 's/^/     /'
+    warn "Let's Encrypt didn't issue the certificate. Check that $dom${pbxdom:+ and $pbxdom} point to this server's public"
+    warn "address and that port 80 is open to the internet (full log: $LOGS/letsencrypt.log)"
+    return 1
+  fi
+  { echo "DOMAIN=$dom"; echo "PBX_DOMAIN=$pbxdom"; } > "$CONF/https"; chmod 600 "$CONF/https"
+  le_hooks
+  certs
+  say "$(cert_line)"
+}
+
+le_hooks() {   # renewals put the new certificate in place by themselves
+  install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy
+  cat > /etc/letsencrypt/renewal-hooks/deploy/fastcc <<HOOK
+#!/bin/sh
+# FastCC: put a renewed certificate in place (written by fastpay-blue.sh)
+case "\$RENEWED_LINEAGE" in */live/$LE_NAME) exec /usr/local/bin/fastpay-blue certs ;; esac
+HOOK
+  chmod 755 /etc/letsencrypt/renewal-hooks/deploy/fastcc
+  cat > /etc/cron.d/fastcc-certs <<CRON
+# FastCC (written by fastpay-blue.sh): renew the Let's Encrypt certificate when it is due (30 days before it ends),
+# and restart the phone server on a renewed certificate once no call is up
+23 4,16 * * * root [ -x $CERTBOT ] && $CERTBOT renew -q >> $LOGS/letsencrypt.log 2>&1
+*/10 * * * * root [ -x /usr/local/bin/fastpay-blue ] && /usr/local/bin/fastpay-blue certs --pending >/dev/null 2>&1
+CRON
+  chmod 644 /etc/cron.d/fastcc-certs
+  command -v cron >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cron > /dev/null 2>&1 || true
+  if has_systemd; then systemctl enable --now cron >/dev/null 2>&1 || true; fi
+}
+
+nginx_up() { local p; p="$(cat "$RUN/nginx.pid" 2>/dev/null)" && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+
+certs() {   # put the Let's Encrypt certificate in place for nginx and the phone server; --pending: only the restart
+  need_root
+  if [ "${1:-}" = --pending ]; then pbx_restart_when_idle; return 0; fi
+  [ -f "$LE_LIVE/fullchain.pem" ] || die "no Let's Encrypt certificate yet: sudo fastpay-blue https"
+  install -d -m 700 "$CONF/tls"
+  install -m 600 "$LE_LIVE/fullchain.pem" "$CONF/tls/fullchain.pem"
+  install -m 600 "$LE_LIVE/privkey.pem" "$CONF/tls/privkey.pem"
+  if nginx_up; then nginx -c /etc/nginx/fastpay-blue.conf -s reload 2>/dev/null || true; fi
+  if [ -d /etc/asterisk ] && ! cmp -s "$LE_LIVE/fullchain.pem" /etc/asterisk/keys/pbx.crt; then
+    install -d -m 750 /etc/asterisk/keys
+    install -m 600 "$LE_LIVE/fullchain.pem" /etc/asterisk/keys/pbx.crt
+    install -m 600 "$LE_LIVE/privkey.pem" /etc/asterisk/keys/pbx.key
+    chown asterisk:asterisk /etc/asterisk/keys/pbx.crt /etc/asterisk/keys/pbx.key 2>/dev/null || true
+    if /usr/sbin/asterisk -rx "core show uptime" >/dev/null 2>&1; then date +%s > "$CONF/pbx-cert-pending"; fi
+  fi
+  echo "$(date '+%F %T') certificate in place: $(cert_line)" >> "$LOGS/letsencrypt.log"
+}
+
+pbx_restart_when_idle() {   # the phone server reads its certificate when it starts: restart it, never during a call
+  [ -f "$CONF/pbx-cert-pending" ] || return 0
+  if ! /usr/sbin/asterisk -rx "core show uptime" >/dev/null 2>&1; then rm -f "$CONF/pbx-cert-pending"; return 0; fi
+  local calls hour waited
+  calls="$(/usr/sbin/asterisk -rx 'core show channels count' 2>/dev/null | awk '/active call/{print $1; exit}')"
+  [ "${calls:-1}" = 0 ] || return 0
+  hour="$(date +%-H)"; waited=$(( $(date +%s) - $(cat "$CONF/pbx-cert-pending") ))
+  # at once when asked from the command line; otherwise at night, or by day once it has waited a week
+  if [ "${1:-}" = now ] || { [ "$hour" -ge 1 ] && [ "$hour" -lt 5 ]; } || [ "$waited" -gt 604800 ]; then
+    if [ "$(mode)" = server ] && has_systemd; then systemctl restart fastpay-blue-asterisk
+    else stop_one asterisk; /usr/sbin/asterisk -rx "core stop now" >/dev/null 2>&1 || true; sleep 2; envload; pbx_config; start_one asterisk; fi
+    rm -f "$CONF/pbx-cert-pending"
+    echo "$(date '+%F %T') phone server restarted with the new certificate" >> "$LOGS/letsencrypt.log"
+  fi
+}
+
+cert_line() {
+  local f="$CONF/tls/fullchain.pem"; [ -f "$f" ] || return 0
+  local who end
+  if [ "$(openssl x509 -in "$f" -noout -issuer 2>/dev/null | cut -d= -f2-)" = "$(openssl x509 -in "$f" -noout -subject 2>/dev/null | cut -d= -f2-)" ]; then who=""
+  else who="$(openssl x509 -in "$f" -noout -issuer -nameopt multiline 2>/dev/null | sed -n 's/^ *organizationName *= *//p; s/^ *commonName *= *//p' | head -1)"; fi
+  end="$(openssl x509 -in "$f" -noout -enddate 2>/dev/null | cut -d= -f2)"
+  if openssl x509 -in "$f" -noout -checkend 0 >/dev/null 2>&1; then
+    printf 'HTTPS certificate: %s, valid until %s%s\n' "${who:-self-signed}" "$end" "$( [ -f "$LE_LIVE/fullchain.pem" ] && echo ' (renews by itself)')"
+  else printf 'HTTPS certificate: %sEXPIRED%s on %s\n' "$c_bad" "$c_off" "$end"; fi
 }
 
 # ------------------------------------------------------------------------------------------------- services
@@ -440,6 +599,7 @@ status() {
     printf "%-10s %s\n" "$s" "$( [ "$state" = running ] || [ "$state" = active ] && echo "${c_ok}$state${c_off}" || echo "${c_bad}$state${c_off}")"
   done
   /usr/sbin/asterisk -rx "pjsip show contacts" 2>/dev/null | grep -c "Contact:" | xargs -I{} echo "phones signed in: {}" || true
+  if [ "$(mode)" = server ]; then cert_line; fi
 }
 
 run() {   # foreground: start, watch and restart anything that stops (self-healing), stop everything on exit
@@ -498,10 +658,10 @@ update() {
   fi
   [ "$m" = server ] && database
   # web rules (nginx) can change between releases: write them again, keeping the domain and certificate
-  local dom=""; [ "$m" = server ] && dom="$(sed -n 's/^[[:space:]]*server_name[[:space:]]\+\([^; ]*\).*/\1/p' /etc/nginx/fastpay-blue.conf 2>/dev/null | grep -v '^_$' | head -1)"
+  local dom=""; [ "$m" = server ] && dom="$(web_domain)"
   if [ "$m" = server ]; then web server "$dom" "" ""; else web "" "" "" ""; fi
-  say "Updated. Start again: sudo fastpay-blue ${m/laptop/run}"
-  [ "$m" = server ] && echo "        (sudo fastpay-blue start)"
+  [ -f "$CONF/https" ] && le_hooks
+  if [ "$m" = server ]; then say "Updated. Start again: sudo fastpay-blue start"; else say "Updated. Start again: sudo fastpay-blue run"; fi
 }
 
 uninstall() {
@@ -509,10 +669,12 @@ uninstall() {
   read -r -p "Remove FastCC, its settings and its data from this machine? Type YES: " a
   [ "$a" = YES ] || { echo "Nothing removed."; return; }
   stop || true
-  rm -f /etc/systemd/system/fastpay-blue-*.service /usr/local/bin/fastpay-blue /etc/nginx/fastpay-blue.conf
+  rm -f /etc/systemd/system/fastpay-blue-*.service /usr/local/bin/fastpay-blue /etc/nginx/fastpay-blue.conf \
+        /etc/letsencrypt/renewal-hooks/deploy/fastcc /etc/cron.d/fastcc-certs
   has_systemd && systemctl daemon-reload || true
   rm -rf "$OPT" "$CONF" "$DATA" "$LOGS" "$RUN"
   say "Removed. (Asterisk itself, PostgreSQL and nginx stay installed.)"
+  if [ -d "$LE_LIVE" ]; then echo "   The Let's Encrypt certificate stays in /etc/letsencrypt (delete that folder to remove it)"; fi
 }
 
 case "${1:-}" in
@@ -525,7 +687,9 @@ case "${1:-}" in
   logs) shift; logs "${1:-}" ;;
   admin) shift; admin "$@" ;;
   update) update ;;
+  https) shift; https_cmd "$@" ;;
+  certs) shift; certs "${1:-}" ;;
   uninstall) uninstall ;;
   _exec) shift; _exec "$1" ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;
 esac

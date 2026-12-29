@@ -11,7 +11,8 @@ WINDOWS LAPTOP
      Allow the microphone. Dial 7000 from a staff phone to call in as a test customer.
 
 UBUNTU SERVER (UAT / PRODUCTION)
-  sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --cert fullchain.pem --key privkey.pem
+  sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --letsencrypt
+    (free HTTPS certificate, renewed by itself; the domain must point to the server, ports 80 and 443 open)
   sudo fastpay-blue start
   sudo fastpay-blue admin <username> "<Full name>"
 

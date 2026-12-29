@@ -35,10 +35,22 @@ Ubuntu 22.04 or 24.04, 4 vCPU, 16 GB RAM, a DNS name and a TLS certificate (a se
 
 ```bash
 unzip FastPay-Blue-Setup-v8.zip && cd fastpay-callcenter
-sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --cert /path/fullchain.pem --key /path/privkey.pem
+sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --letsencrypt
 sudo fastpay-blue start                       # systemd services; start again after a reboot by themselves
 sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for the password)
 ```
+
+**HTTPS certificate.** `--letsencrypt` gets a free certificate from Let's Encrypt:
+
+- Before installing, point the domain (a DNS "A" record) to the server's public address and open TCP 80 and 443.
+- For WhatsApp calls, also give the phone server a name and add it: `--pbx-domain pbx.yourdomain.com` (one certificate
+  covers both names; open TCP 5061 too).
+- Renewal is automatic: checked twice a day, renewed 30 days before the end. The web server switches to the new
+  certificate at once; the phone server restarts with it only when no call is up, between 01:00 and 05:00.
+- On a server that is already installed: `sudo fastpay-blue https [--pbx-domain pbx.yourdomain.com]`.
+- `sudo fastpay-blue status` shows who issued the certificate and when it ends. Log: `/var/log/fastpay-blue/letsencrypt.log`.
+- To use your own certificate instead: `--cert /path/fullchain.pem --key /path/privkey.pem`. With neither, a temporary
+  self-signed certificate is made: browsers warn, and WhatsApp won't work with it.
 
 It installs PostgreSQL (database migrated with Alembic), nginx (HTTPS, HTTP/2, HSTS, http redirected), Asterisk 24 and
 all Python packages, writes settings with fresh secrets to `/etc/fastpay-blue/` (readable by root only) and creates no
