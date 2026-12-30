@@ -2,9 +2,43 @@
 
 Newest first. Each release lists what changed, how to check it, and what is known not to work yet.
 
-## 9.3.0 — High availability: two servers, one takes over by itself (30 Dec 2026)
+## 9.3.1 — AWS-ready credentials and key rotation (30 Dec 2026)
 
-**Key rotation for the credentials that were "needs work" (development on WSL; committed, not yet packaged)**
+Everything since the 9.3.0 package (checksum 5e394351…44e0). Built and tested on WSL and the test server. **No credential has been moved to AWS or removed from app.env, and the AWS adapter is not enabled**: that is a separate release, waiting for FastPay's approval.
+
+Update: `sudo fastpay-blue update` from the unpacked package. No database migration. Settings, secrets and data are kept. Saved secrets keep working as they are; run `sudo fastpay-blue rotate-key status` to see which ones the new format would re-seal.
+
+**No rollback past this point without a backup.** From 9.3.1 on, these use formats older packages can't read:
+
+- secrets saved on a page;
+- new two-step enrolments;
+- new recordings and attachments;
+- anything re-sealed by `rotate-key` or `python -m app.rotate --apply`.
+
+Take a backup before updating (`sudo fastpay-blue backup`). To go back, restore that backup.
+
+### Central credential service (AWS-ready)
+- **One way in for every credential.** Integrations now ask `app/secrets_service` for credentials by name. This covers the PBX (ARI, AMI, phone secret, telephony token), the database URL, sessions and MFA, recordings, video and TURN, identity verification, screening, AI, speech, SMS, customer API, Fastpay Connect, the messaging channels, mail and single sign-on. None of them reads the environment or the settings object directly any more. A test fails the build if one does.
+- **Pieces of the layer:**
+  - the provider interface (`SecretsProvider`);
+  - the local WSL provider: the process environment, then an optional `CC_SECRETS_FILE` (must be chmod 600), then `.env`;
+  - a central `SecretsService`, chosen once and injected; tests swap in a mock.
+- **Naming:** `fastcc/<environment>/<domain>/<name>`, e.g. `fastcc/uat/pbx/ari-password`. These are the future AWS Secrets Manager names. A service only reads its own environment's names.
+- **Validation:** minimum lengths, formats, and placeholder or development values. An invalid platform key stops start-up in production only (as before); everything else is reported.
+- **Safe errors:** messages name the credential, never its value.
+- **Access audit:** a count, first and last use, and purpose per credential, plus recent failures. `GET /api/system/secrets` (administrators, audited) lists all 41 catalogued credentials, never a value.
+- **Never exposed:**
+  - values handed out are scrubbed from log lines, tracebacks, error answers and System issues;
+  - a test sets distinctive fake values and opens 135 administrator API pages: no value appears.
+- **No credentials written in the code:** the built-in development key and demo password were removed. In development only, missing ones are generated once at random into `storage/secrets/development.env` (chmod 600, ignored by git).
+- **AWS Secrets Manager adapter: prepared, not enabled.**
+  - It is tested only with a stand-in client.
+  - `CC_SECRETS_PROVIDER=aws` is refused.
+  - It needs no AWS library and makes no network call.
+- **Git:** `.gitignore` now also covers `*.env`, `.env.*`, `*.secrets`, `secrets/`, `*.pem` and `*.p12` (the `.example` templates stay). A new `platform/.env.example` holds placeholders only.
+- **Tests:** 357 passed, 1 skipped (14 new). The adapter: 35 passed. Live check on the test server (uat, PostgreSQL): every service running, two-step sign-in, phone, video and channels working; no credential value in any log or API answer.
+
+### Key rotation
 - **Key versions:**
   - `CC_SECRET_KEY_PREVIOUS`, `CC_PHONE_SECRET_PREVIOUS` and `CC_RECORDING_KEY_PREVIOUS` (comma separated) are still accepted for reading; new data always uses the current key.
   - Sessions and shared links signed with an earlier key stay valid until they expire.
@@ -32,26 +66,7 @@ Newest first. Each release lists what changed, how to check it, and what is know
   - all 10 services ran, and two-step sign-in worked;
   - no key, current or earlier, appeared in any log.
 
-**AWS-ready credential layer (development on WSL; committed, not yet packaged; credentials not moved)**
-- **One way in for every credential.** Integrations now ask `app/secrets_service` for credentials by name. This covers the PBX (ARI, AMI, phone secret, telephony token), the database URL, sessions and MFA, recordings, video and TURN, identity verification, screening, AI, speech, SMS, customer API, Fastpay Connect, the messaging channels, mail and single sign-on. None of them reads the environment or the settings object directly any more. A test fails the build if one does.
-- **Pieces of the layer:**
-  - the provider interface (`SecretsProvider`);
-  - the local WSL provider: the process environment, then an optional `CC_SECRETS_FILE` (must be chmod 600), then `.env`;
-  - a central `SecretsService`, chosen once and injected; tests swap in a mock.
-- **Naming:** `fastcc/<environment>/<domain>/<name>`, e.g. `fastcc/uat/pbx/ari-password`. These are the future AWS Secrets Manager names. A service only reads its own environment's names.
-- **Validation:** minimum lengths, formats, and placeholder or development values. An invalid platform key stops start-up in production only (as before); everything else is reported.
-- **Safe errors:** messages name the credential, never its value.
-- **Access audit:** a count, first and last use, and purpose per credential, plus recent failures. `GET /api/system/secrets` (administrators, audited) lists all 41 catalogued credentials, never a value.
-- **Never exposed:**
-  - values handed out are scrubbed from log lines, tracebacks, error answers and System issues;
-  - a test sets distinctive fake values and opens 135 administrator API pages: no value appears.
-- **No credentials written in the code:** the built-in development key and demo password were removed. In development only, missing ones are generated once at random into `storage/secrets/development.env` (chmod 600, ignored by git).
-- **AWS Secrets Manager adapter: prepared, not enabled.**
-  - It is tested only with a stand-in client.
-  - `CC_SECRETS_PROVIDER=aws` is refused.
-  - It needs no AWS library and makes no network call.
-- **Git:** `.gitignore` now also covers `*.env`, `.env.*`, `*.secrets`, `secrets/`, `*.pem` and `*.p12` (the `.example` templates stay). A new `platform/.env.example` holds placeholders only.
-- **Tests:** 357 passed, 1 skipped (14 new). The adapter: 35 passed. Live check on the test server (uat, PostgreSQL): every service running, two-step sign-in, phone, video and channels working; no credential value in any log or API answer.
+## 9.3.0 — High availability: two servers, one takes over by itself (30 Dec 2026)
 
 **Channel readiness update (same version, package rebuilt 30 Dec 2026; its checksum changes)**
 - **Channel readiness** at the top of System settings › Messaging channels: for each of the six channels, the steps done and the steps left, what to do next, when the last message came in and went out, and failures in the last 24 hours. It also shows the addresses to hand over: the WhatsApp callback URL, the SMS inbound URL, the website snippet and the app-chat interface. It warns when the server has no public https host name (`GET /api/system/channels/readiness`, administrators only).
