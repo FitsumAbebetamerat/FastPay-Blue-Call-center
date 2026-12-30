@@ -116,7 +116,8 @@ def share(request: Request, params: dict = Body(...), days: int = Body(7, ge=1, 
 @router.get("/shared")
 def shared(r: str, user: User = Depends(VIEW), db: Session = Depends(get_db)):
     try:
-        d = jwt.decode(r, _sv.secret("platform/secret-key", "api_activity"), algorithms=["HS256"])
+        from .security import decode_signed
+        d = decode_signed(r, algorithms=["HS256"])
     except jwt.ExpiredSignatureError:
         raise HTTPException(410, "This shared report link has expired. Ask for a new one.")
     except jwt.PyJWTError:

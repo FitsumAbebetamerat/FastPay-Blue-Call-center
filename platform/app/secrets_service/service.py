@@ -125,6 +125,11 @@ class SecretsService:
         if hit is not None:
             return hit
         out = []
+        if "keyring" in e.tags:
+            parts = [x.strip() for x in value.split(",") if x.strip()]
+            bad_parts = [x for x in parts if len(x) < 16 or PLACEHOLDER.match(x)]
+            hit = self._valid[key] = (("an earlier key is too short or a placeholder",) if bad_parts else ())
+            return hit
         if e.min_length and len(value) < e.min_length:
             out.append(f"shorter than {e.min_length} characters")
         if e.pattern and not re.match(e.pattern, value):
@@ -165,6 +170,19 @@ class SecretsService:
         else:
             self.audit.record(e.name, purpose, "ok")
         return v
+
+    def keyring(self, name: str, *, purpose: str = "") -> list[str]:
+        """The current key first, then the earlier ones still accepted for reading (<name>-previous, comma separated).
+        Writing always uses the first; reading tries each, so a key can be rotated without making stored data unreadable."""
+        cur = self.get(name, purpose=purpose)
+        prev_name = name + "-previous"
+        prev = self.get(prev_name, purpose=purpose) if prev_name in self.catalog else ""
+        keys = [cur] if cur else []
+        for k in (x.strip() for x in prev.split(",")):
+            if k and k not in keys:
+                self.redact.add(prev_name, k)
+                keys.append(k)
+        return keys
 
     def is_set(self, name: str) -> bool:
         """Whether a deployment secret has a value, without handing it out."""

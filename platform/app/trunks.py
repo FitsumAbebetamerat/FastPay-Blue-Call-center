@@ -80,9 +80,9 @@ class Invalid(ValueError):
 
 
 # ------------------------------------------------------------------ secrets
-def _keys() -> tuple[bytes, bytes]:
+def _keys(phone_secret: str | None = None) -> tuple[bytes, bytes]:
     from .pbx import secret
-    s = secret().encode()
+    s = (phone_secret if phone_secret is not None else secret()).encode()
     return hmac.new(s, b"fastpay-trunk-enc", hashlib.sha256).digest(), hmac.new(s, b"fastpay-trunk-mac", hashlib.sha256).digest()
 
 
@@ -103,8 +103,23 @@ def seal(plain: str) -> str:
 
 
 def unseal(blob: str) -> str:
-    """Only used by tests and the connection test; the PBX has its own copy of this (install-asterisk.sh)."""
-    ke, km = _keys()
+    """The platform's reader (integrations, tests, rotate); the PBX has its own copy of this (install-asterisk.sh).
+    9.3: tries the current phone secret, then earlier ones (CC_PHONE_SECRET_PREVIOUS); the format stays the PBX's."""
+    return unseal_with_index(blob)[0]
+
+
+def unseal_with_index(blob: str) -> tuple[str, int]:
+    from .secrets_service import sealing
+    for i, k in enumerate(sealing.phone_keys("trunks") or [""]):
+        try:
+            return _unseal_one(blob, k), i
+        except ValueError:
+            continue
+    raise ValueError("secret was changed or belongs to another PHONE_SECRET")
+
+
+def _unseal_one(blob: str, phone_secret: str) -> str:
+    ke, km = _keys(phone_secret)
     raw = base64.urlsafe_b64decode(blob + "=" * (-len(blob) % 4))
     nonce, ct, tag = raw[:16], raw[16:-16], raw[-16:]
     if not hmac.compare_digest(tag, hmac.new(km, nonce + ct, hashlib.sha256).digest()[:16]):

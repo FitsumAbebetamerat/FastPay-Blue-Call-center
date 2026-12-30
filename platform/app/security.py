@@ -108,6 +108,19 @@ def make_session(user: User, s: Settings, db: Session | None = None, mfa: bool =
                       _sv.secret("platform/secret-key", "security"), algorithm="HS256")
 
 
+def decode_signed(token: str, **kw) -> dict:
+    """9.3: a session or link signed with the current platform key or an earlier one (CC_SECRET_KEY_PREVIOUS), so a key
+    rotation doesn't sign everyone out at once; new tokens are always signed with the current key."""
+    from .secrets_service import sealing
+    last: Exception = jwt.InvalidSignatureError("no key")
+    for k in sealing.platform_keys("sessions") or [""]:
+        try:
+            return jwt.decode(token, k, **kw)
+        except jwt.InvalidSignatureError as e:
+            last = e
+    raise last
+
+
 def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
@@ -118,7 +131,7 @@ def current_user(request: Request, db: Session = Depends(get_db), s: Settings = 
     if not token:
         raise HTTPException(401, "Sign in required")
     try:
-        data = jwt.decode(token, _sv.secret("platform/secret-key", "security"), algorithms=["HS256"])
+        data = decode_signed(token, algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired. Sign in again.")
     user = db.get(User, int(data["sub"]), execution_options={"all_tenants": True})

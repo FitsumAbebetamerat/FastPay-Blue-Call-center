@@ -23,6 +23,7 @@
 #             https [--show] [--domain …] [--letsencrypt] [--pbx-domain …]   change HTTPS (settings: /etc/fastpay-blue/https.env)
 #             media [--show]   video meetings and the relay for restrictive networks (settings: /etc/fastpay-blue/media.env)
 #             ha setup|status|switchover|drill|rejoin   two servers, one takes over by itself (settings: /etc/fastpay-blue/ha.env)
+#             rotate-key platform|phone|recording|status [--reencrypt]   new key; old one still read; saved secrets re-sealed
 # =====================================================================================================================
 set -euo pipefail
 
@@ -1915,6 +1916,57 @@ uninstall() {
   if [ -d "$LE_LIVE" ]; then echo "   The Let's Encrypt certificate stays in /etc/letsencrypt (delete that folder to remove it)"; fi
 }
 
+# ------------------------------------------------------------------------------------------------- 9.3: key rotation
+rotate_run() {   # python -m app.rotate with this server's settings (re-seals saved secrets; never prints a value)
+  (cd "$APP/platform" && envload && "$VENV/bin/python" -m app.rotate "$@") 2>&1 | tee -a "$LOGS/rotate.log"
+  return "${PIPESTATUS[0]}"
+}
+
+cmd_rotate_key() {   # rotate-key platform|phone|recording|status [--reencrypt] [--yes]
+  need_root; [ "$(mode)" != none ] || die "not installed yet"
+  local what="${1:-status}" yes="" reenc="" k new old prev a; shift || true
+  for a in "$@"; do case "$a" in --yes) yes=1 ;; --reencrypt) reenc=1 ;; *) die "unknown option $a (rotate-key platform|phone|recording|status [--reencrypt] [--yes])" ;; esac; done
+  case "$what" in
+    platform)  k=CC_SECRET_KEY ;;
+    phone)     k=CC_PHONE_SECRET ;;
+    recording) k=CC_RECORDING_KEY ;;
+    status)    rotate_run --recordings; return $? ;;
+    *) die "rotate-key platform | phone | recording | status" ;;
+  esac
+  if [ "$(mode)" = server ] && pg_in_recovery; then die "this server's database is a standby: rotate keys on the active server (sudo fastpay-blue ha status)"; fi
+  echo "Rotating $k. What happens:"
+  echo "  1. a backup is made first (sudo fastpay-blue backups lists it); if it fails, nothing changes"
+  echo "  2. FastCC stops; the old value moves to ${k}_PREVIOUS (still accepted for reading), a new random value is written"
+  case "$what" in
+    platform)  echo "  3. saved secrets and two-step seeds are re-sealed with the new key; people stay signed in until their session ends" ;;
+    phone)     echo "  3. carrier, WhatsApp SIP and integration secrets are re-sealed; pbx.env gets the same new PHONE_SECRET"
+               echo "     EVERY PHONE PASSWORD CHANGES: browser phones follow by themselves, desk phones and softphone apps need the new"
+               echo "     password (Phone system › Phones). The SMS provider's inbound address changes; the old one keeps working meanwhile." ;;
+    recording) echo "  3. new recordings use the new key; old ones stay readable${reenc:+ and are re-encrypted now (fingerprints updated, audited)}" ;;
+  esac
+  echo "  4. FastCC starts again${what:+ (the phone system is re-applied)}"
+  if [ -z "$yes" ]; then read -r -p "Type ROTATE to go on: " a; [ "$a" = ROTATE ] || { echo "Nothing changed."; return 0; }; fi
+  ( cmd_backup --quiet ) || die "the backup failed: nothing changed"   # in a subshell: its lock must not pass to the services started later
+  old="$(envget "$k")"; prev="$(envget "${k}_PREVIOUS")"
+  case "$what" in recording) new="$(openssl rand -base64 32)" ;; *) new="$(rand 32)" ;; esac
+  stop
+  cp -p "$CONF/app.env" "$CONF/app.env.before-rotate"; [ -f "$CONF/pbx.env" ] && cp -p "$CONF/pbx.env" "$CONF/pbx.env.before-rotate"
+  [ -n "$old" ] && envset "${k}_PREVIOUS" "$old${prev:+,$prev}"
+  envset "$k" "$new"
+  [ "$what" = phone ] && [ -f "$CONF/pbx.env" ] && sed -i "s|^PHONE_SECRET=.*|PHONE_SECRET=$new|" "$CONF/pbx.env"
+  local args=(--apply); [ "$what" = recording ] && { if [ -n "$reenc" ]; then args+=(--recordings); else args=(--recordings); fi; }
+  if ! rotate_run "${args[@]}"; then
+    warn "re-sealing reported a problem (see $LOGS/rotate.log): putting the old settings back"
+    cp -p "$CONF/app.env.before-rotate" "$CONF/app.env"; [ -f "$CONF/pbx.env.before-rotate" ] && cp -p "$CONF/pbx.env.before-rotate" "$CONF/pbx.env"
+    rm -f "$CONF/app.env.before-rotate" "$CONF/pbx.env.before-rotate"; start; die "key not rotated"
+  fi
+  rm -f "$CONF/app.env.before-rotate" "$CONF/pbx.env.before-rotate"
+  start
+  say "$k rotated. The earlier value stays in ${k}_PREVIOUS for reading; once 'sudo fastpay-blue rotate-key status' shows nothing on an earlier key, it can be removed from app.env."
+  ha_on 2>/dev/null && echo "   High availability: the standby receives app.env and the database changes by itself within a minute."
+  return 0
+}
+
 [ "${FASTCC_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null   # tests load the functions without running a command
 
 case "${1:-}" in
@@ -1935,6 +1987,7 @@ case "${1:-}" in
   certs) shift; certs "${1:-}" ;;
   media) shift; cmd_media "${1:-}" ;;
   ha) shift; cmd_ha "$@" ;;
+  rotate-key) shift; cmd_rotate_key "$@" ;;
   uninstall) uninstall ;;
   _exec) shift; _exec "$1" ;;
   *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' ; exit 1 ;;

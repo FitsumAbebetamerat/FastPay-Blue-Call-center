@@ -81,11 +81,16 @@ def try_rules(text: str = Body(..., embed=True), reply: str = Body("", embed=Tru
 
 
 # ------------------------------------------------------------------ SMS from customers
-def sms_token(tenant: str = "fastpay") -> str:
+def sms_token(tenant: str = "fastpay", key: str | None = None) -> str:
     """Each tenant has its own address: …/sms/inbound?token=<token>[&tenant=<id>]; the token is tied to the tenant."""
-    import os
-    key = (_sv.secret("pbx/phone-secret", "api_ai") or _sv.secret("platform/secret-key", "api_ai")).encode()
-    return hmac.new(key, b"sms-inbound:" + tenant.encode(), hashlib.sha256).hexdigest()[:32]
+    k = (key or _sv.secret("pbx/phone-secret", "api_ai") or _sv.secret("platform/secret-key", "api_ai")).encode()
+    return hmac.new(k, b"sms-inbound:" + tenant.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def sms_token_ok(token: str, tenant: str) -> bool:
+    """9.3: the address given to the SMS provider keeps working after a key rotation until the provider is updated."""
+    keys = _sv.keyring("pbx/phone-secret", "api_ai") or _sv.keyring("platform/secret-key", "api_ai")
+    return any(hmac.compare_digest(token, sms_token(tenant, k)) for k in keys)
 
 
 @router.post("/channels/sms/inbound", include_in_schema=False)
@@ -93,7 +98,7 @@ async def sms_inbound(request: Request, token: str = "", tenant: str = "", db: S
     from . import db as dbm
     from .models import TENANT, Tenant
     tid = (tenant or TENANT).strip().lower()[:40]
-    if not hmac.compare_digest(token, sms_token(tid)):
+    if not sms_token_ok(token, tid):
         raise HTTPException(403, "Wrong token")
     if tid != TENANT:
         t = db.get(Tenant, tid)

@@ -87,7 +87,7 @@ def mfa_confirm(request: Request, code: str = Body(..., embed=True), user: User 
                 s: Settings = Depends(get_settings)):
     if user.mfa_enabled or not user.mfa_secret:
         raise HTTPException(409, "Start the setup first.")
-    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, lambda t: access.unseal(t, _sv.secret("platform/secret-key", "two-step sign-in")), "two-step sign-in"), code, None)
+    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, access.unseal, "two-step sign-in"), code, None)
     if step is None:
         raise HTTPException(422, "That code didn't match. Check the time on your phone and try the next code.")
     user.mfa_enabled, user.mfa_last_step = True, step
@@ -103,7 +103,7 @@ def mfa_disable(request: Request, code: str = Body(..., embed=True), user: User 
         raise HTTPException(403, "Your role must use two-step sign-in. An administrator can reset it if you change phones.")
     if not user.mfa_enabled:
         raise HTTPException(409, "Two-step sign-in is already off.")
-    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, lambda t: access.unseal(t, _sv.secret("platform/secret-key", "two-step sign-in")), "two-step sign-in"), code, user.mfa_last_step)
+    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, access.unseal, "two-step sign-in"), code, user.mfa_last_step)
     if step is None:
         raise HTTPException(422, "That code didn't match.")
     user.mfa_enabled, user.mfa_secret, user.mfa_last_step = False, None, None

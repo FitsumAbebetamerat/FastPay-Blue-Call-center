@@ -97,7 +97,13 @@ def _ks(k: bytes, nonce: bytes, n: int) -> bytes:
 
 
 def seal(plain: str) -> str:
-    m = _master()
+    """9.3: AES-256-GCM with the current platform key, named by key id (app/secrets_service/sealing.py)."""
+    from .secrets_service import sealing
+    return sealing.seal_v2("m", "mail", plain, _master().decode())
+
+
+def _seal_v1(plain: str, master: bytes) -> str:          # 8.x format, kept for the tests of old data
+    m = master
     ke, km = hmac.new(m, b"mail-enc", hashlib.sha256).digest(), hmac.new(m, b"mail-mac", hashlib.sha256).digest()
     nonce, data = secrets.token_bytes(16), plain.encode()
     ct = bytes(a ^ b for a, b in zip(data, _ks(ke, nonce, len(data))))
@@ -105,7 +111,20 @@ def seal(plain: str) -> str:
 
 
 def unseal(token: str) -> str:
-    m = _master()
+    """Any saved format under the current or an earlier platform key (CC_SECRET_KEY_PREVIOUS)."""
+    return unseal_with_index(token)[0]
+
+
+def unseal_with_index(token: str) -> tuple[str, int]:
+    from .secrets_service import sealing
+    try:
+        return sealing.open_any(token, sealing.platform_keys("mailer"), lambda t, k: _unseal_v1(t, k.encode()), "m", "mail")
+    except ValueError:
+        raise ValueError("A stored mail secret can't be read (was CC_SECRET_KEY changed?). Enter it again on System settings > Email.") from None
+
+
+def _unseal_v1(token: str, master: bytes) -> str:
+    m = master
     ke, km = hmac.new(m, b"mail-enc", hashlib.sha256).digest(), hmac.new(m, b"mail-mac", hashlib.sha256).digest()
     raw = base64.urlsafe_b64decode(token.split(".", 1)[1])
     nonce, tag, ct = raw[:16], raw[16:32], raw[32:]

@@ -108,31 +108,69 @@ def purge(db: Session, now: datetime | None = None) -> dict:
 
 
 # ------------------------------------------------------------------ encryption at rest (AES-256-GCM)
+def _keys() -> list[bytes]:
+    """9.3: every key a recording may have been encrypted with, current first: CC_RECORDING_KEY then CC_RECORDING_KEY_PREVIOUS
+    (base64, 32 bytes each), then keys derived from the platform key and its earlier versions (so a backup of app.env is enough
+    to read the recordings). Without these keys the files on disk are unreadable."""
+    out: list[bytes] = []
+    for raw in _sv.keyring("recordings/key", "recordings"):
+        try:
+            k = base64.b64decode(raw)
+        except ValueError:
+            continue
+        if len(k) == 32 and k not in out:
+            out.append(k)
+    for m in _sv.keyring("platform/secret-key", "recordings"):
+        k = hmac.new(m.encode(), b"fastcc-recordings-v1", hashlib.sha256).digest()
+        if k not in out:
+            out.append(k)
+    return out
+
+
 def _key() -> bytes:
-    """CC_RECORDING_KEY (base64, 32 bytes) if set; otherwise derived from the platform's secret key, so a backup of app.env
-    is enough to read the recordings. Without that key the files on disk are unreadable."""
-    raw = _sv.secret("recordings/key", "recordings")
-    if raw:
-        k = base64.b64decode(raw)
-        if len(k) == 32:
-            return k
-    from .config import get_settings
-    secret = _sv.secret("platform/secret-key", "recordings").encode()
-    return hmac.new(secret, b"fastcc-recordings-v1", hashlib.sha256).digest()
+    return _keys()[0]
+
+
+def _kid(k: bytes) -> bytes:
+    return hmac.new(k, b"fastcc-key-id", hashlib.sha256).digest()[:4]
+
+
+MAGIC2 = b"FCCREC2\n"         # 9.3: MAGIC2 + 4-byte key id + 12-byte nonce + AES-256-GCM(ciphertext + tag)
 
 
 def encrypt(data: bytes) -> bytes:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    nonce = os.urandom(12)
-    return MAGIC + nonce + AESGCM(_key()).encrypt(nonce, data, MAGIC)
+    k, nonce = _key(), os.urandom(12)
+    head = MAGIC2 + _kid(k)
+    return head + nonce + AESGCM(k).encrypt(nonce, data, head)
 
 
 def decrypt(blob: bytes) -> bytes:
+    return decrypt_with_index(blob)[0]
+
+
+def decrypt_with_index(blob: bytes) -> tuple[bytes, int]:
+    """(plain bytes, index of the key that opened it: 0 = current)."""
+    from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    if not blob.startswith(MAGIC):
+    keys = _keys()
+    if blob.startswith(MAGIC2):
+        n = len(MAGIC2)
+        kid, head = blob[n:n + 4], blob[:n + 4]
+        nonce, body = blob[n + 4:n + 16], blob[n + 16:]
+        order = sorted(range(len(keys)), key=lambda i: _kid(keys[i]) != kid)
+    elif blob.startswith(MAGIC):
+        n = len(MAGIC)
+        head, nonce, body = MAGIC, blob[n:n + 12], blob[n + 12:]
+        order = list(range(len(keys)))
+    else:
         raise ValueError("not an encrypted FastCC recording")
-    n = len(MAGIC)
-    return AESGCM(_key()).decrypt(blob[n:n + 12], blob[n + 12:], MAGIC)
+    for i in order:
+        try:
+            return AESGCM(keys[i]).decrypt(nonce, body, head), i
+        except InvalidTag:
+            continue
+    raise ValueError("no recording key opens this file (CC_RECORDING_KEY or the platform key changed?)")
 
 
 def audio_bytes(call: Call) -> tuple[bytes, str] | None:

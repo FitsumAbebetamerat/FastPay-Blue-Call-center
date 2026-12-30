@@ -54,6 +54,7 @@ from .api_phone import router as api_phone
 from .api_pbx import router as api_pbx
 from .api_pbx import trunk_router as api_trunks
 from . import secrets_service as _sv
+from .security import decode_signed  # noqa: E402
 
 log = logging.getLogger("cc_platform")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -196,7 +197,7 @@ REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     try:   # only for page branding (_session); data access is scoped by security.current_user, which checks everything
-        REQUEST_TENANT.set(jwt.decode(request.cookies.get(COOKIE, ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"]).get("t"))
+        REQUEST_TENANT.set(decode_signed(request.cookies.get(COOKIE, ""), algorithms=["HS256"]).get("t"))
     except jwt.PyJWTError:
         REQUEST_TENANT.set(None)
     resp = await call_next(request)
@@ -409,7 +410,7 @@ MFA_PAGE = """<h1 style="font-size:22px;margin:0 0 6px">Two-step sign-in</h1><p 
 
 def _mfa_user(request: Request, db: Session, s: Settings) -> User | None:
     try:
-        t = jwt.decode(request.cookies.get("cc_mfa", ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"])
+        t = decode_signed(request.cookies.get("cc_mfa", ""), algorithms=["HS256"])
     except jwt.PyJWTError:
         return None
     u = db.get(User, int(t["sub"]), execution_options={"all_tenants": True}) if t.get("p") == "mfa" else None
@@ -433,7 +434,7 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
     user = _mfa_user(request, db, s)
     if not user or access.is_locked(user):
         return RedirectResponse("/login?error=locked" if user else "/login", 303)
-    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, lambda t: access.unseal(t, _sv.secret("platform/secret-key", "two-step sign-in")), "two-step sign-in"), code, user.mfa_last_step)
+    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, access.unseal, "two-step sign-in"), code, user.mfa_last_step)
     if step is None:
         locked = access.register_failure(db, user)
         audit(db, user, "mfa_failed", ip=ip)
@@ -448,7 +449,7 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
     resp = RedirectResponse(_dest(next, user), 303)
     resp.delete_cookie("cc_mfa", path="/login")
     try:   # 8.8: the two-step code after single sign-on keeps the session marked as single sign-on
-        via_sso = bool(jwt.decode(request.cookies.get("cc_mfa", ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"]).get("sso"))
+        via_sso = bool(decode_signed(request.cookies.get("cc_mfa", ""), algorithms=["HS256"]).get("sso"))
     except jwt.PyJWTError:
         via_sso = False
     _session_cookie(resp, make_session(user, s, db, mfa=True, sso=via_sso), s, db)
@@ -458,7 +459,7 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
 @app.get("/logout", include_in_schema=False)
 def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
     try:
-        data = jwt.decode(request.cookies.get(COOKIE, ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"], options={"verify_exp": False})
+        data = decode_signed(request.cookies.get(COOKIE, ""), algorithms=["HS256"], options={"verify_exp": False})
         u = db.get(User, int(data["sub"]), execution_options={"all_tenants": True})
         if u:
             dbm.scope(db, u.tenant_id)

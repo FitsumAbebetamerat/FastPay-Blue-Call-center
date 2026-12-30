@@ -4,6 +4,34 @@ Newest first. Each release lists what changed, how to check it, and what is know
 
 ## 9.3.0 — High availability: two servers, one takes over by itself (30 Dec 2026)
 
+**Key rotation for the credentials that were "needs work" (development on WSL; committed, not yet packaged)**
+- **Key versions:**
+  - `CC_SECRET_KEY_PREVIOUS`, `CC_PHONE_SECRET_PREVIOUS` and `CC_RECORDING_KEY_PREVIOUS` (comma separated) are still accepted for reading; new data always uses the current key.
+  - Sessions and shared links signed with an earlier key stay valid until they expire.
+  - The SMS provider's inbound address keeps working, and survey replies still match.
+- **Saved secrets** (channels, mail server, single sign-on) and two-step seeds are now sealed with AES-256-GCM, and each value names its key by an 8-character key id (`m2.` / `v2.`). The 8.x formats are still read. Carrier, WhatsApp SIP and integration secrets keep the PBX's format and are read under any phone-secret version.
+- **Recordings and attachments** are now written as `FCCREC2`, with a key id. Older `FCCREC1` files open with any current or earlier recording or platform key.
+- **`python -m app.rotate`:**
+  - reports, for every tenant, what each saved secret, two-step seed and (with `--recordings`) recording is sealed with: current, earlier key, old format, plain text or unreadable;
+  - `--apply` re-seals with the current keys in one transaction and is audited;
+  - unreadable values are reported and never changed;
+  - `GET /api/system/secrets/sealed` shows administrators the states, never values.
+- **`sudo fastpay-blue rotate-key platform|phone|recording|status [--reencrypt]`:**
+  - refused on an HA standby; asks you to type ROTATE (or `--yes`);
+  - takes a backup first, then stops FastCC, moves the old value to `*_PREVIOUS` and writes a new random one;
+  - for phone, writes the same new `PHONE_SECRET` to pbx.env;
+  - re-seals, then starts FastCC again, which re-applies the phone system;
+  - if re-sealing fails, the old settings are put back.
+- **Catalog:** no credential is marked "needs work" any more. The platform key, phone secret, recording key and page-entered secrets are "ready". Page-entered secrets stay in the database, sealed by keys that come from the secrets provider.
+- **Fixed during testing:** without systemd (WSL), the backup's lock was inherited by the services started afterwards, so the next backup or rotation said "another backup is running". The rotation's backup now runs in a subshell.
+- **Tests:** 362 passed, 1 skipped (5 new rotation tests).
+- **Live on the test server (uat, PostgreSQL; fictional data):**
+  - the platform key, phone secret and recording key were each rotated;
+  - 6 then 2 saved values were re-sealed, with backups taken first;
+  - the PBX read the re-sealed carrier password with its new PHONE_SECRET;
+  - all 10 services ran, and two-step sign-in worked;
+  - no key, current or earlier, appeared in any log.
+
 **AWS-ready credential layer (development on WSL; committed, not yet packaged; credentials not moved)**
 - **One way in for every credential.** Integrations now ask `app/secrets_service` for credentials by name. This covers the PBX (ARI, AMI, phone secret, telephony token), the database URL, sessions and MFA, recordings, video and TURN, identity verification, screening, AI, speech, SMS, customer API, Fastpay Connect, the messaging channels, mail and single sign-on. None of them reads the environment or the settings object directly any more. A test fails the build if one does.
 - **Pieces of the layer:**

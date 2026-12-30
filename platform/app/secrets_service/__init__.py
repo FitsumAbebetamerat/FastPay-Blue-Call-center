@@ -72,6 +72,11 @@ def secret(name: str, purpose: str = "", required: bool = False) -> str:
     return get_secrets().get(name, purpose=purpose, required=required)
 
 
+def keyring(name: str, purpose: str = "") -> list[str]:
+    """[current, *previous] for a key that derives other keys (platform/secret-key, pbx/phone-secret, recordings/key)."""
+    return get_secrets().keyring(name, purpose=purpose)
+
+
 def unseal(name: str, token: str, opener: Callable[[str], str], purpose: str = "") -> str:
     return get_secrets().unseal(name, token, opener, purpose=purpose)
 

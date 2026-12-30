@@ -188,7 +188,7 @@ def test_files_are_encrypted_checked_and_audited(tmp_path):
     assert r.status_code == 200, r.text
     f = r.json()["files"][0]
     stored = (crm.folder() / f["id"]).read_bytes()
-    assert b"receipt 4711" not in stored and stored.startswith(b"FCCREC1")
+    assert b"receipt 4711" not in stored and stored.startswith(b"FCCREC")
     d = ag.get(f"/api/crm/files/{f['id']}")
     assert d.status_code == 200 and d.content == pdf and "attachment" in d.headers["content-disposition"]
     assert ag.post(f"/api/crm/cases/{k['id']}/files", files={"file": ("tool.exe", b"MZ....", "application/octet-stream")}).status_code == 422

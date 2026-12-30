@@ -45,3 +45,18 @@ def inventory(request: Request, user: User = Depends(require("admin")), db: Sess
             "recent_failures": svc.audit.failures[-20:],
             "summary": {"total": len(rows), "missing": sum(r["status"] == "missing" for r in rows),
                         "invalid": sum(r["status"] == "invalid" for r in rows)}}
+
+
+@router.get("/secrets/sealed")
+def sealed_state(request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """9.3: what each saved secret is sealed with (current key, an earlier key, an old format, unreadable). States only, never values.
+    Re-sealing is done on the server: sudo fastpay-blue rotate-key … (or python -m app.rotate --apply)."""
+    from . import db as dbm
+    from .rotate import scan
+    with dbm.system_session() as sdb:
+        r = scan(sdb, apply=False)
+    mine = [x for x in r["items"] if x["where"].startswith(user.tenant_id + ":")]
+    audit(db, user, "credentials_viewed", "sealed", f"{len(mine)} saved values, states only", request.client.host if request.client else None)
+    db.commit()
+    return {"summary": dict(__import__("collections").Counter(x["state"] for x in mine)), "to_reseal": sum(x["state"] != "current" for x in mine),
+            "items": [x for x in mine if x["state"] != "current"], "how": "sudo fastpay-blue rotate-key platform|phone|recording, or python -m app.rotate --apply"}

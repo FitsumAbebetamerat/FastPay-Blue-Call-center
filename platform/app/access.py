@@ -66,8 +66,14 @@ def _keystream(key: bytes, nonce: bytes, n: int) -> bytes:
     return out[:n]
 
 
-def seal(plain: str, master: str) -> str:
-    """Encrypt-then-MAC with keys derived from CC_SECRET_KEY (HMAC-SHA256 in counter mode). Changing CC_SECRET_KEY means re-enrolling."""
+def seal(plain: str, master: str | None = None) -> str:
+    """9.3: AES-256-GCM under the platform key (key id in the token). Earlier keys stay readable (CC_SECRET_KEY_PREVIOUS)."""
+    from .secrets_service import sealing
+    return sealing.seal_v2("v", "mfa", plain, master or sealing.platform_keys("two-step sign-in")[0])
+
+
+def _seal_v1(plain: str, master: str) -> str:
+    """8.x: encrypt-then-MAC with keys derived from CC_SECRET_KEY (HMAC-SHA256 in counter mode)."""
     enc, mac = hashlib.sha256(b"mfa-enc|" + master.encode()).digest(), hashlib.sha256(b"mfa-mac|" + master.encode()).digest()
     nonce = os.urandom(16)
     ct = bytes(a ^ b for a, b in zip(plain.encode(), _keystream(enc, nonce, len(plain))))
@@ -75,7 +81,22 @@ def seal(plain: str, master: str) -> str:
     return "v1." + base64.urlsafe_b64encode(nonce + tag + ct).decode()
 
 
-def unseal(token: str, master: str) -> str:
+def unseal(token: str, master: str | None = None) -> str:
+    return unseal_with_index(token, master)[0]
+
+
+def unseal_with_index(token: str, master: str | None = None) -> tuple[str, int]:
+    from .secrets_service import sealing
+    keys = sealing.platform_keys("two-step sign-in")
+    if master and master not in keys:
+        keys = [master, *keys]
+    try:
+        return sealing.open_any(token, keys, _unseal_v1, "v", "mfa")
+    except ValueError:
+        raise ValueError("MFA secret can't be read (was CC_SECRET_KEY changed?)") from None
+
+
+def _unseal_v1(token: str, master: str) -> str:
     enc, mac = hashlib.sha256(b"mfa-enc|" + master.encode()).digest(), hashlib.sha256(b"mfa-mac|" + master.encode()).digest()
     raw = base64.urlsafe_b64decode(token.split(".", 1)[1])
     nonce, tag, ct = raw[:16], raw[16:32], raw[32:]

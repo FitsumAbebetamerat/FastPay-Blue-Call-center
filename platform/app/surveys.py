@@ -37,9 +37,9 @@ def cfg(db: Session) -> dict:
     return settings_store.get(db, "surveys")
 
 
-def key_of(channel: str, contact: str) -> str:
+def key_of(channel: str, contact: str, key: str | None = None) -> str:
     """Contacts are kept as a keyed hash: enough to match a reply and keep the cool-down, not to read the number back."""
-    k = _sv.secret("platform/secret-key", "surveys")
+    k = key or _sv.secret("platform/secret-key", "surveys")
     norm = re.sub(r"[^\d]", "", contact) if channel in ("sms", "whatsapp") else contact.strip().lower()
     return hmac.new(k.encode(), f"{channel if channel != 'sms' else 'phone'}:{norm}".encode(), hashlib.sha256).hexdigest()[:40]
 
@@ -175,8 +175,8 @@ def capture_reply(db: Session, channel: str, contact: str, body: str) -> bool:
     m = DIGIT.match(body or "")
     if not m:
         return False
-    ck = key_of(channel, contact)
-    inv = db.scalar(select(SurveyInvite).where(SurveyInvite.contact_key == ck, SurveyInvite.status == "sent",
+    cks = [key_of(channel, contact, k) for k in _sv.keyring("platform/secret-key", "surveys")]   # 9.3: invites sent before a rotation
+    inv = db.scalar(select(SurveyInvite).where(SurveyInvite.contact_key.in_(cks), SurveyInvite.status == "sent",
                                                SurveyInvite.expires_at > datetime.utcnow()).order_by(SurveyInvite.sent_at.desc()))
     if inv is None:
         return False

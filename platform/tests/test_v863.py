@@ -235,7 +235,7 @@ def test_recording_is_processed_encrypted_fingerprinted_and_played(recdir, monke
         assert r.encrypted and r.fmt == "mp3" and r.channels == 2 and 3.5 < r.seconds < 4.5 and set(r.peaks) == {"customer", "agent"}
         assert c.recording.endswith(".mp3.enc") and not (recdir / day / "870.1.wav").exists()
         blob = (recdir / c.recording).read_bytes()
-        assert blob.startswith(b"FCCREC1") and b"ID3" not in blob[:64]                 # unreadable on disk
+        assert blob.startswith(b"FCCREC") and b"ID3" not in blob[:64]                 # unreadable on disk
         assert recordings.audio_bytes(c)[1] == "audio/mpeg"
         t = recordings.transcribe_pending(db)
         db.commit()
