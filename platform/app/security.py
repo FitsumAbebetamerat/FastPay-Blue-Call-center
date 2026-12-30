@@ -21,6 +21,7 @@ from . import db as dbm
 from .config import Settings, get_settings
 from .db import get_db
 from .models import AuditLog, User
+from . import secrets_service as _sv
 
 ROLES = ("agent", "supervisor", "manager", "compliance", "admin", "office")
 HOME = {"agent": "/workspace", "supervisor": "/workspace", "manager": "/workspace", "compliance": "/compliance", "admin": "/admin", "office": "/phone"}
@@ -104,7 +105,7 @@ def make_session(user: User, s: Settings, db: Session | None = None, mfa: bool =
     hours = int(access.cfg(db)["absolute_hours"]) if db is not None else s.session_hours
     return jwt.encode({"sub": str(user.id), "u": user.username, "r": user.role, "t": user.tenant_id, "sv": user.session_version or 0, "m": bool(mfa), **({"sso": True} if sso else {}),
                        "iat": iat, "la": int(now.timestamp()), "exp": iat + timedelta(hours=hours)},
-                      s.secret_key.get_secret_value(), algorithm="HS256")
+                      _sv.secret("platform/secret-key", "security"), algorithm="HS256")
 
 
 def client_ip(request: Request) -> str | None:
@@ -117,7 +118,7 @@ def current_user(request: Request, db: Session = Depends(get_db), s: Settings = 
     if not token:
         raise HTTPException(401, "Sign in required")
     try:
-        data = jwt.decode(token, s.secret_key.get_secret_value(), algorithms=["HS256"])
+        data = jwt.decode(token, _sv.secret("platform/secret-key", "security"), algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired. Sign in again.")
     user = db.get(User, int(data["sub"]), execution_options={"all_tenants": True})

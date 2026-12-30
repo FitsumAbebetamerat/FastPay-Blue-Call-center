@@ -120,7 +120,8 @@ _Session = None
 def engine():
     global _engine, _Session
     if _engine is None:
-        url = get_settings().database_url
+        from .secrets_service import secret
+        url = secret("platform/database-url", "database") or get_settings().database_url   # 9.3: holds the DB password
         kw = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True, "pool_size": 10}
         _engine = create_engine(url, **kw)
         _Session = sessionmaker(_engine, expire_on_commit=False)

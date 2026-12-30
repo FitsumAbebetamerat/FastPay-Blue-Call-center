@@ -20,6 +20,7 @@ from .models import (AdverseMediaFinding, AiCallLog, Alert, AuditLog, Call, Case
 from .reports import COUNTRY, FACE, REASON_LABEL, REPORTS, RESTRICTED_REASONS
 from .security import audit, current_user, mask_name, mask_phone, require, sees_compliance_detail, sees_full_pii
 from .sla import create_case, deadlines
+from . import secrets_service as _sv
 
 router = APIRouter(prefix="/api")
 COMPLIANCE_CATEGORIES = {"Sanctions alerts", "PEP reviews", "AML alerts", "Fraud investigations", "Enhanced Due Diligence", "Regulatory inquiries"}
@@ -118,7 +119,7 @@ def new_request(request: Request, type: str = Body(...), transfer_ref: str = Bod
 def telephony_auth(x_telephony_token: str = Header(default=""), x_cc_tenant: str = Header(default=""), db: Session = Depends(get_db)):
     """The phone server (and other system callers) with the shared token. It works across tenants (the phone system is shared);
     a call that belongs to one tenant names it in X-CC-Tenant, and handlers that act for a tenant scope to it."""
-    tok = os.environ.get("CC_TELEPHONY_TOKEN", "")
+    tok = _sv.secret("telephony/token", "api_v2")
     if not tok or not hmac.compare_digest(tok, x_telephony_token):
         raise HTTPException(401, "Bad telephony token")
     from . import db as dbm

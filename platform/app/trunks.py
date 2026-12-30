@@ -25,6 +25,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from . import settings_store
+from . import secrets_service as _sv
 
 ID_RE = re.compile(r"^[a-z][a-z0-9]{1,15}$")
 HOST_RE = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
@@ -641,7 +642,7 @@ async def test_call(t: dict, n: str, wait_s: int = 45) -> dict:
     url = os.environ.get("CC_ARI_URL", "").rstrip("/")
     if not url:
         return {"ok": False, "result": "not_connected", "detail": "The phone system isn't connected to the platform (CC_ARI_URL)."}
-    auth = (os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", ""))
+    auth = (os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "trunks"))
     tid = str(int(time.time() * 1000) % 10 ** 10) + f"{_secrets.randbelow(100):02d}"
     ext = f"{tid}*{t['id']}*{n[1:]}"
     t0 = time.monotonic()

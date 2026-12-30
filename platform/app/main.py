@@ -53,6 +53,7 @@ from .api_access import router as api_access
 from .api_phone import router as api_phone
 from .api_pbx import router as api_pbx
 from .api_pbx import trunk_router as api_trunks
+from . import secrets_service as _sv
 
 log = logging.getLogger("cc_platform")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -68,8 +69,13 @@ SCOPES = {  # what each role may ask the FastPay adapter for
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
-    if s.is_production and s.secret_key.get_secret_value().startswith("dev-only"):
-        raise RuntimeError("Set CC_SECRET_KEY before running in production")
+    # 9.3: every credential is read through app/secrets_service; check them all once, scrub them from logs from now on
+    _sv.install_log_redaction()
+    try:
+        for p_ in _sv.get_secrets().startup_check():
+            log.warning("credential check: %s", p_)
+    except _sv.SecretError as e:
+        raise RuntimeError(f"Credential check failed: {e}. Set it in app.env (CC_SECRET_KEY: 64 random characters).") from None
     eng = dbm.engine()
     if s.database_url.startswith("sqlite"):
         dbm.upgrade_sqlite(eng)        # 8.4.7: settings keyed by tenant (rebuilds that one table once)
@@ -80,7 +86,7 @@ async def lifespan(app: FastAPI):
             log.warning("CC_SEED_DEMO_DATA ignored in production")
         else:
             with dbm._Session() as db:
-                if seed(db, s.demo_password.get_secret_value()):
+                if seed(db, _sv.secret("platform/demo-password", "demo seed")):
                     log.warning("Demo data created. Demo users: agent, supervisor, manager, compliance, admin")
                     # Demo only: the shared demo accounts can't each have an authenticator, so two-step sign-in starts off.
                     # Turn it on in Staff & access > Security policy. Production never seeds demo data.
@@ -121,6 +127,8 @@ app = FastAPI(title="FastCC", version=VERSION, lifespan=lifespan, docs_url="/api
 app.include_router(api_v2)
 app.include_router(api_ivr)
 app.include_router(api_access)
+from .api_secrets import router as api_secrets  # noqa: E402
+app.include_router(api_secrets)
 app.include_router(api_phone)
 from .api_email import pages as email_pages, router as api_email  # noqa: E402
 from .api_channels import router as api_channels  # noqa: E402
@@ -188,7 +196,7 @@ REQUEST_TENANT: ContextVar[str | None] = ContextVar("cc_request_tenant", default
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     try:   # only for page branding (_session); data access is scoped by security.current_user, which checks everything
-        REQUEST_TENANT.set(jwt.decode(request.cookies.get(COOKIE, ""), get_settings().secret_key.get_secret_value(), algorithms=["HS256"]).get("t"))
+        REQUEST_TENANT.set(jwt.decode(request.cookies.get(COOKIE, ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"]).get("t"))
     except jwt.PyJWTError:
         REQUEST_TENANT.set(None)
     resp = await call_next(request)
@@ -199,7 +207,7 @@ async def security_headers(request: Request, call_next):
         now = int(time.time())
         if now - int(data.get("la", 0)) > 30:
             exp = int(data["exp"])
-            tok = jwt.encode({**data, "la": now}, s.secret_key.get_secret_value(), algorithm="HS256")
+            tok = jwt.encode({**data, "la": now}, _sv.secret("platform/secret-key", "main"), algorithm="HS256")
             resp.set_cookie(COOKIE, tok, httponly=True, samesite="strict", secure=s.cookie_secure or s.environment != "development", max_age=max(0, exp - now), path="/")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -216,6 +224,10 @@ async def security_headers(request: Request, call_next):
 @app.exception_handler(HTTPException)
 async def http_errors(request: Request, exc: HTTPException):
     wants_html = "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/api/")
+    if isinstance(exc.detail, str):             # 9.3: never echo a credential in an error answer
+        exc.detail = _sv.redact(exc.detail)
+    elif isinstance(exc.detail, dict):
+        exc.detail = {k: (_sv.redact(v) if isinstance(v, str) else v) for k, v in exc.detail.items()}
     if wants_html and exc.status_code == 401:
         return RedirectResponse(f"/login?next={request.url.path}&why={quote(str(exc.detail))}", 303)
     if exc.status_code == 428:
@@ -374,7 +386,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     clear_failures(key)
     if user.mfa_enabled:  # step 2: short-lived ticket, then the authenticator code
         ticket = jwt.encode({"sub": str(user.id), "sv": user.session_version or 0, "p": "mfa", "exp": datetime.utcnow() + timedelta(minutes=5)},
-                            s.secret_key.get_secret_value(), algorithm="HS256")
+                            _sv.secret("platform/secret-key", "main"), algorithm="HS256")
         resp = RedirectResponse(f"/login/mfa?next={quote(_dest(next, user))}", 303)
         resp.set_cookie("cc_mfa", ticket, httponly=True, samesite="strict", secure=s.cookie_secure or s.environment != "development", max_age=300, path="/login")
         db.commit()
@@ -397,7 +409,7 @@ MFA_PAGE = """<h1 style="font-size:22px;margin:0 0 6px">Two-step sign-in</h1><p 
 
 def _mfa_user(request: Request, db: Session, s: Settings) -> User | None:
     try:
-        t = jwt.decode(request.cookies.get("cc_mfa", ""), s.secret_key.get_secret_value(), algorithms=["HS256"])
+        t = jwt.decode(request.cookies.get("cc_mfa", ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"])
     except jwt.PyJWTError:
         return None
     u = db.get(User, int(t["sub"]), execution_options={"all_tenants": True}) if t.get("p") == "mfa" else None
@@ -421,7 +433,7 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
     user = _mfa_user(request, db, s)
     if not user or access.is_locked(user):
         return RedirectResponse("/login?error=locked" if user else "/login", 303)
-    step = access.check_totp(access.unseal(user.mfa_secret, s.secret_key.get_secret_value()), code, user.mfa_last_step)
+    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, lambda t: access.unseal(t, _sv.secret("platform/secret-key", "two-step sign-in")), "two-step sign-in"), code, user.mfa_last_step)
     if step is None:
         locked = access.register_failure(db, user)
         audit(db, user, "mfa_failed", ip=ip)
@@ -436,7 +448,7 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
     resp = RedirectResponse(_dest(next, user), 303)
     resp.delete_cookie("cc_mfa", path="/login")
     try:   # 8.8: the two-step code after single sign-on keeps the session marked as single sign-on
-        via_sso = bool(jwt.decode(request.cookies.get("cc_mfa", ""), s.secret_key.get_secret_value(), algorithms=["HS256"]).get("sso"))
+        via_sso = bool(jwt.decode(request.cookies.get("cc_mfa", ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"]).get("sso"))
     except jwt.PyJWTError:
         via_sso = False
     _session_cookie(resp, make_session(user, s, db, mfa=True, sso=via_sso), s, db)
@@ -446,7 +458,7 @@ def mfa_verify(request: Request, code: str = Form(...), next: str = Form("/"), d
 @app.get("/logout", include_in_schema=False)
 def logout(request: Request, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
     try:
-        data = jwt.decode(request.cookies.get(COOKIE, ""), s.secret_key.get_secret_value(), algorithms=["HS256"], options={"verify_exp": False})
+        data = jwt.decode(request.cookies.get(COOKIE, ""), _sv.secret("platform/secret-key", "main"), algorithms=["HS256"], options={"verify_exp": False})
         u = db.get(User, int(data["sub"]), execution_options={"all_tenants": True})
         if u:
             dbm.scope(db, u.tenant_id)

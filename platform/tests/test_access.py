@@ -142,8 +142,8 @@ def test_two_step_sign_in(server):
         assert r.headers["location"] == "/agent" and c2.get("/api/agent/cases").status_code == 200
         # A stolen session cookie without the code step is refused
         from app.config import get_settings
-        data = jwt.decode(c2.cookies.get("cc_session"), get_settings().secret_key.get_secret_value(), algorithms=["HS256"])
-        forged = jwt.encode({**data, "m": False}, get_settings().secret_key.get_secret_value(), algorithm="HS256")
+        data = jwt.decode(c2.cookies.get("cc_session"), __import__("app.secrets_service", fromlist=["secret"]).secret("platform/secret-key", "tests"), algorithms=["HS256"])
+        forged = jwt.encode({**data, "m": False}, __import__("app.secrets_service", fromlist=["secret"]).secret("platform/secret-key", "tests"), algorithm="HS256")
         c3 = TestClient(app)
         c3.cookies.set("cc_session", forged)
         assert c3.get("/api/agent/cases").status_code == 401
@@ -172,7 +172,7 @@ def test_sign_out_everywhere_and_role_change(server):
 def test_idle_timeout(server):
     c, _ = signin("agent")
     from app.config import get_settings
-    key = get_settings().secret_key.get_secret_value()
+    key = __import__("app.secrets_service", fromlist=["secret"]).secret("platform/secret-key", "tests")
     data = jwt.decode(c.cookies.get("cc_session"), key, algorithms=["HS256"])
     c.cookies.set("cc_session", jwt.encode({**data, "la": int(time.time()) - 16 * 60}, key, algorithm="HS256"))
     r = c.get("/api/agent/cases")
@@ -182,7 +182,7 @@ def test_idle_timeout(server):
 def test_background_polling_does_not_extend_session(server):
     c, _ = signin("agent")
     from app.config import get_settings
-    key = get_settings().secret_key.get_secret_value()
+    key = __import__("app.secrets_service", fromlist=["secret"]).secret("platform/secret-key", "tests")
     data = jwt.decode(c.cookies.get("cc_session"), key, algorithms=["HS256"])
     c2 = TestClient(app)
     c2.cookies.set("cc_session", jwt.encode({**data, "la": int(time.time()) - 120}, key, algorithm="HS256"))

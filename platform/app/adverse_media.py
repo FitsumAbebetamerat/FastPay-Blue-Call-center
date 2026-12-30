@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from . import settings_store
 from .models import AdverseMediaFinding, Customer
 from .screening import name_score, normalize
+from . import secrets_service as _sv
 
 CATEGORIES = {"financial_crime": "Money laundering / financial crime", "fraud": "Fraud or scams", "terrorism": "Terrorism or its financing",
               "sanctions_evasion": "Sanctions evasion", "corruption": "Bribery or corruption", "organised_crime": "Organised crime / trafficking",
@@ -76,7 +77,7 @@ def search_provider(db: Session, c: Customer, client: httpx.Client | None = None
     conf = cfg(db)
     if conf["provider"] == "none" or not conf["api_url"]:
         return {"provider": "none", "new": 0, "note": "No adverse media provider connected: record findings by hand."}
-    key = os.environ.get("CC_ADVERSE_MEDIA_API_KEY", "")
+    key = _sv.secret("screening/adverse-media-api-key", "adverse_media")
     body = {"name": c.full_name, "aliases": [], "birth_date": c.date_of_birth.isoformat() if c.date_of_birth else None,
             "nationality": c.nationality, "country": c.country, "categories": conf["categories"]}
     own = client is None

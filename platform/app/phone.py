@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from . import settings_store
 from .models import Call, Customer, LiveCall, User
 from .security import mask_name, mask_phone
+from . import secrets_service as _sv
 
 QUEUE_BY_LANG = {"English": "CS-English", "Amharic": "CS-Amharic", "Afaan Oromo": "CS-Afaan", "Tigrinya": "CS-Tigrinya",
                  "Arabic": "CS-Arabic", "French": "CS-French"}
@@ -30,7 +31,7 @@ STALE = timedelta(hours=4)
 
 
 def secret() -> str:
-    return os.environ.get("CC_PHONE_SECRET", "")
+    return _sv.secret("pbx/phone-secret", "phone")
 
 
 def configured() -> bool:
@@ -209,7 +210,7 @@ def sweep(db: Session) -> dict:
     if not url:
         return {"removed": 0}
     try:
-        r = httpx.get(f"{url}/ari/channels", auth=(os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", "")), timeout=5)
+        r = httpx.get(f"{url}/ari/channels", auth=(os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "phone")), timeout=5)
         alive = {c["id"] for c in r.json()} | {c.get("linkedid") for c in r.json()}
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return {"removed": 0, "error": "phone system not answering"}

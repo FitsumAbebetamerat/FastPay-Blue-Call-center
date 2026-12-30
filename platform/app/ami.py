@@ -7,6 +7,7 @@ import asyncio
 import os
 import re
 from urllib.parse import urlparse
+from . import secrets_service as _sv
 
 
 class AmiError(RuntimeError):
@@ -14,7 +15,7 @@ class AmiError(RuntimeError):
 
 
 def configured() -> bool:
-    return bool(os.environ.get("CC_AMI_PASSWORD"))
+    return bool(_sv.secret("pbx/ami-password", "ami"))
 
 
 def _host() -> str:
@@ -51,7 +52,7 @@ async def action(fields: dict[str, str]) -> dict:
         raise AmiError(f"The phone system isn't answering ({type(e).__name__}).")
     try:
         await asyncio.wait_for(reader.readline(), 5)                       # banner
-        writer.write(f"Action: Login\r\nUsername: {os.environ.get('CC_AMI_USER', 'cc')}\r\nSecret: {os.environ['CC_AMI_PASSWORD']}\r\nEvents: off\r\n\r\n".encode())
+        writer.write(f"Action: Login\r\nUsername: {os.environ.get('CC_AMI_USER', 'cc')}\r\nSecret: {_sv.secret('pbx/ami-password', 'ami')}\r\nEvents: off\r\n\r\n".encode())
         await writer.drain()
         r = await _read(reader)
         if r.get("Response") != "Success":
@@ -78,7 +79,7 @@ async def action_list(fields: dict[str, str], most: int = 5000) -> list[dict]:
         raise AmiError(f"The phone system isn't answering ({type(e).__name__}).")
     try:
         await asyncio.wait_for(reader.readline(), 5)
-        writer.write(f"Action: Login\r\nUsername: {os.environ.get('CC_AMI_USER', 'cc')}\r\nSecret: {os.environ['CC_AMI_PASSWORD']}\r\nEvents: off\r\n\r\n".encode())
+        writer.write(f"Action: Login\r\nUsername: {os.environ.get('CC_AMI_USER', 'cc')}\r\nSecret: {_sv.secret('pbx/ami-password', 'ami')}\r\nEvents: off\r\n\r\n".encode())
         await writer.drain()
         if (await _read(reader)).get("Response") != "Success":
             raise AmiError("The phone system refused the platform's sign-in (CC_AMI_PASSWORD differs from pbx.env).")

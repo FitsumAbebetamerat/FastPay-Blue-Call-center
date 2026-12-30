@@ -13,6 +13,7 @@ from . import ai, ai_safety, channels, knowledge, settings_store
 from .db import get_db
 from .models import AiCallLog, ChannelMessage, Conversation, Customer, IvrSession, LiveCall, User, VoiceSession
 from .security import audit, require
+from . import secrets_service as _sv
 
 router = APIRouter(prefix="/api")
 ADMIN = require("admin")
@@ -83,7 +84,7 @@ def try_rules(text: str = Body(..., embed=True), reply: str = Body("", embed=Tru
 def sms_token(tenant: str = "fastpay") -> str:
     """Each tenant has its own address: …/sms/inbound?token=<token>[&tenant=<id>]; the token is tied to the tenant."""
     import os
-    key = (os.environ.get("CC_PHONE_SECRET") or os.environ.get("CC_SECRET_KEY") or "fastpay").encode()
+    key = (_sv.secret("pbx/phone-secret", "api_ai") or _sv.secret("platform/secret-key", "api_ai")).encode()
     return hmac.new(key, b"sms-inbound:" + tenant.encode(), hashlib.sha256).hexdigest()[:32]
 
 

@@ -14,6 +14,7 @@ from .config import Settings, get_settings
 from .db import get_db
 from .models import User
 from .security import audit, client_ip, host_tenant, require
+from . import secrets_service as _sv
 
 router = APIRouter()
 COOKIE = "cc_sso"
@@ -70,7 +71,7 @@ def sso_start(request: Request, next: str = "/", db: Session = Depends(get_db), 
     if not c["enabled"]:
         return RedirectResponse("/login", 303)
     try:
-        url, cookie = sso.start(c, redirect_uri(request), s.secret_key.get_secret_value(), next)
+        url, cookie = sso.start(c, redirect_uri(request), _sv.secret("platform/secret-key", "api_sso"), next)
     except sso.SsoError as e:
         return RedirectResponse(f"/login?error=sso&why={quote(str(e))}", 303)
     resp = RedirectResponse(url, 303)
@@ -94,7 +95,7 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
         db.commit()
         return fail("The provider didn't sign you in" + (f": {error_description.splitlines()[0][:160]}" if error_description else f" ({error})."))
     try:
-        claims, next_ = sso.finish(c, code, state, request.cookies.get(COOKIE, ""), s.secret_key.get_secret_value())
+        claims, next_ = sso.finish(c, code, state, request.cookies.get(COOKIE, ""), _sv.secret("platform/secret-key", "api_sso"))
         u = sso.account_for(db, c, claims)
     except sso.SsoError as e:
         audit(db, None, "sso_login_failed", None, str(e)[:200], ip)
@@ -116,7 +117,7 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
     mfa = sso.mfa_from_provider(c, claims)
     if u.mfa_enabled and not mfa:          # FastCC's own two-step code, as after a password
         ticket = jwt.encode({"sub": str(u.id), "sv": u.session_version or 0, "p": "mfa", "sso": True, "exp": datetime.utcnow() + timedelta(minutes=5)},
-                            s.secret_key.get_secret_value(), algorithm="HS256")
+                            _sv.secret("platform/secret-key", "api_sso"), algorithm="HS256")
         db.commit()
         resp = RedirectResponse(f"/login/mfa?next={quote(_dest(next_, u))}", 303)
         resp.set_cookie("cc_mfa", ticket, httponly=True, samesite="strict", secure=s.cookie_secure or s.environment != "development", max_age=300, path="/login")

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from . import settings_store
 from .models import Call, LiveCall, Recording, RecordingPause, User
 from .telephony import REC_RE
+from . import secrets_service as _sv
 
 MAGIC = b"FCCREC1\n"          # encrypted recording: MAGIC + 12-byte nonce + AES-256-GCM(ciphertext + tag)
 PROCESSED_RE = __import__("re").compile(r"^\d{4}/\d{2}/\d{2}/[A-Za-z0-9._-]{1,100}\.(wav|mp3)(\.enc)?$")
@@ -110,13 +111,13 @@ def purge(db: Session, now: datetime | None = None) -> dict:
 def _key() -> bytes:
     """CC_RECORDING_KEY (base64, 32 bytes) if set; otherwise derived from the platform's secret key, so a backup of app.env
     is enough to read the recordings. Without that key the files on disk are unreadable."""
-    raw = os.environ.get("CC_RECORDING_KEY", "")
+    raw = _sv.secret("recordings/key", "recordings")
     if raw:
         k = base64.b64decode(raw)
         if len(k) == 32:
             return k
     from .config import get_settings
-    secret = get_settings().secret_key.get_secret_value().encode()
+    secret = _sv.secret("platform/secret-key", "recordings").encode()
     return hmac.new(secret, b"fastcc-recordings-v1", hashlib.sha256).digest()
 
 

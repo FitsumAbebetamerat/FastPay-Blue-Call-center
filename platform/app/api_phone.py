@@ -13,6 +13,7 @@ from .api_v2 import telephony_auth
 from .db import get_db
 from .models import User
 from .security import audit, current_user, require
+from . import secrets_service as _sv
 
 router = APIRouter(prefix="/api")
 
@@ -80,7 +81,7 @@ async def _phones_online() -> list[str] | None:
         return None
     try:
         async with httpx.AsyncClient(timeout=3) as c:
-            r = await c.get(f"{url}/ari/endpoints/PJSIP", auth=(os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", "")))
+            r = await c.get(f"{url}/ari/endpoints/PJSIP", auth=(os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "api_phone")))
         return sorted(e["resource"] for e in r.json() if e.get("state") == "online" and e.get("resource", "").isdigit())
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return None

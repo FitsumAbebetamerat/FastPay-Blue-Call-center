@@ -21,6 +21,7 @@ from . import trunks as tk
 from .db import get_db
 from .models import Call, Case, ChannelMessage, Conversation, Customer, LiveCall, User
 from .security import audit, mask_name, require, sees_full_pii
+from . import secrets_service as _sv
 
 router = APIRouter(prefix="/api")
 ROLES = ("agent", "supervisor", "manager", "admin")
@@ -216,7 +217,7 @@ def team(user: User = Depends(require(*LEADS)), db: Session = Depends(get_db)):
     return {"board": {**board, "staff": staff}, "unassigned": unassigned, "alerts": _alerts(db, now), "queues": [q["name"] for q in pbx.cfg(db)["queues"]],
             "assignable": [{"id": u.id, "username": u.username, "name": u.full_name, "role": u.role} for u in users.values()
                            if u.active and u.role in ("agent", "supervisor")],
-            "can_move_calls": bool(os.environ.get("CC_AMI_PASSWORD")), "at": now.isoformat(timespec="seconds") + "Z"}
+            "can_move_calls": bool(_sv.secret("pbx/ami-password", "api_workspace")), "at": now.isoformat(timespec="seconds") + "Z"}
 
 
 @router.post("/live/calls/{uniqueid}/move")
@@ -245,7 +246,7 @@ async def move_call(uniqueid: str, request: Request, to: str = Body(..., embed=T
         raise HTTPException(503, "The phone system isn't connected")
     try:
         async with httpx.AsyncClient(timeout=4) as c:
-            r = await c.get(f"{url}/ari/channels/{uniqueid}", auth=(os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", "")))
+            r = await c.get(f"{url}/ari/channels/{uniqueid}", auth=(os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "api_workspace")))
         if r.status_code == 404:
             raise HTTPException(404, "That call has ended")
         name = r.json()["name"]

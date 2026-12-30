@@ -236,6 +236,8 @@ def record(db: Session, code: str, detail: str = "", key: str = "", context: dic
     """Keep the problem as a system issue (one open issue per code and key) and tell the people who must act.
     Returns the explained problem with its reference. Never raises."""
     from .models import SystemIssue
+    from .secrets_service import redact
+    detail = redact(detail)                    # 9.3: a credential that slipped into an error message never reaches the issue list
     try:
         now = datetime.utcnow()
         k = (key or "")[:80]

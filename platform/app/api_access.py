@@ -18,6 +18,7 @@ from .db import get_db
 from .models import AuditLog, User
 from . import roles
 from .security import COOKIE, ROLES, audit, client_ip, current_user, make_session, require, verify_password
+from . import secrets_service as _sv
 
 router = APIRouter(prefix="/api")
 
@@ -73,7 +74,7 @@ def mfa_setup(request: Request, user: User = Depends(current_user), db: Session 
     if user.mfa_enabled:
         raise HTTPException(409, "Two-step sign-in is already on. Turn it off first to move it to a new phone.")
     secret = access.new_totp_secret()
-    user.mfa_secret = access.seal(secret, s.secret_key.get_secret_value())
+    user.mfa_secret = access.seal(secret, _sv.secret("platform/secret-key", "api_access"))
     db.commit()
     uri = access.otpauth_uri(secret, user.username, f"{s.company_name} Contact Center")
     buf = io.BytesIO()
@@ -86,7 +87,7 @@ def mfa_confirm(request: Request, code: str = Body(..., embed=True), user: User 
                 s: Settings = Depends(get_settings)):
     if user.mfa_enabled or not user.mfa_secret:
         raise HTTPException(409, "Start the setup first.")
-    step = access.check_totp(access.unseal(user.mfa_secret, s.secret_key.get_secret_value()), code, None)
+    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, lambda t: access.unseal(t, _sv.secret("platform/secret-key", "two-step sign-in")), "two-step sign-in"), code, None)
     if step is None:
         raise HTTPException(422, "That code didn't match. Check the time on your phone and try the next code.")
     user.mfa_enabled, user.mfa_last_step = True, step
@@ -102,7 +103,7 @@ def mfa_disable(request: Request, code: str = Body(..., embed=True), user: User 
         raise HTTPException(403, "Your role must use two-step sign-in. An administrator can reset it if you change phones.")
     if not user.mfa_enabled:
         raise HTTPException(409, "Two-step sign-in is already off.")
-    step = access.check_totp(access.unseal(user.mfa_secret, s.secret_key.get_secret_value()), code, user.mfa_last_step)
+    step = access.check_totp(_sv.unseal("users/mfa/seed", user.mfa_secret, lambda t: access.unseal(t, _sv.secret("platform/secret-key", "two-step sign-in")), "two-step sign-in"), code, user.mfa_last_step)
     if step is None:
         raise HTTPException(422, "That code didn't match.")
     user.mfa_enabled, user.mfa_secret, user.mfa_last_step = False, None, None

@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from . import settings_store
 from .models import Customer, IdvSession, KycDocument
+from . import secrets_service as _sv
 
 LABELS = {"face_match": "Face match with selfie", "liveness": "Liveness", "document_authenticity": "Document authenticity (forensic)",
           "government_registry": "Government registry check"}
@@ -39,7 +40,7 @@ def cfg(db: Session) -> dict:
 
 def connected(db: Session) -> bool:
     c = cfg(db)
-    return c["provider"] != "none" and bool(c["api_url"]) and bool(os.environ.get("CC_IDV_WEBHOOK_SECRET"))
+    return c["provider"] != "none" and bool(c["api_url"]) and bool(_sv.secret("idv/webhook-secret", "idv"))
 
 
 def start(db: Session, c: Customer, doc: KycDocument | None, user: str, client: httpx.Client | None = None) -> IdvSession:
@@ -51,7 +52,7 @@ def start(db: Session, c: Customer, doc: KycDocument | None, user: str, client: 
                                            "nationality": c.nationality, "country": c.country},
             "document": {"type": doc.doc_type, "number": doc.doc_number, "issuing_country": doc.issuing_country} if doc else None,
             "checks": conf["checks"], "callback_url": conf["public_base_url"].rstrip("/") + "/api/idv/callback"}
-    key = os.environ.get("CC_IDV_API_KEY", "")
+    key = _sv.secret("idv/api-key", "idv")
     own = client is None
     client = client or httpx.Client(timeout=15)
     try:
@@ -71,7 +72,7 @@ def start(db: Session, c: Customer, doc: KycDocument | None, user: str, client: 
 
 
 def verify_signature(raw: bytes, timestamp: str, signature: str, now: float | None = None) -> bool:
-    secret = os.environ.get("CC_IDV_WEBHOOK_SECRET", "")
+    secret = _sv.secret("idv/webhook-secret", "idv")
     if not secret or not timestamp.isdigit():
         return False
     if abs((now or time.time()) - int(timestamp)) > MAX_SKEW:

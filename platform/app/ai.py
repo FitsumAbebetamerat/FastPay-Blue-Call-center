@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from . import problems, settings_store
 from .models import AiCallLog
+from . import secrets_service as _sv
 
 AI_CODES = ("AI-KEY", "AI-LIMIT", "AI-UNAVAILABLE")
 
@@ -74,7 +75,7 @@ class AnthropicProvider:
     name = "anthropic"
 
     def __init__(self, model: str, timeout: float, key: str = ""):
-        self.key = key or os.environ.get("CC_ANTHROPIC_API_KEY", "")   # 8.5: System settings › Integrations › AI, app.env as fallback
+        self.key = key or _sv.secret("ai/anthropic-api-key", "ai")   # 8.5: System settings › Integrations › AI, app.env as fallback
         self.model, self.timeout = model, timeout
 
     def complete(self, system: str, user: str, max_tokens: int) -> tuple[str, int, int]:

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from . import mailer, roles, settings_store
 from .models import User
+from . import secrets_service as _sv
 
 PROVIDERS = {
     "entra": {"label": "Microsoft", "issuer": "https://login.microsoftonline.com/{tenant}/v2.0"},
@@ -184,7 +185,7 @@ def finish(c: dict, code: str, state: str, cookie: str, master: str) -> tuple[di
         raise SsoError("The sign-in reply doesn't match this browser's request. Start again.")
     d = discovery(c)
     try:
-        secret = mailer.unseal(c["secrets"]["client_secret"])
+        secret = _sv.unseal("sso/oidc/client-secret", c["secrets"]["client_secret"], mailer.unseal, "single sign-on")
     except (KeyError, ValueError):
         raise SsoError("Single sign-on has no client secret. An administrator must enter it in System settings › Sign-in.")
     try:

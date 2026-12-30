@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from . import settings_store
 from .models import Call, Customer, User
 from .sla import _cal, _is_workday, _at
+from . import secrets_service as _sv
 
 
 def in_business_hours(db: Session, now_utc: datetime) -> bool:
@@ -157,7 +158,7 @@ async def originate(agent_ext: str, dial: str, call_id: str, caller_id: str = ""
         return {"mode": "practice", "state": "not_connected"}
     params = {"endpoint": f"PJSIP/{agent_ext}", "extension": dial, "context": "from-agents", "priority": 1, "timeout": 30,
               "callerId": caller_id or f"FastPay <{agent_ext}>", "channelId": call_id}
-    auth = (os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", ""))
+    auth = (os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "telephony"))
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             r = await client.post(f"{url}/ari/channels", params=params, auth=auth,
@@ -270,7 +271,7 @@ async def set_queue_state(agent_ext: str, available: bool) -> dict:
         return {"mode": "practice"}
     params = {"endpoint": f"Local/{'resume' if available else 'pause'}-{agent_ext}@cc-queue-control", "extension": "s",
               "context": "cc-null", "priority": 1, "timeout": 5}
-    auth = (os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", ""))
+    auth = (os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "telephony"))
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             r = await client.post(f"{url}/ari/channels", params=params, auth=auth)

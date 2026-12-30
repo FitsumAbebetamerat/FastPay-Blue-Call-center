@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from . import problems, settings_store
 from .models import EmailOutbox
+from . import secrets_service as _sv
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
@@ -84,7 +85,7 @@ class Invalid(ValueError):
 # ------------------------------------------------------------------ secrets at rest (CC_SECRET_KEY)
 def _master() -> bytes:
     from .config import get_settings
-    return get_settings().secret_key.get_secret_value().encode()
+    return _sv.secret("platform/secret-key", "mailer").encode()
 
 
 def _ks(k: bytes, nonce: bytes, n: int) -> bytes:
@@ -305,10 +306,10 @@ def _token(c: dict) -> str:
     p = PROVIDERS[c["oauth_provider"]]
     url = c["token_url"] or p["token_url"].format(tenant=c.get("oauth_tenant") or "organizations")
     sec = c.get("secrets") or {}
-    data = {"grant_type": "refresh_token", "client_id": c["client_id"], "refresh_token": unseal(sec["refresh_token"]),
+    data = {"grant_type": "refresh_token", "client_id": c["client_id"], "refresh_token": _sv.unseal("email/oauth/refresh-token", sec["refresh_token"], unseal, "mail sign-in"),
             "scope": c.get("scope") or p["scope"]}
     if sec.get("client_secret"):
-        data["client_secret"] = unseal(sec["client_secret"])
+        data["client_secret"] = _sv.unseal("email/oauth/client-secret", sec["client_secret"], unseal, "mail sign-in")
     r = httpx.post(url, data=data, timeout=20)
     if r.status_code != 200:
         try:
@@ -337,7 +338,7 @@ def _connect(c: dict) -> smtplib.SMTP:
             s.starttls(context=ctx)
             s.ehlo()
     if c["auth"] == "password":
-        s.login(c["username"], unseal(c["secrets"]["password"]))
+        s.login(c["username"], _sv.unseal("email/smtp/password", c["secrets"]["password"], unseal, "mail server"))
     elif c["auth"] == "oauth2":
         xo = base64.b64encode(f"user={c['username']}\x01auth=Bearer {_token(c)}\x01\x01".encode()).decode()
         code, resp = s.docmd("AUTH", "XOAUTH2 " + xo)

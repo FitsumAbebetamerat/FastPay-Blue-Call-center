@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from . import settings_store
 from .models import User
+from . import secrets_service as _sv
 
 log = logging.getLogger("cc_pbx")
 
@@ -60,7 +61,7 @@ def personal(user: User) -> dict:
 
 
 def secret() -> str:
-    return os.environ.get("CC_PHONE_SECRET", "")
+    return _sv.secret("pbx/phone-secret", "pbx")
 
 
 def voicemail_pin(ext: str) -> str:
@@ -843,7 +844,7 @@ async def push_now(ext: str, p: dict) -> bool:
     url = os.environ.get("CC_ARI_URL", "").rstrip("/")
     if not url:
         return False
-    auth = (os.environ.get("CC_ARI_USER", ""), os.environ.get("CC_ARI_PASSWORD", ""))
+    auth = (os.environ.get("CC_ARI_USER", ""), _sv.secret("pbx/ari-password", "pbx"))
     try:
         async with httpx.AsyncClient(timeout=5) as c:
             for k, v in globals_for(ext, p).items():

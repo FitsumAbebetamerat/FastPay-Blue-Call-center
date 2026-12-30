@@ -43,6 +43,7 @@ from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session
 
 from . import mailer, problems, settings_store
+from . import secrets_service as _sv
 from .models import ChannelMessage, Conversation, Customer
 
 log = logging.getLogger("cc_channels")
@@ -118,7 +119,7 @@ def _secret(c: dict, ch: str, key: str) -> str:
     tok = (c[ch].get("secrets") or {}).get(key)
     if not tok:
         raise SendError(f"{NAMES[ch]}: the {key.replace('_', ' ')} isn't set (System settings > Messaging channels).", False)
-    return mailer.unseal(tok)
+    return _sv.unseal(f"channels/{ch}/{key.replace('_', '-')}", tok, mailer.unseal, purpose="channels")
 
 
 def validate(db: Session, value: dict) -> dict:
@@ -863,7 +864,7 @@ def _imap(c: dict, db: Session) -> imaplib.IMAP4:
             tok = mailer._token(sc)
             im.authenticate("XOAUTH2", lambda _: f"user={sc['username']}\x01auth=Bearer {tok}\x01\x01".encode())
         else:
-            im.login(sc["username"], mailer.unseal(sc["secrets"]["password"]))
+            im.login(sc["username"], _sv.unseal("channels/email/password", sc["secrets"]["password"], mailer.unseal, "email inbox"))
     else:
         im.login(e["username"], _secret(c, "email", "password"))
     return im

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from . import regional, settings_store
 from .models import Call, Conversation, SurveyInvite, User
+from . import secrets_service as _sv
 
 DIGIT = re.compile(r"^\s*([1-5])\s*(?:[/⭐*★]|stars?|out of 5)?\s*$", re.I)
 
@@ -38,7 +39,7 @@ def cfg(db: Session) -> dict:
 
 def key_of(channel: str, contact: str) -> str:
     """Contacts are kept as a keyed hash: enough to match a reply and keep the cool-down, not to read the number back."""
-    k = os.environ.get("CC_SECRET_KEY", "fastcc")
+    k = _sv.secret("platform/secret-key", "surveys")
     norm = re.sub(r"[^\d]", "", contact) if channel in ("sms", "whatsapp") else contact.strip().lower()
     return hmac.new(k.encode(), f"{channel if channel != 'sms' else 'phone'}:{norm}".encode(), hashlib.sha256).hexdigest()[:40]
 

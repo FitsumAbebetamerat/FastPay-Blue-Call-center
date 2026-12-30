@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from . import settings_store
 from .models import Meeting, MeetingParticipant, User
+from . import secrets_service as _sv
 
 
 class Refused(Exception):
@@ -41,11 +42,11 @@ def cfg(db: Session) -> dict:
 
 
 def key() -> str:
-    return os.environ.get("CC_MEET_API_KEY", "")
+    return _sv.secret("meet/api-key", "meetings")
 
 
 def _secret() -> str:
-    return os.environ.get("CC_MEET_API_SECRET", "")
+    return _sv.secret("meet/api-secret", "meetings")
 
 
 def configured() -> bool:
@@ -151,7 +152,7 @@ def close_room(m: Meeting) -> None:
 # ---------------------------------------------------------------- TURN (coturn, shared-secret credentials)
 def turn_servers(user: User) -> list[dict]:
     """Short-lived relay credentials (RFC 8489 long-term credentials, the "TURN REST API" scheme coturn understands)."""
-    sec, urls = os.environ.get("CC_TURN_SECRET", ""), [u.strip() for u in os.environ.get("CC_TURN_URLS", "").split(",") if u.strip()]
+    sec, urls = _sv.secret("meet/turn-secret", "meetings"), [u.strip() for u in os.environ.get("CC_TURN_URLS", "").split(",") if u.strip()]
     if not sec or not urls:
         return []
     hours = max(1, min(48, int(os.environ.get("CC_TURN_HOURS", "12") or 12)))

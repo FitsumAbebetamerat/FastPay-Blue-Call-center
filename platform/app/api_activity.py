@@ -14,6 +14,7 @@ from .config import get_settings
 from .db import get_db
 from .models import User
 from .security import audit, require
+from . import secrets_service as _sv
 
 router = APIRouter(prefix="/api/reports/activity")
 VIEW = require("supervisor", "manager", "admin")
@@ -106,7 +107,7 @@ def share(request: Request, params: dict = Body(...), days: int = Body(7, ge=1, 
     except ValueError as e:
         raise HTTPException(422, str(e))
     exp = datetime.utcnow() + timedelta(days=days)
-    tok = jwt.encode({"p": params, "t": user.tenant_id, "by": user.username, "exp": exp, "k": "activity"}, get_settings().secret_key.get_secret_value(), algorithm="HS256")
+    tok = jwt.encode({"p": params, "t": user.tenant_id, "by": user.username, "exp": exp, "k": "activity"}, _sv.secret("platform/secret-key", "api_activity"), algorithm="HS256")
     audit(db, user, "report_share", "call centre activity", f"link for {days} days", _ip(request))
     db.commit()
     return {"path": f"/activity?r={tok}", "expires": exp.isoformat(timespec="minutes")}
@@ -115,7 +116,7 @@ def share(request: Request, params: dict = Body(...), days: int = Body(7, ge=1, 
 @router.get("/shared")
 def shared(r: str, user: User = Depends(VIEW), db: Session = Depends(get_db)):
     try:
-        d = jwt.decode(r, get_settings().secret_key.get_secret_value(), algorithms=["HS256"])
+        d = jwt.decode(r, _sv.secret("platform/secret-key", "api_activity"), algorithms=["HS256"])
     except jwt.ExpiredSignatureError:
         raise HTTPException(410, "This shared report link has expired. Ask for a new one.")
     except jwt.PyJWTError:

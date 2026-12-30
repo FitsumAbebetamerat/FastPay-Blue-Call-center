@@ -35,6 +35,9 @@ SECRET_FIELDS = {
 ENV_FALLBACK = {("fastpay_connect", "client_secret"): "FASTPAY_CLIENT_SECRET", ("ai", "api_key"): "CC_ANTHROPIC_API_KEY",
                 ("speech", "azure_key"): "CC_AZURE_SPEECH_KEY", ("speech", "http_token"): "CC_SPEECH_HTTP_TOKEN",
                 ("customer_api", "api_key"): "CC_CUSTOMER_API_KEY", ("sms", "api_key"): "CC_SMS_API_KEY"}
+FALLBACK_NAME = {("fastpay_connect", "client_secret"): "fastpay-connect/client-secret", ("ai", "api_key"): "ai/anthropic-api-key",
+                 ("speech", "azure_key"): "speech/azure-key", ("speech", "http_token"): "speech/http-token",
+                 ("customer_api", "api_key"): "customer-api/api-key", ("sms", "api_key"): "sms/api-key"}   # catalog names of ENV_FALLBACK
 SMS_PROVIDERS = {"off": "Off", "africastalking": "Africa's Talking", "twilio": "Twilio", "infobip": "Infobip", "http": "Other gateway (HTTP JSON)"}
 AUTH_TYPES = {"oauth2": "OAuth 2.0 client credentials", "api_key": "API key in a header", "none": "None (private network and mutual TLS only)"}
 URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:\d{2,5})?(/[^\s]*)?$")
@@ -68,12 +71,14 @@ def cfg(db: Session) -> dict:
 
 def secret(db: Session, section: str, field: str) -> str:
     """The plain value of a secret, for the code that calls the outside system (never for a page)."""
+    from . import secrets_service as _sv          # 9.3: saved value first, then the app.env fallback, both through the service
     v = (cfg(db).get(section) or {}).get(field) or ""
     try:
-        v = _unseal(v)
+        v = _sv.unseal(f"integrations/{section.replace('_', '-')}/{field.replace('_', '-')}", v, _unseal, f"integration {section}")
     except ValueError:
         v = ""
-    return v or os.environ.get(ENV_FALLBACK.get((section, field), ""), "")
+    fb = FALLBACK_NAME.get((section, field))
+    return v or (_sv.secret(fb, f"integration {section}") if fb else "")
 
 
 def public(db: Session) -> dict:

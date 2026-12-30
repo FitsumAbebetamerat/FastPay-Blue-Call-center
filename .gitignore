@@ -8,8 +8,18 @@ venv/
 *.db
 *.db-journal
 platform/storage/
-# Secrets: never commit these
+# Secrets: never commit these (9.3: every env file except the .example templates)
 .env
+.env.*
+*.env
+!.env.example
+!*.env.example
+*.secrets
+secrets/
+!platform/app/secrets_service/
+*.pem
+*.p12
+*.pfx
 infra/.env
 infra/nginx/certs/*.pem
 infra/firewall/firewall.conf
