@@ -37,7 +37,7 @@ Ubuntu 22.04 or 24.04, 4 vCPU, 16 GB RAM, a DNS name and a TLS certificate (a se
 unzip FastPay-Blue-Setup-v8.zip && cd fastpay-callcenter
 sudo ./installer/fastpay-blue.sh install --server --domain cc.yourdomain.com --letsencrypt
 sudo fastpay-blue start                       # systemd services; start again after a reboot by themselves
-sudo fastpay-blue admin fitsum "Fitsum Abebe" # first administrator (asks for the password)
+sudo fastpay-blue admin ccadmin "Contact Center Admin" # first administrator (asks for the password)
 ```
 
 **HTTPS certificate.** `--letsencrypt` gets a free certificate from Let's Encrypt:

@@ -140,14 +140,14 @@ def test_test_email_over_starttls_and_a_wrong_password(server, smtp):
     adm = login("admin")
     configure(adm, port)
     n = len(box.mail)
-    r = adm.post("/api/system/email/test", json={"to": "fitsum@fastpay.example"}, headers=H).json()
+    r = adm.post("/api/system/email/test", json={"to": "it.admin@fastpay.example"}, headers=H).json()
     assert r["ok"] is True, r["detail"]
     m = last(box)[0]
-    assert len(box.mail) == n + 1 and m["To"] == "fitsum@fastpay.example" and m["From"] == "FastPay Contact Center <contactcenter@fastpay.example>"
+    assert len(box.mail) == n + 1 and m["To"] == "it.admin@fastpay.example" and m["From"] == "FastPay Contact Center <contactcenter@fastpay.example>"
     assert m["Subject"] == "FastCC: test email" and m["Auto-Submitted"] == "auto-generated"
     assert m.get_body(("html",)) is not None and "If you can read this" in m.get_body(("plain",)).get_content()
     configure(adm, port, password="Wrong-Pass")
-    r = adm.post("/api/system/email/test", json={"to": "fitsum@fastpay.example"}, headers=H).json()
+    r = adm.post("/api/system/email/test", json={"to": "it.admin@fastpay.example"}, headers=H).json()
     assert r["ok"] is False and "refused the sign-in" in r["detail"]
     configure(adm, port)
     with dbm._Session() as db:
@@ -305,7 +305,7 @@ def test_xoauth2_microsoft_style(server, smtp, monkeypatch):
     mailer._token_cache.clear()
     configure(adm, port, auth="oauth2", oauth_provider="microsoft", oauth_tenant="fastpay.onmicrosoft.com", client_id="cid-1",
               refresh_token="refresh-xyz", client_secret="csecret")
-    r = adm.post("/api/system/email/test", json={"to": "fitsum@fastpay.example"}, headers=H).json()
+    r = adm.post("/api/system/email/test", json={"to": "it.admin@fastpay.example"}, headers=H).json()
     assert r["ok"] is True, r["detail"]
     url, data = calls[0]
     assert url == "https://login.microsoftonline.com/fastpay.onmicrosoft.com/oauth2/v2.0/token"
@@ -322,6 +322,6 @@ def test_templates_are_checked_and_used(server, smtp):
     r = adm.post("/api/system/email/templates/password_reset", json={"value": {"subject": "Reset", "body": "no link here"}}, headers=H)
     assert r.status_code == 422 and "{{link}}" in r.json()["error"]
     assert adm.post("/api/system/email/templates/test", json={"value": {"subject": "Hello from {{product}}", "body": "Custom body {{sent_at}}"}}, headers=H).status_code == 200
-    adm.post("/api/system/email/test", json={"to": "fitsum@fastpay.example"}, headers=H)
+    adm.post("/api/system/email/test", json={"to": "it.admin@fastpay.example"}, headers=H)
     assert last(box)[0]["Subject"] == "Hello from FastCC"
     assert adm.post("/api/system/email/templates/test", json={"value": {"reset": True}}, headers=H).json()["templates"]["test"]["customised"] is False
