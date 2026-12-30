@@ -91,6 +91,21 @@ class Provider:
                 x["sip_user_password"] = me.sip_password if include_sip_credentials == "true" else "[REDACTED]"
             return out
 
+        @app.get("/graph/{waba}/message_templates")
+        async def wa_templates(waba: str, request: Request, after: str = ""):
+            if request.headers.get("authorization") != "Bearer wa-token-1":
+                return JSONResponse({"error": {"code": 190, "message": "Invalid OAuth access token"}}, 401)
+            if waba == "404404":
+                return JSONResponse({"error": {"code": 100, "message": "Unsupported get request. Object with ID '404404' does not exist"}}, 400)
+            page1 = [{"name": "transfer_update", "language": "en_US", "status": "APPROVED",
+                      "components": [{"type": "HEADER", "format": "TEXT", "text": "FastPay"}, {"type": "BODY", "text": "Hello {{1}}, about your transfer {{2}}: please reply here."}]},
+                     {"name": "kyc_reminder", "language": "am", "status": "PENDING", "components": [{"type": "BODY", "text": "Selam {{1}}"}]}]
+            page2 = [{"name": "callback_offer", "language": "en_US", "status": "APPROVED", "components": [{"type": "BODY", "text": "We tried to call you, {{1}}."}]},
+                     {"name": "promo_x", "language": "en_US", "status": "REJECTED", "components": [{"type": "BODY", "text": "Win!"}]}]
+            if after == "p2":
+                return {"data": page2, "paging": {"cursors": {"before": "p2", "after": "end"}}}
+            return {"data": page1, "paging": {"cursors": {"after": "p2"}, "next": str(request.base_url) + f"graph/{waba}/message_templates?after=p2"}}
+
         @app.get("/graph/media/{name}")
         async def wa_media_bytes(name: str, request: Request):
             if name in me.blobs:

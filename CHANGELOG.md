@@ -4,6 +4,19 @@ Newest first. Each release lists what changed, how to check it, and what is know
 
 ## 9.3.0 — High availability: two servers, one takes over by itself (30 Dec 2026)
 
+**Channel readiness update (same version, package rebuilt 30 Dec 2026; its checksum changes)**
+- **Channel readiness** at the top of System settings › Messaging channels: for each of the six channels, the steps done and the steps left, what to do next, when the last message came in and went out, and failures in the last 24 hours. It also shows the addresses to hand over: the WhatsApp callback URL, the SMS inbound URL, the website snippet and the app-chat interface. It warns when the server has no public https host name (`GET /api/system/channels/readiness`, administrators only).
+- **Fetch approved templates from Meta:** reads WhatsApp Manager page by page and keeps only approved templates (name, language, body, number of parameters). Pending and rejected templates are listed so you know what is still waiting (`POST /api/system/channels/whatsapp/templates/sync`, audited).
+- **Test buttons for SMS, website chat and app chat.** The SMS test checks the provider set-up without sending a text, so it costs nothing.
+- **App chat for customers not yet in FastCC:**
+  - messages are accepted instead of refused (404);
+  - the app may send `name` and `phone`, and the customer system is asked by phone;
+  - agents get one internal note to check identity before discussing the account;
+  - the note never reaches the app.
+- **Fixed: System settings page script (broken since 9.2.0).** The page's main script declared a variable twice and had a literal `</script>` inside a string, so browsers dropped it. A new test now parses every inline script on every page.
+- **Tests:** 343 passed, 1 skipped (row-level security is PostgreSQL only). The channel and e-mail test modules need `aiosmtpd`; they now run instead of being skipped.
+
+
 **Two servers behind one shared address** (`sudo fastpay-blue ha …`; INSTALL.md › High availability)
 - **The shared address:** keepalived (VRRP, unicast between the two servers) moves the address staff, phones, carriers and video use.
 - **The database:** PostgreSQL streams every change to the standby (replication slot; optionally synchronous, so no change is lost).

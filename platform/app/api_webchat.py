@@ -106,13 +106,15 @@ def _app(request: Request, db) -> None:
 
 
 @router.post("/api/public/app/chat/messages", include_in_schema=False)
-def app_send(request: Request, customer_id: str = Body(...), text: str = Body(...), tenant: str | None = Body(None)):
+def app_send(request: Request, customer_id: str = Body(...), text: str = Body(...), tenant: str | None = Body(None),
+             name: str | None = Body(None, max_length=120), phone: str | None = Body(None, max_length=30)):
+    """9.3: name and phone are optional; they help agents when the customer is not yet in FastCC's records."""
     with dbm.system_session(tenant or settings_store.TENANT) as db:
         _app(request, db)
         try:
-            m = webchat.app_message(db, customer_id, text)
+            m = webchat.app_message(db, customer_id, text, name=name, phone=phone)
         except webchat.Refused as e:
-            raise HTTPException(422 if "message" in str(e) else 404, str(e))
+            raise HTTPException(403 if "closed" in str(e) else 422, str(e))
         db.commit()
         return {"ok": True, "id": m.id}
 

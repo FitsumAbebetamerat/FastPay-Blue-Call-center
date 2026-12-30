@@ -11,7 +11,7 @@ os.environ.setdefault("CC_TELEPHONY_TOKEN", "tel-token-for-tests-0123456789")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import delete, select  # noqa: E402
+from sqlalchemy import delete, func, select  # noqa: E402
 
 from app import channels, complaints, db as dbm, privacy, retention, settings_store  # noqa: E402
 from app.main import app  # noqa: E402
@@ -224,7 +224,20 @@ def test_app_chat_with_key():
     assert c.post("/api/public/app/chat/messages", json={"customer_id": cid, "text": "hi"}).status_code == 401
     r = c.post("/api/public/app/chat/messages", json={"customer_id": cid, "text": "How do I verify my ID?"}, headers={"X-App-Key": key})
     assert r.status_code == 200, r.text
-    assert c.post("/api/public/app/chat/messages", json={"customer_id": "NOPE", "text": "x"}, headers={"X-App-Key": key}).status_code == 404
+    # 9.3: a customer the app signed in but FastCC doesn't know yet still gets through, flagged for an identity check
+    r = c.post("/api/public/app/chat/messages", json={"customer_id": "APP-NEW-77", "text": "Hello from the app", "name": "Selam <b>T</b>"}, headers={"X-App-Key": key})
+    assert r.status_code == 200, r.text
+    with dbm.system_session() as db:
+        conv = db.scalar(select(Conversation).where(Conversation.channel == "appchat", Conversation.contact_key == "app:APP-NEW-77"))
+        assert conv.customer_id is None and "not in FastCC" in conv.contact_handle and conv.contact_name == "Selam bT/b"
+        notes = list(db.scalars(select(ChannelMessage).where(ChannelMessage.conversation_id == conv.id, ChannelMessage.direction == "note")))
+        assert len(notes) == 1 and "Check identity" in notes[0].body
+    c.post("/api/public/app/chat/messages", json={"customer_id": "APP-NEW-77", "text": "Still there?"}, headers={"X-App-Key": key})
+    with dbm.system_session() as db:
+        assert db.scalar(select(func.count()).select_from(ChannelMessage).where(ChannelMessage.conversation_id == conv.id, ChannelMessage.direction == "note")) == 1
+    seen = c.get("/api/public/app/chat/messages", params={"customer_id": "APP-NEW-77"}, headers={"X-App-Key": key}).json()["messages"]
+    assert [x["text"] for x in seen] == ["Hello from the app", "Still there?"]          # the agents' note never reaches the app
+    assert c.post("/api/public/app/chat/messages", json={"customer_id": "bad id!", "text": "x"}, headers={"X-App-Key": key}).status_code == 422
     with dbm.system_session() as db:
         conv = db.scalar(select(Conversation).where(Conversation.channel == "appchat", Conversation.contact_key == "app:" + cid))
         assert conv.customer_id == cid and conv.intent == "kyc"

@@ -95,3 +95,24 @@ def test_security_page_shows_servers():
     c.headers.update(H)
     o = c.get("/api/security").json()
     assert o["ha"]["vip"] == "10.0.0.100/24" and o["ha"]["role"] == "active"
+
+
+def test_every_page_script_parses(tmp_path):
+    """9.3 fix: System settings' main script had a literal </script> inside a string and a variable declared twice (since 9.2.0),
+    so the browser dropped the whole script. Every inline script on every page must parse as the browser cuts it."""
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    bad = []
+    for page in sorted((Path(__file__).resolve().parent.parent / "web").glob("*.html")):
+        for i, code in enumerate(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", page.read_text(), re.S | re.I)):
+            f = tmp_path / f"{page.stem}-{i}.js"
+            f.write_text(code)
+            r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
+            if r.returncode:
+                bad.append(f"{page.name} script {i}: " + next((x for x in r.stderr.splitlines() if "Error" in x), r.stderr[:200]))
+    assert not bad, "\n".join(bad)

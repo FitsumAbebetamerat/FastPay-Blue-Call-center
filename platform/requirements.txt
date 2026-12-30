@@ -18,4 +18,5 @@ arabic-reshaper==3.1.0
 python-bidi==0.6.12
 # tests
 pytest==9.1.1
+aiosmtpd==1.4.6
 respx==0.23.1

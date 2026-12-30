@@ -557,3 +557,55 @@ def test_call_straight_to_a_person_counts_as_answered(env):
                         "call:wa-direct-2": "Missed WhatsApp call from the customer"}
         call = db.scalar(select(Call).where(Call.external_id == "wa-direct-1"))
         assert call.handled_by == "human" and call.agent_id and call.handle_s == 24                       # reports count it too
+
+
+def test_v93_readiness_template_sync_and_new_channel_tests(env):
+    """9.3: fetch approved templates from Meta, test SMS / website / app chat, and one readiness list per channel."""
+    adm, _ = setup_all(env)
+    r = adm.post("/api/system/channels/whatsapp/templates/sync", headers=H)
+    assert r.status_code == 422 and "Business Account ID" in r.json()["error"]
+    adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "business_account_id": "404404"}}}, headers=H)
+    r = adm.post("/api/system/channels/whatsapp/templates/sync", headers=H)
+    assert r.status_code == 422 and "does not exist" in r.json()["error"], r.text
+    adm.post("/api/system/channels", json={"value": {"whatsapp": {"enabled": True, "business_account_id": "2233445566"}}}, headers=H)
+    r = adm.post("/api/system/channels/whatsapp/templates/sync", headers=H)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    names = [(t["name"], t["params"]) for t in j["config"]["whatsapp"]["templates"]]
+    assert names == [("transfer_update", 2), ("callback_offer", 1)], names                # both pages read; only APPROVED kept
+    assert "kyc_reminder (am): pending" in j["detail"] and "wa-token-1" not in r.text
+    with dbm._Session() as db:
+        assert db.scalar(select(AuditLog).where(AuditLog.action == "channel_templates_sync")) is not None
+
+    t = adm.post("/api/system/channels/test/sms", headers=H).json()
+    assert t["ok"] is False and "switched off" in t["detail"]
+    t = adm.post("/api/system/channels/test/webchat", headers=H).json()
+    assert not t["ok"] and "switched off" in t["detail"]
+    assert adm.post("/api/system/channels", json={"value": {"webchat": {"enabled": True, "allowed_origins": []}}}, headers=H).status_code == 422
+    adm.post("/api/system/channels", json={"value": {"appchat": {"enabled": True}}}, headers=H)
+    adm.post("/api/system/channels", json={"value": {"webchat": {"enabled": True, "allowed_origins": ["https://www.fastpay.example"]}}}, headers=H)
+    t = adm.post("/api/system/channels/test/webchat", headers=H).json()
+    assert t["ok"] and "1 address" in t["detail"], t
+    t = adm.post("/api/system/channels/test/appchat", headers=H).json()
+    assert ("mobile-app key" in t["detail"]) != t["ok"]
+
+    rd = adm.get("/api/system/channels/readiness", headers=H)
+    assert rd.status_code == 200, rd.text
+    rd = rd.json()
+    assert set(rd["channels"]) == {"whatsapp", "telegram", "email", "sms", "webchat", "appchat"}
+    assert rd["public"]["ok"] is False and "http" in rd["public"]["detail"]                 # the test client is plain http://testserver
+    wa = rd["channels"]["whatsapp"]
+    assert wa["steps"][0]["done"] and wa["steps"][4]["done"] and wa["state"] in ("started", "live")
+    assert not rd["channels"]["sms"]["steps"][0]["done"] and rd["channels"]["sms"]["steps"][0]["fix"]
+    assert rd["addresses"]["sms_inbound"].startswith("http://testserver/api/channels/sms/inbound?token=")
+    assert 'chat/widget.js' in rd["addresses"]["webchat_snippet"]
+    assert all(s["fix"] == "" for ch in rd["channels"].values() for s in ch["steps"] if s["done"])
+    assert login("supervisor").get("/api/system/channels/readiness").status_code == 403
+
+
+def test_v93_public_address_rules():
+    assert channels._public("https://cc.fastpay.example")[0]
+    assert not channels._public("http://cc.fastpay.example")[0]
+    assert not channels._public("https://192.168.1.20")[0] and "private" in channels._public("https://192.168.1.20")[1]
+    assert not channels._public("https://localhost:8443")[0]
+    assert not channels._public("https://41.0.0.5")[0]

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import uuid
 from datetime import datetime
 
 from sqlalchemy import select
@@ -90,14 +91,39 @@ def app_key(customer_id: str) -> str:
     return "app:" + customer_id
 
 
-def app_message(db: Session, customer_id: str, text: str) -> ChannelMessage:
-    cust = db.get(Customer, customer_id)
-    if cust is None:
-        raise Refused("No such customer")
-    m = say(db, "appchat", app_key(customer_id), text, name=cust.full_name)
+def app_message(db: Session, customer_id: str, text: str, name: str | None = None, phone: str | None = None) -> ChannelMessage:
+    """The FastPay app's server writes for a customer it has signed in. 9.3: a customer not yet in FastCC's records is no longer
+    refused: the app's word is taken for who it is, the customer system is asked by phone when the app gives one, and agents are
+    told to check identity before discussing the account."""
+    customer_id = (customer_id or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,40}", customer_id):
+        raise Refused("customer_id: 1-40 letters, digits, . _ : or -")
+    cust = db.get(Customer, customer_id) if len(customer_id) <= 20 else None
+    found = None
+    if cust is None and phone:
+        from . import customer_api
+        try:
+            r = customer_api.lookup(db, phone)
+        except Exception:  # noqa: BLE001 - the message must still get through
+            r = None
+        if r and r.get("id") and str(r["id"]) == customer_id:
+            found = r
+    clean = re.sub(r"[\x00-\x1f<>]", "", (name or "").strip())[:80]
+    who = cust.full_name if cust else ((found or {}).get("full_name") or clean or "FastPay app customer")
+    known = db.scalar(select(Conversation.id).where(Conversation.channel == "appchat", Conversation.contact_key == app_key(customer_id)))
+    m = say(db, "appchat", app_key(customer_id), text, name=who)
     conv = db.get(Conversation, m.conversation_id)
-    conv.customer_id = customer_id                     # the app has already signed the customer in
-    conv.contact_handle = f"FastPay app · {customer_id}"
+    if cust is not None:
+        conv.customer_id = customer_id                 # the app has already signed the customer in
+        conv.contact_handle = f"FastPay app · {customer_id}"
+        return m
+    conv.contact_handle = f"FastPay app · {customer_id} · not in FastCC"[:254]
+    if not known:
+        why = (f"The customer system knows this number as {who}, but FastCC has no record for customer {customer_id} yet."
+               if found else f"FastPay's app signed in customer {customer_id}, who is not in FastCC's customer records yet.")
+        db.add(ChannelMessage(id=uuid.uuid4().hex, conversation_id=conv.id, direction="note", author="system", status="note", attempts=0,
+                              body=why + " Check identity before discussing the account, and link the customer once the record exists.",
+                              created_at=datetime.utcnow()))
     return m
 
 

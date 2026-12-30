@@ -157,6 +157,13 @@ textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;background
 .hint{font-weight:400;color:var(--mute);font-size:12px}.emhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.emhead h2{margin:0}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}
 .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mute)}.pill.good{color:light-dark(#067647,#47cd89);border-color:light-dark(#75e0a7,#067647)}.pill.good::before{background:#17b26a}
+.ready{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0 16px}.ready .emhead{gap:10px;flex-wrap:wrap}
+.readygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px}
+.rch{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rch h4 .pill{white-space:nowrap;flex:none}.rch h4{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rch ul{list-style:none;margin:0;padding:0;font-size:13px}.rch li{padding:3px 0 3px 20px;position:relative}.rch li::before{content:"○";position:absolute;left:2px;color:var(--mute)}
+.rch li.done::before{content:"✓";color:#17b26a;font-weight:700}.rch li.optl{color:var(--mute)}.rch li .fix{display:block;color:var(--mute);font-size:12.5px}
+.rch .meter{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin:4px 0 8px}.rch .meter i{display:block;height:100%;background:#17b26a}
+.rch .last{font-size:12px;color:var(--mute);margin-top:6px}
 .pill.bad{color:var(--danger,#d92d20)}.pill.bad::before{background:var(--danger,#d92d20)}.pill.warn{color:light-dark(#b54708,#fdb022)}.pill.warn::before{background:#f79009}
 .checks{display:flex;flex-wrap:wrap;gap:10px 22px}.checks label{display:inline-flex;gap:8px;align-items:center;font-size:14px}
 .sw{margin:4px 0 6px}.testrow{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.testrow label{flex:1;min-width:220px}
@@ -309,6 +316,10 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
    <section class="card" data-sec id="channels" aria-labelledby="hCh" style="margin-top:16px">
     <div class="emhead"><h2 id="hCh">Messaging channels</h2><span class="mute" id="chStats"></span></div>
     <p class="mute">Customers write to the contact center on WhatsApp, Telegram or email; agents answer everything from the <a href="/inbox">Inbox</a>. Tokens and passwords are stored encrypted and never shown again.</p>
+    <div id="chReady" class="ready" aria-live="polite"><div class="emhead"><h3 style="margin:0">Channel readiness</h3><span class="mute" id="chReadySum"></span>
+     <button type="button" class="ghost" id="chReadyBtn">Check again</button></div>
+     <div class="readygrid" id="chReadyList"><p class="mute">Checking…</p></div>
+     <p class="msgline" id="chReadyPub" role="status"></p></div>
     <form id="chForm" autocomplete="off" novalidate>
     <div class="grid2">
      <fieldset><legend>WhatsApp <span class="pill" id="st-whatsapp"></span></legend>
@@ -323,6 +334,7 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
       <label class="f">Callback URL <span class="hint">paste into Meta › WhatsApp › Configuration; must be public https</span><input id="waHook" readonly></label>
       <label class="f" style="margin-top:8px">Verify token<span style="display:flex;gap:8px"><input id="waVerify" readonly><button type="button" class="ghost" id="waNewTok">New</button></span></label>
       <label class="f" style="margin-top:8px">Approved templates <span class="hint">one per line: name | language | text with {{1}}, {{2}}; exactly as approved in Meta</span><textarea name="wa_templates" rows="4" spellcheck="false" placeholder="transfer_update | en_US | Hello {{1}}, about your transfer {{2}}: please reply to this message to continue."></textarea></label>
+      <div class="row"><button type="button" class="ghost" id="waSync">Fetch approved templates from Meta</button></div><p class="msgline" id="msg-watpl" role="status"></p>
       <details style="margin-top:8px"><summary class="mute">How to connect WhatsApp</summary><ol class="mute" style="font-size:13.5px;padding-left:18px">
        <li>In Meta Business Suite, create a WhatsApp Business account and add and verify FastPay's phone number (a number not used in the WhatsApp app).</li>
        <li>In developers.facebook.com create an app of type Business, add WhatsApp, and copy the <b>phone number ID</b>, the <b>WhatsApp Business Account ID</b> and the <b>app secret</b> (App settings › Basic).</li>
@@ -367,7 +379,10 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
       <label class="f">Add this line to the website's pages<input id="wcSnippet" readonly onclick="this.select()"></label>
       <label class="f sw" style="margin-top:10px"><span><input type="checkbox" name="ac_enabled"> <b>Chat in the FastPay mobile app switched on</b></span></label>
       <p class="mute" style="font-size:13px;margin:4px 0 0">The app's own server sends and fetches messages for a customer it has signed in: <code>POST /api/public/app/chat/messages</code> and
-       <code>GET /api/public/app/chat/messages?customer_id=…</code> with the mobile-app key (made on Quality &amp; satisfaction › Satisfaction). Keep the key on the server, never in the app itself.</p>
+       <code>GET /api/public/app/chat/messages?customer_id=…</code> with the mobile-app key (made on Quality &amp; satisfaction › Satisfaction). Keep the key on the server, never in the app itself.
+       The app may also send <code>name</code> and <code>phone</code>: a customer not yet in FastCC's records still gets through, and agents see a note to check identity.</p>
+      <div class="row"><button type="button" class="ghost" data-test="webchat">Test website chat</button><button type="button" class="ghost" data-test="appchat">Test app chat</button></div>
+      <p class="msgline" id="msg-webchat" role="status"></p><p class="msgline" id="msg-appchat" role="status"></p>
      </fieldset>
      <fieldset><legend>Email inbox <span class="pill" id="st-email"></span></legend>
       <label class="f sw"><span><input type="checkbox" name="em_enabled"> <b>Email inbox switched on</b></span></label>
@@ -384,6 +399,11 @@ table.log td small{color:var(--mute);display:block}.row{display:flex;gap:10px;fl
       </div>
       <p class="mute" style="font-size:13px">Unread mail is read every 30 seconds and marked as read. Replies go out through the mail server set in <b>Email</b> above, from this address.</p>
       <div class="row"><button type="button" class="ghost" data-test="email">Test connection</button></div><p class="msgline" id="msg-email" role="status"></p>
+     </fieldset>
+     <fieldset><legend>Text messages (SMS) <span class="pill" id="st-sms"></span></legend>
+      <p class="mute" style="font-size:13.5px;margin-top:0">The SMS provider and its keys are set on <a href="#integrations-sms">Integrations › Text messages</a>; the same account sends one-time codes and survey texts. Customers' replies come into the Inbox.</p>
+      <label class="f">Inbound address <span class="hint">give this to the SMS provider as the incoming-message (callback) URL</span><input id="smsIn" readonly onclick="this.select()"></label>
+      <div class="row"><button type="button" class="ghost" data-test="sms">Test SMS set-up</button></div><p class="msgline" id="msg-sms" role="status"></p>
      </fieldset>
      </div>
     </div>
@@ -519,10 +539,10 @@ const chRender=()=>{const c=CHS.config,f=$('#chForm'),w=c.whatsapp,t=c.telegram,
  f.tg_enabled.checked=t.enabled;f.tg_bot_token.placeholder=t.secrets_set.bot_token?'Saved (leave empty to keep)':'';$('#tgName').innerHTML=t.bot_username?`Bot: <a href="https://t.me/${esc(t.bot_username)}" target="_blank" rel="noopener">@${esc(t.bot_username)}</a>`:'';
  f.em_enabled.checked=m.enabled;['address','name','imap_host','imap_port','imap_security','auth','username','folder'].forEach(k=>f['em_'+k].value=m[k]??'');
  f.em_password.placeholder=m.secrets_set.password?'Saved (leave empty to keep)':'';emAuth();
- const wc=c.webchat||{};f.wc_enabled.checked=!!wc.enabled;f.wc_origins.value=(wc.allowed_origins||[]).join('\n');f.wc_title.value=wc.title||'';f.wc_color.value=wc.color||'';f.wc_greeting.value=wc.greeting||'';
- f.wc_privacy_note.value=wc.privacy_note||'';f.wc_ask_contact.checked=wc.ask_contact!==false;f.ac_enabled.checked=!!(c.appchat||{}).enabled;
- $('#wcSnippet').value=`<script src="${location.origin}/chat/widget.js" async></script>`;
- for(const k of ['webchat']){const el=$('#st-'+k);el.className='pill '+(wc.enabled||(c.appchat||{}).enabled?'good':'');el.textContent=wc.enabled||(c.appchat||{}).enabled?'On':'Off'}
+ const wb=c.webchat||{};f.wc_enabled.checked=!!wb.enabled;f.wc_origins.value=(wb.allowed_origins||[]).join('\n');f.wc_title.value=wb.title||'';f.wc_color.value=wb.color||'';f.wc_greeting.value=wb.greeting||'';
+ f.wc_privacy_note.value=wb.privacy_note||'';f.wc_ask_contact.checked=wb.ask_contact!==false;f.ac_enabled.checked=!!(c.appchat||{}).enabled;
+ $('#wcSnippet').value=`<script src="${location.origin}/chat/widget.js" async><\/script>`;
+ for(const k of ['webchat']){const el=$('#st-'+k);el.className='pill '+(wb.enabled||(c.appchat||{}).enabled?'good':'');el.textContent=wb.enabled||(c.appchat||{}).enabled?'On':'Off'}
  f.auto_reply.checked=g.auto_reply;f.auto_reply_text.value=g.auto_reply_text||'';f.quick_replies.value=(g.quick_replies||[]).map(q=>`${q.title} | ${q.text}`).join('\n')};
 const emAuth=()=>{const v=$('#chForm').em_auth.value;document.querySelectorAll('[data-em]').forEach(el=>el.hidden=el.dataset.em!==v)};
 const chLoad=()=>ccFetch('/api/system/channels').then(d=>{CHS=d;chRender()});
@@ -538,16 +558,33 @@ const chValue=extra=>{const f=$('#chForm'),split=(l,n)=>{const p=l.split('|').ma
  if(f.wa_access_token.value)v.whatsapp.access_token=f.wa_access_token.value;if(f.wa_sip_password.value)v.whatsapp.sip_password=f.wa_sip_password.value;if(f.wa_app_secret.value)v.whatsapp.app_secret=f.wa_app_secret.value;
  if(f.tg_bot_token.value)v.telegram.bot_token=f.tg_bot_token.value;if(f.em_password.value)v.email.password=f.em_password.value;
  if(extra)Object.assign(v.whatsapp,extra);return v};
-const chSave=(extra,msg)=>ccFetch('/api/system/channels',{method:'POST',body:JSON.stringify({value:chValue(extra)})}).then(d=>{CHS=d;['wa_access_token','wa_app_secret','wa_sip_password','tg_bot_token','em_password'].forEach(k=>$('#chForm')[k].value='');chRender();sayE('#chMsg',msg||'Saved.',true)}).catch(err=>sayE('#chMsg',err.message));
+const chSave=(extra,msg)=>ccFetch('/api/system/channels',{method:'POST',body:JSON.stringify({value:chValue(extra)})}).then(d=>{CHS=d;['wa_access_token','wa_app_secret','wa_sip_password','tg_bot_token','em_password'].forEach(k=>$('#chForm')[k].value='');chRender();chReady();sayE('#chMsg',msg||'Saved.',true)}).catch(err=>sayE('#chMsg',err.message));
 $('#chForm').addEventListener('submit',e=>{e.preventDefault();chSave()});
 $('#chForm').addEventListener('change',e=>{if(e.target.name==='em_auth')emAuth()});
 $('#waNewTok').addEventListener('click',()=>chSave({new_verify_token:true},'New verify token saved: paste it into Meta.'));
-document.addEventListener('click',e=>{const b=e.target.closest('[data-test]');if(!b)return;const ch=b.dataset.test;b.disabled=true;b.textContent='Testing…';
- ccFetch(`/api/system/channels/test/${ch}`,{method:'POST'}).then(r=>{CHS=r;chRender();sayE('#msg-'+ch,r.detail,r.ok)}).catch(err=>sayE('#msg-'+ch,err.message)).finally(()=>{b.disabled=false;b.textContent='Test connection'})});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-test]');if(!b)return;const ch=b.dataset.test,label=b.textContent;b.disabled=true;b.textContent='Testing…';
+ ccFetch(`/api/system/channels/test/${ch}`,{method:'POST'}).then(r=>{CHS=r;chRender();sayE('#msg-'+ch,r.detail,r.ok)}).catch(err=>sayE('#msg-'+ch,err.message)).finally(()=>{b.disabled=false;b.textContent=label;chReady()})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-wacall]');if(!b)return;const a=b.dataset.wacall,label=b.textContent,m=$('#msg-wacalls');b.disabled=true;b.textContent='Working…';
  ccFetch(`/api/system/channels/whatsapp-calls/${a}`,{method:'POST'}).then(r=>{CHS=r;chRender();m.textContent=r.detail;m.className='msgline '+(r.ok?'ok':'bad')})
   .catch(err=>{m.textContent=err.message;m.className='msgline bad'}).finally(()=>{b.disabled=false;b.textContent=label})});
-document.addEventListener('DOMContentLoaded',()=>{chLoad().catch(()=>{});if(location.hash==='#channels')setTimeout(()=>$('#channels').scrollIntoView(),300)});
+/* 9.3: what is left per channel before it can go live */
+const RST={live:['good','Ready'],started:['warn','In progress'],not_started:['','Not started']};
+const when=s=>s?new Date(s).toLocaleString():'never';
+const chReady=()=>ccFetch('/api/system/channels/readiness').then(r=>{
+ $('#chReadySum').textContent=`${r.live} of 6 channels ready`;
+ $('#smsIn').value=r.addresses.sms_inbound;
+ const sm=$('#st-sms'),sOk=r.channels.sms.steps[0].done;sm.className='pill '+(sOk?'good':'');sm.textContent=sOk?'Provider set':'Off';
+ $('#chReadyPub').textContent=r.public.ok?'':r.public.detail;$('#chReadyPub').className='msgline '+(r.public.ok?'ok':'bad');
+ $('#chReadyList').innerHTML=Object.entries(r.channels).map(([k,c])=>{const [cl,tx]=RST[c.state];
+  return `<div class="rch" data-ch="${k}"><h4>${esc(c.name)}<span class="pill ${cl}">${tx}</span></h4><div class="meter" role="img" aria-label="${c.done} of ${c.total} steps done"><i style="width:${Math.round(100*c.done/c.total)}%"></i></div>
+   <ul>${c.steps.map(s=>`<li class="${s.done?'done':''} ${s.optional?'optl':''}">${esc(s.label)}${s.optional?' (optional)':''}${s.fix?`<span class="fix">${esc(s.fix)}</span>`:''}</li>`).join('')}</ul>
+   <div class="last">Last in: ${when(c.last_in)} · last out: ${when(c.last_out)}${c.failed_24h?` · <b style="color:var(--danger,#d92d20)">${c.failed_24h} failed in 24 h</b>`:''}</div></div>`}).join('')})
+ .catch(err=>{$('#chReadyList').innerHTML=`<p class="msgline bad">${esc(err.message)}</p>`});
+$('#chReadyBtn').addEventListener('click',chReady);
+$('#waSync').addEventListener('click',()=>{const b=$('#waSync');b.disabled=true;b.textContent='Fetching…';
+ ccFetch('/api/system/channels/whatsapp/templates/sync',{method:'POST'}).then(r=>{CHS=r;chRender();sayE('#msg-watpl',r.detail,true);chReady()})
+  .catch(err=>sayE('#msg-watpl',err.message)).finally(()=>{b.disabled=false;b.textContent='Fetch approved templates from Meta'})});
+document.addEventListener('DOMContentLoaded',()=>{chLoad().then(chReady).catch(()=>{});if(location.hash==='#channels')setTimeout(()=>$('#channels').scrollIntoView(),300)});
 </script>
 <script>
 /* 8.4.8: one section at a time, chosen on the left (System settings used to be one long page: Email was easy to miss) */

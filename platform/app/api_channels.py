@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+
+import httpx
 from datetime import datetime
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -388,6 +390,35 @@ def test_channel(channel: str, request: Request, user: User = Depends(require("a
     audit(db, user, "channel_test", channel, ("ok " if r["ok"] else "failed ") + r["detail"][:200], _ip(request))
     db.commit()
     return r | _state(db, request)
+
+
+@router.get("/system/channels/readiness")
+def channel_readiness(request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """9.3: per channel, what is done and what is left before it can go live, with the addresses to give to Meta, the SMS provider and the web/app teams."""
+    from .api_ai import sms_token
+    base = (mailer.cfg(db).get("public_url") or str(request.base_url)).rstrip("/")
+    r = channels.readiness(db, base)
+    r["addresses"] = {"whatsapp_callback": base + "/api/channels/whatsapp/webhook",
+                      "sms_inbound": base + "/api/channels/sms/inbound?token=" + sms_token(user.tenant_id) + ("" if user.tenant_id == "fastpay" else "&tenant=" + user.tenant_id),
+                      "webchat_snippet": f'<script src="{base}/chat/widget.js" async></script>',
+                      "appchat_send": "POST " + base + "/api/public/app/chat/messages",
+                      "appchat_fetch": "GET " + base + "/api/public/app/chat/messages?customer_id=…"}
+    return r
+
+
+@router.post("/system/channels/whatsapp/templates/sync")
+def wa_templates_sync(request: Request, user: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """9.3: fetch the approved message templates from WhatsApp Manager instead of typing them in."""
+    try:
+        r = channels.sync_templates(db)
+    except channels.SendError as e:
+        raise HTTPException(422, e.why)
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Couldn't reach Meta: {e}"[:300])
+    audit(db, user, "channel_templates_sync", "whatsapp", f"{r['approved']} approved of {r['found']}", _ip(request))
+    db.commit()
+    detail = f"{r['approved']} approved template(s) saved from Meta" + (f"; not usable yet: {', '.join(r['not_approved'][:5])}" if r["not_approved"] else "") + "."
+    return {"ok": True, "detail": detail, "sync": r} | _state(db, request)
 
 
 @router.post("/system/channels/whatsapp-calls/{action}")

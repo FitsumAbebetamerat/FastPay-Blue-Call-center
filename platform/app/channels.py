@@ -1042,6 +1042,29 @@ def test(db: Session, channel: str) -> dict:
                     pass
             extra = "" if mailer.cfg(db)["enabled"] else " Replies need System settings > Email switched on."
             return {"ok": True, "detail": f"Signed in to {e['imap_host']}: {int(data[0] or 0)} messages in {e['folder']}, {n} unread.{extra}"}
+        if channel == "sms":
+            from . import sms
+            why = sms.ready(db)
+            if why:
+                return {"ok": False, "detail": why + "."}
+            prov = (settings_store.get(db, "integrations").get("sms") or {}).get("provider", "")
+            return {"ok": True, "detail": f"The SMS provider ({prov}) is set up. To prove sending, use Send a test text on Integrations › Text messages; "
+                                          "for replies, give the provider the inbound address shown under Channel readiness."}
+        if channel == "webchat":
+            w = c["webchat"]
+            if not w.get("enabled"):
+                return {"ok": False, "detail": "Website chat is switched off."}
+            if not w.get("allowed_origins"):
+                return {"ok": False, "detail": "Add the website addresses that may show the chat (for example https://www.fastpay.example)."}
+            return {"ok": True, "detail": f"Website chat is ready for {len(w['allowed_origins'])} address(es). Add the line shown below to those pages, "
+                                          "or open Try website chat to see it on this server."}
+        if channel == "appchat":
+            if not c["appchat"].get("enabled"):
+                return {"ok": False, "detail": "App chat is switched off."}
+            from . import surveys
+            if not surveys.cfg(db).get("app_key_hash"):
+                return {"ok": False, "detail": "Make the mobile-app key first (Quality & satisfaction › Satisfaction) and give it to FastPay's app team."}
+            return {"ok": True, "detail": "App chat is ready: FastPay's app server can send and fetch messages with the app key."}
     except SendError as e:
         return {"ok": False, "detail": e.why}
     except imaplib.IMAP4.error as e:
@@ -1300,3 +1323,140 @@ def visible(user):
     if user.role == "agent":
         return or_(Conversation.assigned_to.is_(None), Conversation.assigned_to == user.username)
     return true()
+
+
+# ------------------------------------------------------------------ 9.3 channel readiness (what is left before a channel can go live)
+def sync_templates(db: Session) -> dict:
+    """Read the approved message templates from Meta (WhatsApp Manager) instead of typing them: name, language, body text."""
+    c = cfg(db)
+    w = c["whatsapp"]
+    if not w.get("business_account_id"):
+        raise SendError("Enter the WhatsApp Business Account ID first.", False)
+    tok = _secret(c, "whatsapp", "access_token")
+    url, got, approved, other = f"{wa_base()}/{w['business_account_id']}/message_templates", 0, [], []
+    params: dict | None = {"fields": "name,language,status,components", "limit": 100}
+    for _ in range(20):                                  # Meta pages its answers; 20 pages of 100 is far more than any account has
+        r = httpx.get(url, params=params, headers={"Authorization": "Bearer " + tok}, timeout=20)
+        if r.status_code != 200:
+            _wa_raise(r)
+        j = r.json()
+        for t in j.get("data") or []:
+            got += 1
+            body = next((x.get("text", "") for x in t.get("components") or [] if str(x.get("type", "")).upper() == "BODY"), "")
+            name, lang = str(t.get("name", "")), str(t.get("language", "en_US"))
+            if str(t.get("status", "")).upper() != "APPROVED":
+                other.append(f"{name} ({lang}): {str(t.get('status', '?')).lower()}")
+                continue
+            if re.fullmatch(r"[a-z0-9_]{1,512}", name) and re.fullmatch(r"[a-z]{2,3}(_[A-Z]{2})?", lang):
+                approved.append({"name": name, "language": lang, "body": body[:1024], "params": len(set(re.findall(r"\{\{(\d+)\}\}", body)))})
+        nxt = (j.get("paging") or {}).get("next")
+        if not nxt:
+            break
+        url, params = nxt, None
+    approved = approved[:50]
+    settings_store.put(db, "channels", {"whatsapp": {**w, "templates": approved}}, "system")
+    return {"found": got, "approved": len(approved), "not_approved": other[:20], "templates": approved}
+
+
+def _public(base: str) -> tuple[bool, str]:
+    import ipaddress
+    from urllib.parse import urlparse
+    u = urlparse(base or "")
+    host = (u.hostname or "").lower()
+    if u.scheme != "https":
+        return False, "This server is reached over plain http. WhatsApp, SMS replies, website and app chat need a public https address (sudo fastpay-blue https)."
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback:
+            return False, f"{host} is a private address; Meta, the SMS provider and customers' browsers can't reach it. Use a public host name."
+        return False, f"{host} is an IP address; give the server a host name with a public certificate."
+    except ValueError:
+        pass
+    if host in ("localhost",) or host.endswith(".local") or "." not in host:
+        return False, f"{host} is not a public host name."
+    return True, f"Public https address {host}."
+
+
+def readiness(db: Session, base: str) -> dict:
+    """One list per channel: each step done or not, with what to do next; plus whether messages have really flowed."""
+    from . import sms as _sms, surveys as _surveys
+    c = cfg(db)
+    pub_ok, pub_full = _public(base)
+    pub_why = "Needs a public https host name: see the note under this list."
+    since = datetime.utcnow() - timedelta(days=1)
+
+    def traffic(ch: str) -> dict:
+        q = select(func.max(ChannelMessage.created_at)).join(Conversation, Conversation.id == ChannelMessage.conversation_id).where(Conversation.channel == ch)
+        last_in = db.scalar(q.where(ChannelMessage.direction == "in"))
+        last_out = db.scalar(select(func.max(ChannelMessage.created_at)).join(Conversation, Conversation.id == ChannelMessage.conversation_id)
+                             .where(Conversation.channel == ch, ChannelMessage.direction == "out", ChannelMessage.status != "failed"))
+        failed = db.scalar(select(func.count()).select_from(ChannelMessage).join(Conversation, Conversation.id == ChannelMessage.conversation_id)
+                           .where(Conversation.channel == ch, ChannelMessage.status == "failed", ChannelMessage.created_at >= since)) or 0
+        f = lambda d: d.isoformat(timespec="seconds") + "Z" if d else None
+        return {"last_in": f(last_in), "last_out": f(last_out), "failed_24h": failed}
+
+    def step(label: str, done: bool, fix: str = "", optional: bool = False) -> dict:
+        return {"label": label, "done": bool(done), "fix": "" if done else fix, "optional": optional}
+
+    w, t, e, wc = c["whatsapp"], c["telegram"], c["email"], c["webchat"]
+    ws = w.get("secrets") or {}
+    out: dict[str, dict] = {}
+    tr = traffic("whatsapp")
+    out["whatsapp"] = {"steps": [
+        step("Phone number ID, access token and app secret saved", w.get("phone_number_id") and {"access_token", "app_secret"} <= set(ws),
+             "Copy them from Meta (see How to connect WhatsApp) and save."),
+        step("Switched on", w.get("enabled"), "Tick WhatsApp switched on and save."),
+        step("Public https address for Meta's callback", pub_ok, pub_why),
+        step("Callback URL and verify token set at Meta; first message received", tr["last_in"],
+             "In Meta › WhatsApp › Configuration paste the callback URL and verify token, subscribe to messages, then send a test message."),
+        step("Approved templates listed (to write first, or after 24 hours)", w.get("templates"),
+             "Get templates approved in WhatsApp Manager, then press Fetch approved templates."),
+        step("A reply delivered", tr["last_out"], "Answer the test message from the Inbox."),
+        step("WhatsApp calls", w.get("calls") and ws.get("sip_password"), "See WhatsApp voice calls below.", optional=True)], **tr}
+    tr = traffic("telegram")
+    out["telegram"] = {"steps": [
+        step("Bot token saved", "bot_token" in (t.get("secrets") or {}), "Create the bot with @BotFather and paste its token."),
+        step("Switched on", t.get("enabled"), "Tick Telegram switched on and save."),
+        step("Connection tested", t.get("bot_username"), "Press Test connection."),
+        step("First message received", tr["last_in"], "Write to the bot from a staff phone."),
+        step("A reply delivered", tr["last_out"], "Answer it from the Inbox.")], **tr}
+    tr = traffic("email")
+    mail_on = bool(mailer.cfg(db).get("enabled"))
+    out["email"] = {"steps": [
+        step("Shared mailbox and IMAP sign-in saved", e.get("address") and e.get("imap_host") and (e.get("auth") != "password" or "password" in (e.get("secrets") or {})),
+             "Enter the mailbox address, IMAP server and sign-in, then save."),
+        step("Switched on", e.get("enabled"), "Tick Email inbox switched on and save."),
+        step("Outgoing mail server switched on", mail_on, "Set up System settings › Email server (SMTP) and switch it on."),
+        step("First e-mail received", tr["last_in"], "Send an e-mail to the shared mailbox."),
+        step("A reply delivered", tr["last_out"], "Answer it from the Inbox.")], **tr}
+    tr = traffic("sms")
+    why = _sms.ready(db)
+    out["sms"] = {"steps": [
+        step("SMS provider and keys saved", not why, (why or "") + "."),
+        step("Public https address for replies", pub_ok, pub_why),
+        step("Inbound address given to the provider; first text received", tr["last_in"],
+             "Give the provider the inbound address below, then text FastPay's number from a staff phone."),
+        step("A reply delivered", tr["last_out"], "Answer the text from the Inbox.")], **tr}
+    tr = traffic("webchat")
+    origins = wc.get("allowed_origins") or []
+    out["webchat"] = {"steps": [
+        step("Switched on", wc.get("enabled"), "Tick Chat on FastPay's website switched on and save."),
+        step("Website addresses listed", origins, "Add FastPay's website addresses, one per line, with https://."),
+        step("Public https address for the widget", pub_ok, pub_why),
+        step("Widget on the website; first visitor chat received", tr["last_in"], "Add the line below to the website's pages (or use Try website chat), then chat once."),
+        step("A reply delivered", tr["last_out"], "Answer it from the Inbox.")], **tr}
+    tr = traffic("appchat")
+    out["appchat"] = {"steps": [
+        step("Switched on", c["appchat"].get("enabled"), "Tick Chat in the FastPay mobile app switched on and save."),
+        step("Mobile-app key made", _surveys.cfg(db).get("app_key_hash"), "Make it on Quality & satisfaction › Satisfaction and give it to FastPay's app team."),
+        step("Public https address for the app server", pub_ok, pub_why),
+        step("First message from the app received", tr["last_in"], "FastPay's app team sends a test message (see the interface below)."),
+        step("A reply delivered", tr["last_out"], "Answer it from the Inbox.")], **tr}
+    for ch, v in out.items():
+        need = [x for x in v["steps"] if not x["optional"]]
+        v["name"] = NAMES[ch]
+        v["done"] = sum(1 for x in need if x["done"])
+        v["total"] = len(need)
+        v["state"] = "live" if v["done"] == v["total"] else ("started" if v["done"] else "not_started")
+    return {"public": {"ok": pub_ok, "detail": pub_full}, "channels": out,
+            "live": sum(1 for v in out.values() if v["state"] == "live"), "base": base}
